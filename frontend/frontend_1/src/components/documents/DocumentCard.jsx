@@ -1,0 +1,121 @@
+import {
+  Card,
+  CardContent,
+  Typography,
+  Box,
+  IconButton,
+  Menu,
+  MenuItem,
+  Chip
+} from '@mui/material';
+import {
+  Description,
+  Image,
+  PictureAsPdf,
+  MoreVert,
+  Download,
+  Delete,
+  Visibility,
+  CheckCircle,
+  Schedule,
+  Cancel
+} from '@mui/icons-material';
+import { History } from '@mui/icons-material';
+import { useState } from 'react';
+import { formatDate } from '../../utils/dateFormatter';
+
+const DocumentCard = ({ document, onView, onDownload, onDelete, onVersionHistory }) => {
+  const [anchorEl, setAnchorEl] = useState(null);
+
+  const getIcon = () => {
+    if (document.type?.includes('pdf')) return <PictureAsPdf sx={{ fontSize: 48, color: 'error.main' }} />;
+    if (document.type?.includes('image')) return <Image sx={{ fontSize: 48, color: 'info.main' }} />;
+    return <Description sx={{ fontSize: 48, color: 'text.secondary' }} />;
+  };
+
+  const getStatusBadge = () => {
+    const statusConfig = {
+      Verified: { color: 'success', icon: <CheckCircle sx={{ fontSize: 16 }} /> },
+      'Pending Verification': { color: 'warning', icon: <Schedule sx={{ fontSize: 16 }} /> },
+      Rejected: { color: 'error', icon: <Cancel sx={{ fontSize: 16 }} /> }
+    };
+
+    const config = statusConfig[document.verificationStatus] || statusConfig['Pending Verification'];
+    
+    return (
+      <Chip
+        label={document.verificationStatus}
+        color={config.color}
+        size="small"
+        icon={config.icon}
+      />
+    );
+  };
+
+  const formatFileSize = (bytes) => {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(2) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  };
+
+  return (
+    <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <CardContent sx={{ flexGrow: 1 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+            {getIcon()}
+            <Box>
+              <Typography variant="h6" gutterBottom>
+                {document.name}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" display="block">
+                {formatFileSize(document.size)} • {formatDate(document.uploadedAt)}
+              </Typography>
+            </Box>
+          </Box>
+          <IconButton
+            size="small"
+            onClick={(e) => setAnchorEl(e.currentTarget)}
+          >
+            <MoreVert />
+          </IconButton>
+        </Box>
+
+        <Box sx={{ mt: 2 }}>
+          {getStatusBadge()}
+        </Box>
+
+        {document.verificationStatus === 'Rejected' && document.rejectionReason && (
+          <Typography variant="caption" color="error" sx={{ mt: 1, display: 'block' }}>
+            Reason: {document.rejectionReason}
+          </Typography>
+        )}
+      </CardContent>
+
+      <Menu
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={() => setAnchorEl(null)}
+      >
+        <MenuItem onClick={() => { onView(document); setAnchorEl(null); }}>
+          <Visibility sx={{ mr: 1 }} fontSize="small" />
+          View
+        </MenuItem>
+        <MenuItem onClick={() => { onVersionHistory?.(document); setAnchorEl(null); }}>
+          <History sx={{ mr: 1 }} fontSize="small" />
+          Version History
+        </MenuItem>
+        <MenuItem onClick={() => { onDownload(document); setAnchorEl(null); }}>
+          <Download sx={{ mr: 1 }} fontSize="small" />
+          Download
+        </MenuItem>
+        <MenuItem onClick={() => { onDelete(document.id); setAnchorEl(null); }} sx={{ color: 'error.main' }}>
+          <Delete sx={{ mr: 1 }} fontSize="small" />
+          Delete
+        </MenuItem>
+      </Menu>
+    </Card>
+  );
+};
+
+export default DocumentCard;
