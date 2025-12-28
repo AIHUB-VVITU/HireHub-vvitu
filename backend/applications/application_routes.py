@@ -2,8 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from bson import ObjectId
 from datetime import datetime
 
-from auth.auth_middleware import student_auth
+from auth.auth_middleware import student_auth, admin_auth
 from core.database import applications, drives
+from notifications.notification_routes import create_notification
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
 
@@ -40,6 +41,7 @@ def serialize_application(app, drive=None):
         "appliedAt": app.get("appliedAt"),
 
         "nextStep": app.get("nextStep"),
+        "feedback": app.get("feedback"),  # NEW - feedback from admin
         "isSample": False
     }
 
@@ -126,3 +128,102 @@ def withdraw_application(
         raise HTTPException(status_code=404, detail="Application not found")
 
     return {"message": "Application withdrawn successfully"}
+
+
+# -----------------------------------------
+# ADMIN: UPDATE APPLICATION STATUS
+# Frontend: POST /applications/{id}/status
+# -----------------------------------------
+@router.post("/{application_id}/status")
+def update_application_status(application_id: str, data: dict, admin=Depends(admin_auth)):
+    """Admin updates application status and sends notification"""
+    app = applications.find_one({"_id": ObjectId(application_id)})
+    
+    if not app:
+        raise HTTPException(status_code=404, detail="Application not found")
+    
+    new_status = data.get("status")
+    next_step = data.get("nextStep", "")
+    
+    # Update application
+    applications.update_one(
+        {"_id": ObjectId(application_id)},
+        {
+            "$set": {
+                "status": new_status,
+                "nextStep": next_step,
+                "statusUpdatedAt": datetime.utcnow()
+            }
+        }
+    )
+    
+    # Get drive info for notification
+    drive = drives.find_one({"_id": ObjectId(app["driveId"])})
+    company = drive.get("company", "Company") if drive else "Company"
+    
+    # Create notification based on status
+    notification_messages = {
+        "shortlisted": f"🎉 You've been shortlisted for {company}!",
+        "interview": f"📅 Interview scheduled for {company}. {next_step}",
+        "selected": f"🌟 Congratulations! You've been selected at {company}!",
+        "rejected": f"Your application for {company} was not successful. Keep improving!"
+    }
+    
+    if new_status in notification_messages:
+        notification_type = "success" if new_status in ["shortlisted", "selected"] else "info" if new_status == "interview" else "warning"
+        create_notification(
+            email=app["email"],
+            title=f"Application Status Update - {company}",
+            message=notification_messages[new_status],
+            notification_type=notification_type,
+            category="application",
+            related_id=str(app["_id"]),
+            action_url=f"/applications/{app['_id']}"
+        )
+    
+    return {"message": "Application status updated and notification sent"}
+
+
+# -----------------------------------------
+# ADMIN: ADD FEEDBACK TO APPLICATION
+# Frontend: POST /applications/{id}/feedback
+# -----------------------------------------
+@router.post("/{application_id}/feedback")
+def add_feedback(application_id: str, data: dict, admin=Depends(admin_auth)):
+    """Admin adds detailed feedback to a student's application"""
+    app = applications.find_one({"_id": ObjectId(application_id)})
+    
+    if not app:
+        raise HTTPException(status_code=404, detail="Application not found")
+    
+    feedback = {
+        "categories": data.get("categories", []),  # ["aptitude", "technical", "communication"]
+        "scores": data.get("scores", {}),  # {"aptitude": 6, "technical": 4, "communication": 8}
+        "comments": data.get("comments", ""),
+        "suggestions": data.get("suggestions", []),
+        "strengthsIdentified": data.get("strengths", []),
+        "areasOfImprovement": data.get("improvements", []),
+        "providedBy": admin.get("email"),
+        "providedAt": datetime.utcnow()
+    }
+    
+    applications.update_one(
+        {"_id": ObjectId(application_id)},
+        {"$set": {"feedback": feedback}}
+    )
+    
+    # Notify student about feedback
+    drive = drives.find_one({"_id": ObjectId(app["driveId"])})
+    company = drive.get("company", "Company") if drive else "Company"
+    
+    create_notification(
+        email=app["email"],
+        title=f"Feedback Available - {company}",
+        message=f"Performance feedback has been provided for your {company} application. Check it out to improve your skills!",
+        notification_type="info",
+        category="application",
+        related_id=str(app["_id"]),
+        action_url=f"/applications/{app['_id']}"
+    )
+    
+    return {"message": "Feedback added successfully", "feedback": feedback}

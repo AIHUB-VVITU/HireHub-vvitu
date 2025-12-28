@@ -20,7 +20,7 @@ import {
 import { FilterList, Clear, ExpandMore, ExpandLess } from '@mui/icons-material';
 
 const DriveFilters = ({ filters, onFilterChange, onClearFilters }) => {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   const branches = ['All', 'CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'];
   const locations = ['All', 'Hyderabad', 'Bangalore', 'Chennai', 'Pune', 'Mumbai', 'Delhi', 'Remote'];
@@ -38,15 +38,18 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters }) => {
     if (filters.maxCtc < 50) count++;
     if (filters.showOnlyEligible) count++;
     if (filters.showExpired) count++;
+    if (filters.applicationStatus && filters.applicationStatus !== 'all') count++;
+    if (filters.sortBy && filters.sortBy !== 'deadline') count++;
+    if (filters.datePosted && filters.datePosted !== 'all') count++;
     return count;
   };
 
   const activeFilters = getActiveFilterCount();
 
   return (
-    <Paper sx={{ p: 2, mb: 3 }}>
+    <Paper sx={{ p: 1.5, mb: 2 }}>
       {/* Filter Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <FilterList color="primary" />
           <Typography variant="h6">Filters</Typography>
@@ -76,7 +79,7 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters }) => {
       </Box>
 
       <Collapse in={expanded}>
-        <Stack spacing={3}>
+        <Stack spacing={2}>
           {/* Search */}
           <TextField
             fullWidth
@@ -87,7 +90,54 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters }) => {
             size="small"
           />
 
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+          {/* All Filters in One Row on Desktop */}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(5, 1fr)' }, gap: 1.5 }}>
+            {/* Application Status Filter */}
+            <FormControl fullWidth size="small">
+              <InputLabel>Application Status</InputLabel>
+              <Select
+                value={filters.applicationStatus || 'all'}
+                label="Application Status"
+                onChange={(e) => handleChange('applicationStatus', e.target.value)}
+              >
+                <MenuItem value="all">All Drives</MenuItem>
+                <MenuItem value="applied">Applied Only</MenuItem>
+                <MenuItem value="notApplied">Not Applied</MenuItem>
+              </Select>
+            </FormControl>
+
+            {/* Sort By */}
+            <FormControl fullWidth size="small">
+              <InputLabel>Sort By</InputLabel>
+              <Select
+                value={filters.sortBy || 'deadline'}
+                label="Sort By"
+                onChange={(e) => handleChange('sortBy', e.target.value)}
+              >
+                <MenuItem value="deadline">Deadline (Urgent First)</MenuItem>
+                <MenuItem value="ctcHigh">CTC (High to Low)</MenuItem>
+                <MenuItem value="ctcLow">CTC (Low to High)</MenuItem>
+                <MenuItem value="recent">Recently Posted</MenuItem>
+              </Select>
+            </FormControl>
+
+            {/* Date Posted Filter */}
+            <FormControl fullWidth size="small">
+              <InputLabel>Posted Date</InputLabel>
+              <Select
+                value={filters.datePosted || 'all'}
+                label="Posted Date"
+                onChange={(e) => handleChange('datePosted', e.target.value)}
+              >
+                <MenuItem value="all">Any Time</MenuItem>
+                <MenuItem value="today">Today</MenuItem>
+                <MenuItem value="lastWeek">Last 7 Days</MenuItem>
+                <MenuItem value="lastMonth">Last 30 Days</MenuItem>
+              </Select>
+            </FormControl>
+          </Box>
+
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(2, 1fr)' }, gap: 1.5 }}>
             {/* Branch Filter */}
             <FormControl fullWidth size="small">
               <InputLabel>Branch</InputLabel>
@@ -117,11 +167,13 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters }) => {
             </FormControl>
           </Box>
 
-          {/* CTC Range Slider */}
-          <Box>
-            <Typography gutterBottom>
-              CTC Range: ₹{filters.minCtc}L - ₹{filters.maxCtc}L
-            </Typography>
+          {/* CTC Range and Checkboxes in One Row */}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '2fr 1fr' }, gap: 2, alignItems: 'center' }}>
+            {/* CTC Range Slider */}
+            <Box>
+              <Typography variant="body2" gutterBottom>
+                CTC Range: ₹{filters.minCtc}L - ₹{filters.maxCtc}L
+              </Typography>
             <Slider
               value={[filters.minCtc, filters.maxCtc]}
               onChange={(e, newValue) => {
@@ -143,26 +195,29 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters }) => {
           </Box>
 
           {/* Checkboxes */}
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1 }}>
             <FormControlLabel
               control={
                 <Checkbox
                   checked={filters.showOnlyEligible}
                   onChange={(e) => handleChange('showOnlyEligible', e.target.checked)}
+                  size="small"
                 />
               }
-              label="Show Only Eligible Drives"
+              label={<Typography variant="body2">Only Eligible</Typography>}
             />
             <FormControlLabel
               control={
                 <Checkbox
                   checked={filters.showExpired}
                   onChange={(e) => handleChange('showExpired', e.target.checked)}
+                  size="small"
                 />
               }
-              label="Include Expired Drives"
+              label={<Typography variant="body2">Include Expired</Typography>}
             />
           </Box>
+        </Box>
         </Stack>
       </Collapse>
     </Paper>

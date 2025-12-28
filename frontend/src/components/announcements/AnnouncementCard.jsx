@@ -4,14 +4,17 @@ import {
   Typography,
   Box,
   Chip,
-  IconButton
+  IconButton,
+  Alert
 } from '@mui/material';
 import {
   PriorityHigh,
   Announcement,
   ChevronRight,
   Circle,
-  Business
+  Business,
+  Update,
+  Check
 } from '@mui/icons-material';
 import { formatDate } from '../../utils/dateFormatter';
 import { useNavigate } from 'react-router-dom';
@@ -33,6 +36,26 @@ const AnnouncementCard = ({ announcement }) => {
     return <Announcement />;
   };
 
+  const getStatusBadge = () => {
+    const statusConfig = {
+      'Initial': { color: 'info', icon: <Announcement sx={{ fontSize: 16 }} /> },
+      'Updated': { color: 'warning', icon: <Update sx={{ fontSize: 16 }} /> },
+      'Final': { color: 'success', icon: <Check sx={{ fontSize: 16 }} /> }
+    };
+    
+    const config = statusConfig[announcement.updateStatus] || statusConfig['Initial'];
+    
+    return (
+      <Chip
+        label={announcement.updateStatus || 'Initial'}
+        color={config.color}
+        size="small"
+        icon={config.icon}
+        variant="outlined"
+      />
+    );
+  };
+
   return (
     <Card
       sx={{
@@ -50,14 +73,36 @@ const AnnouncementCard = ({ announcement }) => {
       onClick={() => navigate(`/announcements/${announcement.id}`)}
     >
       <CardContent sx={{ flexGrow: 1 }}>
+        {/* Outdated Warning */}
+        {announcement.isOutdated && (
+          <Alert severity="error" sx={{ mb: 2 }} icon={false}>
+            <Typography variant="caption">
+              ⚠️ This announcement is outdated. A newer version is available.
+            </Typography>
+          </Alert>
+        )}
+
+        {/* Update Info */}
+        {announcement.supersedes && !announcement.isOutdated && (
+          <Alert severity="info" sx={{ mb: 2 }} icon={false}>
+            <Typography variant="caption">
+              ℹ️ This is an updated version of a previous announcement
+            </Typography>
+          </Alert>
+        )}
+
         <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexGrow: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', flexGrow: 1 }}>
             <Chip
               label={announcement.priority}
               color={getPriorityColor()}
               size="small"
               icon={getPriorityIcon()}
             />
+            {getStatusBadge()}
+            {announcement.version > 1 && (
+              <Chip label={`v${announcement.version}`} size="small" variant="outlined" />
+            )}
             {!announcement.isRead && (
               <Circle sx={{ fontSize: 8, color: 'primary.main' }} />
             )}

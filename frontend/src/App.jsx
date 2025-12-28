@@ -18,6 +18,9 @@ import AnnouncementDetail from './components/announcements/AnnouncementDetail';
 import DocumentLibrary from './pages/documents/DocumentLibrary';
 import CalendarView from './pages/calendar/CalendarView';
 import NotificationCenter from './pages/notifications/NotificationCenter';
+import ResourcesHub from './pages/ResourcesHub';
+import MockTest from './pages/MockTest';
+import SupportDirectory from './pages/SupportDirectory';
 import NotFound from './pages/NotFound';
 
 // Components
@@ -121,6 +124,9 @@ function App() {
                   <Route path="documents" element={<DocumentLibrary />} />
                   <Route path="calendar" element={<CalendarView />} />
                   <Route path="notifications" element={<NotificationCenter />} />
+                  <Route path="resources" element={<ResourcesHub />} />
+                  <Route path="mock-test/:testId" element={<MockTest />} />
+                  <Route path="support" element={<SupportDirectory />} />
                 </Route>
 
                 {/* ---------- 404 ---------- */}

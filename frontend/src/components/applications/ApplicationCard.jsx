@@ -1,5 +1,5 @@
-import { Card, CardContent, Typography, Box, Button } from '@mui/material';
-import { Business, CalendarToday, ArrowForward } from '@mui/icons-material';
+import { Card, CardContent, Typography, Box, Button, Chip } from '@mui/material';
+import { Business, CalendarToday, ArrowForward, Feedback } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { formatDate } from '../../utils/dateFormatter';
 import { StatusBadge } from '../common/StatusBadge';
@@ -10,6 +10,8 @@ const ApplicationCard = ({ application }) => {
   const handleViewDetails = () => {
     navigate(`/applications/${application.id}`);
   };
+
+  const hasFeedback = application.feedback && Object.keys(application.feedback).length > 0;
 
   return (
     <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -38,6 +40,16 @@ const ApplicationCard = ({ application }) => {
             Applied on {formatDate(application.appliedDate)}
           </Typography>
         </Box>
+
+        {hasFeedback && (
+          <Chip 
+            icon={<Feedback />} 
+            label="Feedback Available" 
+            color="primary" 
+            size="small"
+            sx={{ width: 'fit-content' }}
+          />
+        )}
 
         <Button
           variant="outlined"

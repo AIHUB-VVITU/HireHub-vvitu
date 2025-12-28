@@ -189,14 +189,16 @@ const GlobalSearch = ({ open, onClose }) => {
               {searchResults.map((result, index) => (
                 <ListItem
                   key={`${result.type}-${result.id}-${index}`}
-                  button
-                  onClick={() => handleResultClick(result)}
-                  sx={{
-                    '&:hover': {
-                      bgcolor: 'action.hover'
-                    }
-                  }}
+                  disablePadding
                 >
+                  <ListItemButton
+                    onClick={() => handleResultClick(result)}
+                    sx={{
+                      '&:hover': {
+                        bgcolor: 'action.hover'
+                      }
+                    }}
+                  >
                   <ListItemIcon>
                     {getIcon(result.type)}
                   </ListItemIcon>
@@ -213,6 +215,7 @@ const GlobalSearch = ({ open, onClose }) => {
                     }
                     secondary={result.subtitle}
                   />
+                  </ListItemButton>
                 </ListItem>
               ))}
             </List>

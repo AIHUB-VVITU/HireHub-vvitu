@@ -24,3 +24,27 @@ def student_auth(token: str = Depends(oauth2_scheme)):
 
     except JWTError:
         raise HTTPException(401, "Invalid or expired token")
+
+
+def admin_auth(token: str = Depends(oauth2_scheme)):
+    """Admin authentication middleware"""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+
+        email = payload.get("email")
+        role = payload.get("role")
+
+        if not email:
+            raise HTTPException(401, "Invalid token")
+        
+        # Check if user is admin
+        if role != "admin":
+            raise HTTPException(403, "Admin access required")
+
+        return {
+            "email": email,
+            "role": role
+        }
+
+    except JWTError:
+        raise HTTPException(401, "Invalid or expired token")

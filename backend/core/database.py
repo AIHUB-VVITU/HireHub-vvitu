@@ -18,9 +18,10 @@ client = MongoClient(
 
 try:
     client.admin.command("ping")
-    print("✅ MongoDB connected successfully")
+    print("[SUCCESS] MongoDB connected successfully")
 except Exception as e:
-    print("❌ MongoDB connection failed:", e)
+    print("[WARNING] MongoDB connection failed:", str(e))
+    print("[INFO] Backend will start but database features won't work until MongoDB is running")
 
 
 # -------------------------
@@ -46,6 +47,9 @@ documents = db.documents
 notifications = db.notifications
 calendar_events = db.calendar_events
 announcements = db.announcements
+resources = db.resources  # NEW - Resources Hub collection
+mock_tests = db.mock_tests  # Mock test collection
+test_attempts = db.test_attempts  # Test attempts collection
 
 
 # -------------------------

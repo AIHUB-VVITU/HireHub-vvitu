@@ -12,6 +12,7 @@ def seed_drives():
             {
                 "company": "Infosys",
                 "role": "Software Engineer",
+                "purpose": "Campus recruitment for fresher software engineers for 2025 batch. Focus on strong coding and problem-solving skills.",
                 "ctc": 3.6,
                 "ctcBreakdown": {
                     "base": 3.2,
@@ -37,6 +38,7 @@ def seed_drives():
                     "maxBacklogs": 0,
                     "year": ["Final Year"]
                 },
+                "viewCount": 0,
                 "isExpired": False
             },
 
@@ -46,6 +48,7 @@ def seed_drives():
             {
                 "company": "TCS",
                 "role": "Graduate Trainee",
+                "purpose": "Mass recruitment drive for entry-level positions across all engineering branches.",
                 "ctc": 7.0,
                 "ctcBreakdown": {
                     "base": 6.5,
@@ -71,6 +74,7 @@ def seed_drives():
                     "maxBacklogs": 1,
                     "year": ["Final Year"]
                 },
+                "viewCount": 0,
                 "isExpired": False
             }
         ])
