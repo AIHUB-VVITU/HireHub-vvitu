@@ -343,7 +343,7 @@ const DriveCard = ({ drive, appliedDrives = [], viewMode = 'grid' }) => {
             {/* Competition Level Indicator */}
             {(() => {
               const { eligibleCount, appliedCount } = drive.transparencyMetrics;
-              if (eligibleCount === 0) return null;
+              if (!eligibleCount) return null;
               const percentage = (appliedCount / eligibleCount) * 100;
               
               let level, color, message;
