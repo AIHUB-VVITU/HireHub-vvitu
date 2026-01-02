@@ -36,6 +36,7 @@ import { formatDate } from '../utils/dateFormatter';
 import { StatusBadge } from '../components/common/StatusBadge';
 import StatusTimeline from '../components/applications/StatusTimeline';
 import WithdrawConfirmation from '../components/applications/WithdrawConfirmation';
+import FeedbackView from '../components/applications/FeedbackView';
 import { Loading } from '../components/common/Loading';
 import toast from 'react-hot-toast';
 
@@ -240,6 +241,9 @@ const ApplicationDetail = () => {
           </Paper>
         </Grid>
       </Grid>
+
+      {/* Feedback Section */}
+      <FeedbackView feedback={application.feedback} />
 
       <WithdrawConfirmation
         open={withdrawModalOpen}

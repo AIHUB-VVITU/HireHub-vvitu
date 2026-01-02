@@ -24,13 +24,13 @@ import { History } from '@mui/icons-material';
 import { useState } from 'react';
 import { formatDate } from '../../utils/dateFormatter';
 
-const DocumentCard = ({ document, onView, onDownload, onDelete, onVersionHistory }) => {
+const DocumentCard = ({ document, onView, onDownload, onDelete, onVersionHistory, viewMode = 'grid' }) => {
   const [anchorEl, setAnchorEl] = useState(null);
 
   const getIcon = () => {
-    if (document.type?.includes('pdf')) return <PictureAsPdf sx={{ fontSize: 48, color: 'error.main' }} />;
-    if (document.type?.includes('image')) return <Image sx={{ fontSize: 48, color: 'info.main' }} />;
-    return <Description sx={{ fontSize: 48, color: 'text.secondary' }} />;
+    if (document.type?.includes('pdf')) return <PictureAsPdf sx={{ fontSize: viewMode === 'list' ? 40 : 48, color: 'error.main' }} />;
+    if (document.type?.includes('image')) return <Image sx={{ fontSize: viewMode === 'list' ? 40 : 48, color: 'info.main' }} />;
+    return <Description sx={{ fontSize: viewMode === 'list' ? 40 : 48, color: 'text.secondary' }} />;
   };
 
   const getStatusBadge = () => {
@@ -59,33 +59,75 @@ const DocumentCard = ({ document, onView, onDownload, onDelete, onVersionHistory
   };
 
   return (
-    <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <CardContent sx={{ flexGrow: 1 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+    <Card sx={{ 
+      height: '100%', 
+      display: 'flex', 
+      flexDirection: viewMode === 'list' ? 'row' : 'column',
+      alignItems: viewMode === 'list' ? 'center' : 'stretch'
+    }}>
+      <CardContent sx={{ 
+        flexGrow: 1, 
+        display: 'flex', 
+        flexDirection: viewMode === 'list' ? 'row' : 'column',
+        alignItems: viewMode === 'list' ? 'center' : 'stretch',
+        gap: viewMode === 'list' ? 2 : 0,
+        width: '100%'
+      }}>
+        <Box sx={{ 
+          display: 'flex', 
+          justifyContent: 'space-between', 
+          alignItems: viewMode === 'list' ? 'center' : 'flex-start',
+          flexGrow: viewMode === 'list' ? 1 : 0,
+          width: viewMode === 'list' ? 'auto' : '100%'
+        }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: viewMode === 'list' ? 0 : 2 }}>
             {getIcon()}
             <Box>
-              <Typography variant="h6" gutterBottom>
+              <Typography variant={viewMode === 'list' ? 'body1' : 'h6'} gutterBottom={viewMode === 'grid'}>
                 {document.name}
               </Typography>
+              {document.documentType && (
+                <Chip 
+                  label={document.documentType} 
+                  size="small" 
+                  color="primary" 
+                  variant="outlined"
+                  sx={{ mb: 0.5 }}
+                />
+              )}
               <Typography variant="caption" color="text.secondary" display="block">
                 {formatFileSize(document.size)} • {formatDate(document.uploadedAt)}
               </Typography>
             </Box>
           </Box>
-          <IconButton
-            size="small"
-            onClick={(e) => setAnchorEl(e.currentTarget)}
-          >
-            <MoreVert />
-          </IconButton>
+          {viewMode === 'list' && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              {getStatusBadge()}
+              <IconButton
+                size="small"
+                onClick={(e) => setAnchorEl(e.currentTarget)}
+              >
+                <MoreVert />
+              </IconButton>
+            </Box>
+          )}
+          {viewMode === 'grid' && (
+            <IconButton
+              size="small"
+              onClick={(e) => setAnchorEl(e.currentTarget)}
+            >
+              <MoreVert />
+            </IconButton>
+          )}
         </Box>
 
-        <Box sx={{ mt: 2 }}>
-          {getStatusBadge()}
-        </Box>
+        {viewMode === 'grid' && (
+          <Box sx={{ mt: 2 }}>
+            {getStatusBadge()}
+          </Box>
+        )}
 
-        {document.verificationStatus === 'Rejected' && document.rejectionReason && (
+        {viewMode === 'grid' && document.verificationStatus === 'Rejected' && document.rejectionReason && (
           <Typography variant="caption" color="error" sx={{ mt: 1, display: 'block' }}>
             Reason: {document.rejectionReason}
           </Typography>

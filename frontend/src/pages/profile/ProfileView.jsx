@@ -9,7 +9,8 @@ import {
   Divider,
   Chip,
   Stack,
-  Link
+  Link,
+  IconButton
 } from '@mui/material';
 import {
   Edit,
@@ -21,31 +22,64 @@ import {
   GitHub,
   Language,
   CloudUpload,
-  Download
+  Download,
+  CameraAlt
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentService } from '../../services/studentService';
-import { useAuth } from '../../context/AuthContext';
+import { documentService } from '../../services/documentService';
+import toast from 'react-hot-toast';
+
+// Import components
 import ProfileEdit from '../../components/profile/ProfileEdit';
 import ResumeUpload from '../../components/profile/ResumeUpload';
 import SkillsManager from '../../components/profile/SkillsManager';
 import SupersetDashboard from '../../components/dashboard/SupersetDashboard';
-import { documentService } from '../../services/documentService';
-
+import ProfileCompletion from '../../components/profile/ProfileCompletion';
+import ProfileStrength from '../../components/profile/ProfileStrength';
+import ProfilePhotoUpload from '../../components/profile/ProfilePhotoUpload';
+import ProjectsSection from '../../components/profile/ProjectsSection';
+import EducationTimeline from '../../components/profile/EducationTimeline';
+import ExperienceSection from '../../components/profile/ExperienceSection';
+import AchievementsCertifications from '../../components/profile/AchievementsCertifications';
 import Loading from '../../components/common/Loading';
-import toast from 'react-hot-toast';
+
+const InfoRow = ({ icon: Icon, label, value }) => {
+  if (!value) return null;
+
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
+      <Icon fontSize="small" color="action" />
+      <Box>
+        <Typography variant="caption" color="text.secondary" display="block">
+          {label}
+        </Typography>
+        <Typography variant="body2">{value}</Typography>
+      </Box>
+    </Box>
+  );
+};
 
 const ProfileView = () => {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [resumeDialogOpen, setResumeDialogOpen] = useState(false);
+  const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
 
+  const queryClient = useQueryClient();
+
+  // Fetch student profile
   const { data: student, isLoading } = useQuery({
     queryKey: ['student-profile'],
-    queryFn: studentService.getProfile
+    queryFn: studentService.getProfile,
   });
 
+  // Check if resume exists
+  const { data: hasResume } = useQuery({
+    queryKey: ['has-resume'],
+    queryFn: documentService.hasResume,
+  });
+
+  // Update profile mutation
   const updateMutation = useMutation({
     mutationFn: studentService.updateProfile,
     onSuccess: () => {
@@ -55,49 +89,155 @@ const ProfileView = () => {
     },
     onError: () => {
       toast.error('Failed to update profile');
-    }
+    },
   });
 
+  // Upload resume mutation
   const uploadResumeMutation = useMutation({
     mutationFn: documentService.uploadDocumentFormData,
     onSuccess: () => {
-      queryClient.invalidateQueries(['student-profile']);
-      queryClient.invalidateQueries(['documents']);
       queryClient.invalidateQueries(['has-resume']);
+      queryClient.invalidateQueries(['student-profile']);
       toast.success('Resume uploaded successfully');
       setResumeDialogOpen(false);
     },
-    onError: (err) => {
-      console.error(err);
+    onError: () => {
       toast.error('Failed to upload resume');
-    }
+    },
   });
 
+  // Upload photo mutation
+  const uploadPhotoMutation = useMutation({
+    mutationFn: studentService.uploadProfilePhoto,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Profile photo uploaded successfully');
+      setPhotoDialogOpen(false);
+    },
+    onError: () => {
+      toast.error('Failed to upload photo');
+    },
+  });
 
+  // Update skills mutation
   const updateSkillsMutation = useMutation({
     mutationFn: (skills) => studentService.updateProfile({ skills }),
     onSuccess: () => {
       queryClient.invalidateQueries(['student-profile']);
-      toast.success('Skills updated');
-    }
-  });
-  const { data: hasResume = false } = useQuery({
-    queryKey: ['has-resume'],
-    queryFn: documentService.hasResume
+      toast.success('Skills updated successfully');
+    },
+    onError: () => {
+      toast.error('Failed to update skills');
+    },
   });
 
+  // Update education mutation
+  const updateEducationMutation = useMutation({
+    mutationFn: (education) => studentService.updateProfile({ education }),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Education details updated successfully');
+    },
+    onError: () => {
+      toast.error('Failed to update education');
+    },
+  });
+
+  // Projects mutations
+  const addProjectMutation = useMutation({
+    mutationFn: studentService.addProject,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Project added successfully');
+    },
+    onError: () => toast.error('Failed to add project'),
+  });
+
+  const updateProjectMutation = useMutation({
+    mutationFn: ({ id, data }) => studentService.updateProject(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Project updated successfully');
+    },
+    onError: () => toast.error('Failed to update project'),
+  });
+
+  const deleteProjectMutation = useMutation({
+    mutationFn: studentService.deleteProject,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Project deleted successfully');
+    },
+    onError: () => toast.error('Failed to delete project'),
+  });
+
+  // Experience mutations
+  const addExperienceMutation = useMutation({
+    mutationFn: studentService.addExperience,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Experience added successfully');
+    },
+    onError: () => toast.error('Failed to add experience'),
+  });
+
+  const updateExperienceMutation = useMutation({
+    mutationFn: ({ id, data }) => studentService.updateExperience(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Experience updated successfully');
+    },
+    onError: () => toast.error('Failed to update experience'),
+  });
+
+  const deleteExperienceMutation = useMutation({
+    mutationFn: studentService.deleteExperience,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Experience deleted successfully');
+    },
+    onError: () => toast.error('Failed to delete experience'),
+  });
+
+  // Achievements mutations
+  const addAchievementMutation = useMutation({
+    mutationFn: studentService.addAchievement,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Achievement added successfully');
+    },
+    onError: () => toast.error('Failed to add achievement'),
+  });
+
+  const deleteAchievementMutation = useMutation({
+    mutationFn: studentService.deleteAchievement,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Achievement deleted successfully');
+    },
+    onError: () => toast.error('Failed to delete achievement'),
+  });
+
+  // Certifications mutations
+  const addCertificationMutation = useMutation({
+    mutationFn: studentService.addCertification,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Certification added successfully');
+    },
+    onError: () => toast.error('Failed to add certification'),
+  });
+
+  const deleteCertificationMutation = useMutation({
+    mutationFn: studentService.deleteCertification,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Certification deleted successfully');
+    },
+    onError: () => toast.error('Failed to delete certification'),
+  });
 
   if (isLoading) return <Loading />;
-
-  const InfoRow = ({ icon: Icon, label, value }) => (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-      <Icon sx={{ color: 'text.secondary', fontSize: 20 }} />
-      <Typography variant="body2" color="text.secondary" sx={{ minWidth: 100 }}>
-        {label}:
-      </Typography>
-      <Typography variant="body2">{value || 'N/A'}</Typography>
-    </Box>
-  );
 
   return (
     <Box>
@@ -115,20 +255,48 @@ const ProfileView = () => {
       </Box>
 
       <Grid container spacing={3}>
+        {/* Profile Completion & Strength - Side by Side */}
+        <Grid size={{ xs: 12, md: 6 }}>
+          <ProfileCompletion completion={student?.profileCompletion} />
+        </Grid>
+
+        <Grid size={{ xs: 12, md: 6 }}>
+          <ProfileStrength strength={student?.profileStrength} />
+        </Grid>
+
         {/* Profile Header */}
         <Grid size={{ xs: 12 }}>
           <Paper sx={{ p: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              <Avatar
-                sx={{
-                  width: 100,
-                  height: 100,
-                  bgcolor: 'primary.main',
-                  fontSize: 40
-                }}
-              >
-                {student?.firstName?.[0]}{student?.lastName?.[0]}
-              </Avatar>
+              <Box sx={{ position: 'relative' }}>
+                <Avatar
+                  src={student?.profilePhoto}
+                  sx={{
+                    width: 100,
+                    height: 100,
+                    bgcolor: 'primary.main',
+                    fontSize: 40,
+                    cursor: 'pointer'
+                  }}
+                  onClick={() => setPhotoDialogOpen(true)}
+                >
+                  {!student?.profilePhoto && `${student?.firstName?.[0]}${student?.lastName?.[0]}`}
+                </Avatar>
+                <IconButton
+                  size="small"
+                  sx={{
+                    position: 'absolute',
+                    bottom: 0,
+                    right: 0,
+                    bgcolor: 'background.paper',
+                    '&:hover': { bgcolor: 'background.paper' }
+                  }}
+                  onClick={() => setPhotoDialogOpen(true)}
+                >
+                  <CameraAlt fontSize="small" />
+                </IconButton>
+              </Box>
+
               <Box sx={{ flexGrow: 1 }}>
                 <Typography variant="h5" gutterBottom>
                   {student?.firstName} {student?.lastName}
@@ -147,13 +315,9 @@ const ProfileView = () => {
                     color={student?.backlogs > 0 ? 'error' : 'success'}
                     size="small"
                   />
-                  <Chip
-                    label={`Analytics: ${student?.supersetUserId && student?.supersetDashboardId ? 'Connected' : 'Not Connected'}`}
-                    color={student?.supersetUserId && student?.supersetDashboardId ? 'success' : 'default'}
-                    size="small"
-                  />
                 </Stack>
               </Box>
+
               <Box>
                 <Button
                   variant="outlined"
@@ -161,8 +325,9 @@ const ProfileView = () => {
                   onClick={() => setResumeDialogOpen(true)}
                   disabled={hasResume}
                   sx={{ mb: 1 }}
-                  fullWidth>
-                  {hasResume ? 'Resume Already Uploaded' : 'Upload Resume'}
+                  fullWidth
+                >
+                  {hasResume ? 'Resume Uploaded' : 'Upload Resume'}
                 </Button>
 
                 {student?.resume && (
@@ -194,9 +359,10 @@ const ProfileView = () => {
               <InfoRow
                 icon={LocationOn}
                 label="Address"
-                value={student?.address ? 
-                  `${student.address.city}, ${student.address.state}` : 
-                  null
+                value={
+                  student?.address
+                    ? `${student.address.city}, ${student.address.state}`
+                    : null
                 }
               />
             </Box>
@@ -263,6 +429,55 @@ const ProfileView = () => {
           </Grid>
         )}
 
+        {/* Education Timeline */}
+        <Grid size={{ xs: 12 }}>
+          <EducationTimeline
+            education={student?.education || {}}
+            onUpdate={updateEducationMutation.mutate}
+            isLoading={updateEducationMutation.isPending}
+          />
+        </Grid>
+
+        {/* Projects Section */}
+        <Grid size={{ xs: 12 }}>
+          <ProjectsSection
+            projects={student?.projects || []}
+            onAdd={addProjectMutation.mutate}
+            onUpdate={(id, data) => updateProjectMutation.mutate({ id, data })}
+            onDelete={deleteProjectMutation.mutate}
+            isLoading={addProjectMutation.isPending || updateProjectMutation.isPending || deleteProjectMutation.isPending}
+          />
+        </Grid>
+
+        {/* Experience Section */}
+        <Grid size={{ xs: 12 }}>
+          <ExperienceSection
+            experience={student?.experience || []}
+            onAdd={addExperienceMutation.mutate}
+            onUpdate={(id, data) => updateExperienceMutation.mutate({ id, data })}
+            onDelete={deleteExperienceMutation.mutate}
+            isLoading={addExperienceMutation.isPending || updateExperienceMutation.isPending || deleteExperienceMutation.isPending}
+          />
+        </Grid>
+
+        {/* Achievements & Certifications */}
+        <Grid size={{ xs: 12 }}>
+          <AchievementsCertifications
+            achievements={student?.achievements || []}
+            certifications={student?.certifications || []}
+            onAddAchievement={addAchievementMutation.mutate}
+            onDeleteAchievement={deleteAchievementMutation.mutate}
+            onAddCertification={addCertificationMutation.mutate}
+            onDeleteCertification={deleteCertificationMutation.mutate}
+            isLoading={
+              addAchievementMutation.isPending ||
+              deleteAchievementMutation.isPending ||
+              addCertificationMutation.isPending ||
+              deleteCertificationMutation.isPending
+            }
+          />
+        </Grid>
+
         {/* Skills Section */}
         <Grid size={{ xs: 12 }}>
           <SkillsManager
@@ -300,7 +515,14 @@ const ProfileView = () => {
         isLoading={uploadResumeMutation.isPending}
       />
 
-
+      <ProfilePhotoUpload
+        open={photoDialogOpen}
+        onClose={() => setPhotoDialogOpen(false)}
+        onUpload={(formData) => uploadPhotoMutation.mutate(formData)}
+        isLoading={uploadPhotoMutation.isPending}
+        currentPhoto={student?.profilePhoto}
+        userName={`${student?.firstName} ${student?.lastName}`}
+      />
     </Box>
   );
 };

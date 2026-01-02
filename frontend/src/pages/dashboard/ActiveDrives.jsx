@@ -18,13 +18,28 @@ const ActiveDrives = () => {
     minCtc: 0,
     maxCtc: 50,
     showOnlyEligible: false,
-    showExpired: false
+    showExpired: false,
+    applicationStatus: 'all', // all, applied, notApplied
+    sortBy: 'deadline', // deadline, ctcHigh, ctcLow, recent
+    datePosted: 'all' // all, today, lastWeek, lastMonth
   });
 
-  // Fetch drives
+  // Fetch drives with backend filtering
+  const driveParams = useMemo(() => {
+    const params = {};
+    
+    // Backend filters
+    if (filters.minCtc > 0) params.min_ctc = filters.minCtc;
+    if (filters.maxCtc < 50) params.max_ctc = filters.maxCtc;
+    if (filters.location !== 'All') params.location = filters.location;
+    if (filters.showOnlyEligible) params.filter_eligible = true;
+    
+    return params;
+  }, [filters]);
+
   const { data: allDrives = [], isLoading: drivesLoading } = useQuery({
-    queryKey: ['drives'],
-    queryFn: driveService.getAllDrives
+    queryKey: ['drives', driveParams],
+    queryFn: () => driveService.getAllDrives(driveParams)
   });
 
   // Fetch applications to show applied status
@@ -93,7 +108,41 @@ const ActiveDrives = () => {
         return false;
       }
 
+      // Date posted filter
+      if (filters.datePosted !== 'all' && drive.postedDate) {
+        const now = new Date();
+        const postedDate = new Date(drive.postedDate);
+        const daysDiff = Math.floor((now - postedDate) / (1000 * 60 * 60 * 24));
+        
+        if (filters.datePosted === 'today' && daysDiff > 0) return false;
+        if (filters.datePosted === 'lastWeek' && daysDiff > 7) return false;
+        if (filters.datePosted === 'lastMonth' && daysDiff > 30) return false;
+      }
+
       return true;
+    });
+
+    // Application status filter
+    if (filters.applicationStatus === 'applied') {
+      filtered = filtered.filter(d => appliedDriveIds.includes(d.id));
+    } else if (filters.applicationStatus === 'notApplied') {
+      filtered = filtered.filter(d => !appliedDriveIds.includes(d.id));
+    }
+
+    // Sorting
+    filtered.sort((a, b) => {
+      switch (filters.sortBy) {
+        case 'deadline':
+          return new Date(a.deadline) - new Date(b.deadline);
+        case 'ctcHigh':
+          return (b.ctc || 0) - (a.ctc || 0);
+        case 'ctcLow':
+          return (a.ctc || 0) - (b.ctc || 0);
+        case 'recent':
+          return new Date(b.postedDate) - new Date(a.postedDate);
+        default:
+          return 0;
+      }
     });
 
     return filtered;
@@ -101,7 +150,6 @@ const ActiveDrives = () => {
 
   // Categorize drives
   const activeDrives = filteredDrives.filter(d => d && !d.isExpired);
-  const upcomingDrives = activeDrives.filter(d => d && d.postedDate && new Date(d.postedDate) > new Date());
   const expiredDrives = filteredDrives.filter(d => d && d.isExpired);
 
   const eligibleCount = activeDrives.filter(drive => 
@@ -116,15 +164,17 @@ const ActiveDrives = () => {
       minCtc: 0,
       maxCtc: 50,
       showOnlyEligible: false,
-      showExpired: false
+      showExpired: false,
+      applicationStatus: 'all',
+      sortBy: 'deadline',
+      datePosted: 'all'
     });
   };
 
   const getCurrentDrives = () => {
     switch (tabValue) {
       case 0: return activeDrives;
-      case 1: return upcomingDrives;
-      case 2: return expiredDrives;
+      case 1: return expiredDrives;
       default: return activeDrives;
     }
   };
@@ -182,7 +232,6 @@ const ActiveDrives = () => {
           variant="fullWidth"
         >
           <Tab label={`Active (${activeDrives.length})`} />
-          <Tab label={`Upcoming (${upcomingDrives.length})`} />
           <Tab label={`Expired (${expiredDrives.length})`} />
         </Tabs>
       </Paper>
@@ -192,6 +241,8 @@ const ActiveDrives = () => {
         drives={getCurrentDrives()} 
         appliedDrives={appliedDriveIds}
         isLoading={drivesLoading}
+        filters={filters}
+        onFilterChange={setFilters}
       />
     </Box>
   );

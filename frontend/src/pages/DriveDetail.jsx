@@ -42,6 +42,7 @@ import { EligibilityBadge } from '../components/common/StatusBadge';
 import { Loading } from '../components/common/Loading';
 import { useAuth } from '../context/AuthContext';
 import ApplyModal from '../components/drives/ApplyModal';
+import DriveInsightsPanel from '../components/drives/DriveInsightsPanel';
 import toast from 'react-hot-toast';
 
 
@@ -57,6 +58,12 @@ const DriveDetail = () => {
     queryKey: ['drive', id],
     queryFn: () => driveService.getDriveById(id),
     enabled: !!id   // ✅ allow BOTH ObjectId & DRIVE001
+  });
+
+  const { data: driveStats } = useQuery({
+    queryKey: ['driveStats', id],
+    queryFn: () => driveService.getDriveStats(id),
+    enabled: !!id && !!drive
   });
 
   const { data: relatedAnnouncements = [] } = useQuery({
@@ -162,6 +169,9 @@ const applyMutation = useMutation({
         </Link>
         <Typography color="text.primary">{drive.company}</Typography>
       </Breadcrumbs>
+
+      {/* Drive Insights Panel */}
+      <DriveInsightsPanel stats={driveStats} />
 
       {/* Header Section */}
       <Paper sx={{ p: 4, mb: 3 }}>

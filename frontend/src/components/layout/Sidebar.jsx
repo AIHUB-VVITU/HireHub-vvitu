@@ -1,3 +1,4 @@
+import React from 'react';
 import {
   Drawer,
   List,
@@ -17,7 +18,9 @@ import {
   Description as DescriptionIcon,
   CalendarToday as CalendarIcon,
   Campaign as CampaignIcon,
-  Notifications as NotificationsIcon
+  Notifications as NotificationsIcon,
+  LibraryBooks as LibraryBooksIcon,
+  SupportAgent as SupportAgentIcon
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -25,42 +28,62 @@ const NAVIGATION_ITEMS = [
   {
     title: 'Dashboard',
     path: '/',
-    icon: <DashboardIcon />
+    icon: <DashboardIcon />,
+    section: 'main'
   },
   {
     title: 'Placement Drives',
     path: '/drives',
-    icon: <BusinessIcon />
+    icon: <BusinessIcon />,
+    section: 'main'
   },
   {
     title: 'My Applications',
     path: '/applications',
-    icon: <AssignmentIcon />
+    icon: <AssignmentIcon />,
+    section: 'main'
   },
   {
     title: 'Profile',
     path: '/profile',
-    icon: <PersonIcon />
-  },
-  {
-    title: 'Documents',
-    path: '/documents',
-    icon: <DescriptionIcon />
+    icon: <PersonIcon />,
+    section: 'main'
   },
   {
     title: 'Calendar',
     path: '/calendar',
-    icon: <CalendarIcon />
+    icon: <CalendarIcon />,
+    section: 'updates'
   },
   {
     title: 'Announcements',
     path: '/announcements',
-    icon: <CampaignIcon />
+    icon: <CampaignIcon />,
+    section: 'updates'
   },
   {
     title: 'Notifications',
     path: '/notifications',
-    icon: <NotificationsIcon />
+    icon: <NotificationsIcon />,
+    section: 'updates'
+  },
+  {
+    title: 'Documents',
+    path: '/documents',
+    icon: <DescriptionIcon />,
+    section: 'resources'
+  },
+  {
+    title: 'Resources',
+    path: '/resources',
+    icon: <LibraryBooksIcon />,
+    section: 'resources'
+  },
+  {
+    title: 'Support',
+    path: '/support',
+    icon: <SupportAgentIcon />,
+    section: 'resources'
   }
 ];
 
@@ -80,11 +103,17 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle }) => {
       <Toolbar />
       <Divider />
       <List sx={{ px: 1, py: 2 }}>
-        {NAVIGATION_ITEMS.map((item) => {
+        {NAVIGATION_ITEMS.map((item, index) => {
           const isActive = location.pathname === item.path;
+          const prevItem = NAVIGATION_ITEMS[index - 1];
+          const showDivider = prevItem && prevItem.section !== item.section;
           
           return (
-            <ListItem key={item.path} disablePadding sx={{ mb: 0.5 }}>
+            <React.Fragment key={item.path}>
+              {showDivider && (
+                <Divider sx={{ my: 1.5, mx: 1 }} />
+              )}
+              <ListItem disablePadding sx={{ mb: 0.5 }}>
               <ListItemButton
                 onClick={() => handleNavigation(item.path)}
                 selected={isActive}
@@ -118,7 +147,8 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle }) => {
                   }}
                 />
               </ListItemButton>
-            </ListItem>
+              </ListItem>
+            </React.Fragment>
           );
         })}
       </List>

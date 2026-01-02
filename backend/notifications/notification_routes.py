@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from bson import ObjectId
 from datetime import datetime
 
-from auth.auth_middleware import student_auth
+from auth.auth_middleware import student_auth, admin_auth
 from core.database import notifications
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
@@ -16,11 +16,33 @@ def serialize_notification(n):
         "id": str(n["_id"]),
         "title": n["title"],
         "message": n["message"],
-        "type": n.get("type", "info"),
+        "type": n.get("type", "info"),  # info, success, warning, error
+        "category": n.get("category", "general"),  # announcement, drive, application, document
         "isRead": n.get("isRead", False),
         "createdAt": n["createdAt"],
-        "relatedId": n.get("relatedId")
+        "relatedId": n.get("relatedId"),
+        "actionUrl": n.get("actionUrl")
     }
+
+
+# -------------------------
+# HELPER: CREATE NOTIFICATION
+# -------------------------
+def create_notification(email, title, message, notification_type="info", category="general", related_id=None, action_url=None):
+    """Helper function to create a notification"""
+    notification = {
+        "email": email,
+        "title": title,
+        "message": message,
+        "type": notification_type,
+        "category": category,
+        "isRead": False,
+        "createdAt": datetime.utcnow(),
+        "relatedId": related_id,
+        "actionUrl": action_url
+    }
+    result = notifications.insert_one(notification)
+    return str(result.inserted_id)
 
 
 # -------------------------
@@ -32,10 +54,19 @@ def get_my_notifications(user=Depends(student_auth)):
 
     docs = notifications.find(
         {"email": email}
-    ).sort("createdAt", -1)
+    ).sort("createdAt", -1).limit(50)  # Limit to 50 most recent
 
     return [serialize_notification(n) for n in docs]
 
+
+# -------------------------
+# GET UNREAD COUNT
+# -------------------------
+@router.get("/unread/count")
+def get_unread_count(user=Depends(student_auth)):
+    email = user.get("email")
+    count = notifications.count_documents({"email": email, "isRead": False})
+    return {"count": count}
 
 
 # -------------------------
@@ -54,3 +85,81 @@ def mark_notification_as_read(notification_id: str, user=Depends(student_auth)):
         raise HTTPException(404, "Notification not found")
 
     return {"message": "Notification marked as read"}
+
+
+# -------------------------
+# MARK ALL AS READ
+# -------------------------
+@router.post("/read-all")
+def mark_all_as_read(user=Depends(student_auth)):
+    email = user.get("email")
+    
+    notifications.update_many(
+        {"email": email, "isRead": False},
+        {"$set": {"isRead": True}}
+    )
+    
+    return {"message": "All notifications marked as read"}
+
+
+# -------------------------
+# DELETE NOTIFICATION
+# -------------------------
+@router.delete("/{notification_id}")
+def delete_notification(notification_id: str, user=Depends(student_auth)):
+    email = user.get("email")
+    
+    result = notifications.delete_one(
+        {"_id": ObjectId(notification_id), "email": email}
+    )
+    
+    if result.deleted_count == 0:
+        raise HTTPException(404, "Notification not found")
+    
+    return {"message": "Notification deleted"}
+
+
+# -------------------------
+# ADMIN: SEND BULK NOTIFICATION
+# -------------------------
+@router.post("/broadcast")
+def broadcast_notification(data: dict, admin=Depends(admin_auth)):
+    """Send notification to multiple users based on criteria"""
+    from core.database import profiles
+    
+    title = data.get("title")
+    message = data.get("message")
+    notification_type = data.get("type", "info")
+    target = data.get("target", "all")  # all, branch, year
+    
+    # Get target emails
+    query = {}
+    if target != "all":
+        if "branch" in data:
+            query["branch"] = data["branch"]
+        if "year" in data:
+            query["year"] = data["year"]
+    
+    target_profiles = profiles.find(query)
+    emails = [p.get("email") for p in target_profiles if p.get("email")]
+    
+    # Create notifications
+    notification_docs = [
+        {
+            "email": email,
+            "title": title,
+            "message": message,
+            "type": notification_type,
+            "category": "announcement",
+            "isRead": False,
+            "createdAt": datetime.utcnow(),
+            "relatedId": None,
+            "actionUrl": None
+        }
+        for email in emails
+    ]
+    
+    if notification_docs:
+        notifications.insert_many(notification_docs)
+    
+    return {"message": f"Notification sent to {len(emails)} students"}

@@ -31,6 +31,23 @@ export const documentService = {
       method: 'DELETE',
     }),
   
+  updateDocument: (id, data) =>
+    fetchClient(`/documents/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    }),
+  
+  getVersionHistory: (id) =>
+    fetchClient(`/documents/${id}/versions`),
+  
+  restoreVersion: (id, versionId) =>
+    fetchClient(`/documents/${id}/versions/${versionId}/restore`, {
+      method: 'POST',
+    }),
+  
   hasResume: async () => {
     const res = await fetchClient('/documents/has-resume');
     return res.hasResume;
