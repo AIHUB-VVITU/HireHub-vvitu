@@ -1,0 +1,28 @@
+// services/applicationService.js
+
+import { fetchClient } from './apiClient';
+
+export const applicationService = {
+  getMyApplications: () =>
+    fetchClient('/applications/me'),
+
+  getApplicationById: (id) =>
+    fetchClient(`/applications/${id}`),
+
+  getApplicationByIdWithFallback: async (id) => {
+    try {
+      return await fetchClient(`/applications/${id}`);
+    } catch {
+      return null;
+    }
+  },
+
+  withdrawApplication: (id, reason) =>
+    fetchClient(`/applications/${id}/withdraw`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  getApplicationStats: () =>
+    fetchClient('/applications/stats'),
+};

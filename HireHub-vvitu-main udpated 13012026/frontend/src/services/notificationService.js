@@ -1,0 +1,60 @@
+import { fetchClient } from './apiClient';
+
+export const notificationService = {
+  getNotifications: () =>
+    fetchClient('/notifications'),
+
+  getUnreadCount: () =>
+    fetchClient('/notifications/unread/count'),
+
+  markAsRead: (id) =>
+    fetchClient(`/notifications/${id}/read`, {
+      method: 'POST'
+    }),
+
+  markAllAsRead: () =>
+    fetchClient('/notifications/read-all', {
+      method: 'POST',
+    }),
+
+  deleteNotification: (id) =>
+    fetchClient(`/notifications/${id}`, {
+      method: 'DELETE',
+    }),
+
+  updateSettings: (settings) => {
+    // For now, store in localStorage since backend endpoint doesn't exist
+    localStorage.setItem('notificationSettings', JSON.stringify(settings));
+    return Promise.resolve({ success: true, settings });
+  },
+
+  getSettings: () => {
+    const stored = localStorage.getItem('notificationSettings');
+    if (stored) {
+      return Promise.resolve(JSON.parse(stored));
+    }
+    // Default settings
+    return Promise.resolve({
+      email: {
+        drives: true,
+        applications: true,
+        announcements: true,
+        interviews: true,
+        general: false
+      },
+      push: {
+        drives: true,
+        applications: true,
+        announcements: true,
+        interviews: true,
+        general: false
+      }
+    });
+  },
+
+  broadcastNotification: (data) =>
+    fetchClient('/notifications/broadcast', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+};
