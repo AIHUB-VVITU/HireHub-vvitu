@@ -84,7 +84,7 @@ const Signup = () => {
       }, role);
 
       toast.success('Account created successfully!');
-      navigate(`/auth/login?role=${role}`);
+      navigate('/auth/signin-role-select');
     } catch (err) {
       setError(err.message || 'Signup failed. Please try again.');
     } finally {
@@ -194,7 +194,7 @@ const Signup = () => {
           <Box sx={{ textAlign: 'center', mt: 2 }}>
             <Typography variant="body2">
               Already have an account?{' '}
-              <Link component={RouterLink} to={`/auth/login?role=${role}`} sx={{ fontWeight: 600 }}>
+              <Link component={RouterLink} to="/auth/signin-role-select" sx={{ fontWeight: 600 }}>
                 Login here
               </Link>
             </Typography>

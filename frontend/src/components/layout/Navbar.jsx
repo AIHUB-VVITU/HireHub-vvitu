@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AppBar,
   Toolbar,
@@ -23,11 +24,36 @@ import {
   AccountCircle as AccountCircleIcon
 } from '@mui/icons-material';
 import { useThemeContext } from '../../context/ThemeContext';
+import { useAuth, ROLE_LABELS, ROLE_DASHBOARD_PATHS } from '../../context/AuthContext';
+
+/* ═══════════ Role-specific navbar config ═══════════ */
+const ROLE_NAVBAR_CONFIG = {
+  student: { title: 'Student Placement Portal', initials: 'ST' },
+  cdc_admin: { title: 'Career Development Cell Management Dashboard', initials: 'CA' },
+  cdc: { title: 'Career Development Cell Management Dashboard', initials: 'CD' },
+  admin: { title: 'Career Development Cell Management Dashboard', initials: 'AD' },
+  cdc_director: { title: 'CDC Director Dashboard', initials: 'DR' },
+  cdc_member: { title: 'CDC Member Dashboard', initials: 'CM' },
+  cdc_incharge: { title: 'CDC Incharge Dashboard', initials: 'CI' },
+  hod: { title: 'Head of Department Dashboard', initials: 'HD' },
+  counsellor: { title: 'Counsellor Placement Dashboard', initials: 'CL' },
+  parents: { title: 'Parent Placement Tracker', initials: 'PT' },
+  outreach: { title: 'Outreach & Stakeholder Dashboard', initials: 'OR' },
+  recruiter: { title: 'Recruiter Dashboard', initials: 'RC' },
+};
 
 const Navbar = ({ onDrawerToggle }) => {
   const { mode, toggleTheme } = useThemeContext();
+  const { user, role, logout, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
   const profileMenuOpen = Boolean(anchorEl);
+
+  // Derive display values from role
+  const config = ROLE_NAVBAR_CONFIG[role] || { title: 'HireHub Dashboard', initials: '?' };
+  const roleLabel = ROLE_LABELS[role] || 'User';
+  const userName = user?.name || 'User';
+  const userEmail = user?.email || '';
 
   const handleProfileClick = (event) => {
     setAnchorEl(event.currentTarget);
@@ -39,8 +65,9 @@ const Navbar = ({ onDrawerToggle }) => {
 
   const handleLogout = () => {
     handleProfileClose();
-    // Logout logic here
-    console.log('Logout clicked');
+    logout();
+    // replace: true removes dashboard from browser history
+    navigate('/', { replace: true });
   };
 
   return (
@@ -71,36 +98,36 @@ const Navbar = ({ onDrawerToggle }) => {
             alt="HireHub CDC"
             loading="lazy"
             onError={(e) => { e.target.style.display = 'none'; }}
-            sx={{ 
-              height: 40, 
-              mr: 2, 
-              display: { xs: 'none', sm: 'block' }, 
-              cursor: 'pointer', 
-              '&:hover': { opacity: 0.8 } 
+            sx={{
+              height: 40,
+              mr: 2,
+              display: { xs: 'none', sm: 'block' },
+              cursor: 'pointer',
+              '&:hover': { opacity: 0.8 }
             }}
           />
           <Box>
-            <Typography 
-              variant="h6" 
-              noWrap 
-              component="div" 
+            <Typography
+              variant="h6"
+              noWrap
+              component="div"
               sx={{ fontWeight: 600, cursor: 'pointer', '&:hover': { opacity: 0.8 } }}
             >
               HireHub CDC | VVIT
             </Typography>
             <Typography variant="caption" sx={{ display: { xs: 'none', md: 'block' } }}>
-              Career Development Cell Management Dashboard
+              {config.title}
             </Typography>
           </Box>
         </Box>
 
         {/* Right side icons */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>          
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           {/* Theme toggle */}
           <Tooltip title={mode === 'light' ? 'Dark mode' : 'Light mode'}>
-            <IconButton 
-              color="inherit" 
-              onClick={toggleTheme} 
+            <IconButton
+              color="inherit"
+              onClick={toggleTheme}
               aria-label={mode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
             >
               {mode === 'light' ? <DarkModeIcon /> : <LightModeIcon />}
@@ -108,10 +135,10 @@ const Navbar = ({ onDrawerToggle }) => {
           </Tooltip>
 
           {/* Profile Avatar */}
-          <Tooltip title="CDC Member">
-            <IconButton 
+          <Tooltip title={isAuthenticated ? `${userName} (${roleLabel})` : 'Not signed in'}>
+            <IconButton
               onClick={handleProfileClick}
-              sx={{ 
+              sx={{
                 ml: 1,
                 p: 0.5,
                 '&:hover': {
@@ -120,12 +147,14 @@ const Navbar = ({ onDrawerToggle }) => {
               }}
             >
               <Avatar
-                alt="CDC Member"
+                alt={userName}
                 sx={{
                   width: 36,
                   height: 36,
                   border: '2px solid rgba(255, 255, 255, 0.3)',
                   cursor: 'pointer',
+                  fontSize: '0.85rem',
+                  fontWeight: 700,
                   transition: 'all 0.2s',
                   '&:hover': {
                     borderColor: 'rgba(255, 255, 255, 0.8)',
@@ -133,7 +162,7 @@ const Navbar = ({ onDrawerToggle }) => {
                   }
                 }}
               >
-                <PersonIcon />
+                {config.initials}
               </Avatar>
             </IconButton>
           </Tooltip>
@@ -164,10 +193,10 @@ const Navbar = ({ onDrawerToggle }) => {
               </ListItemIcon>
               <ListItemText>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  Admin User
+                  {userName}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  CDC Member
+                  {roleLabel}
                 </Typography>
               </ListItemText>
             </MenuItem>
