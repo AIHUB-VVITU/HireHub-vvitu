@@ -1,12 +1,15 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
+/**
+ * Generic protected route — requires authentication.
+ * If no token/user → redirect to "/" (home), replacing history.
+ */
 const ProtectedRoute = ({ children }) => {
-  const { user } = useAuth();
+  const { isAuthenticated } = useAuth();
 
-  // ❌ DO NOT check token directly here
-  if (!user) {
-    return <Navigate to="/student/login" replace />;
+  if (!isAuthenticated) {
+    return <Navigate to="/" replace />;
   }
 
   return children;

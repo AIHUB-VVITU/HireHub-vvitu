@@ -273,13 +273,13 @@ const HomePage = () => {
                       <Typography variant="body2">{isDark ? 'Light Mode' : 'Dark Mode'}</Typography>
                     </Stack>
                   </MenuItem>
-                  <MenuItem onClick={() => { handleMobileMenuClose(); navigate('/auth/role-select?intent=login'); }}>
+                  <MenuItem onClick={() => { handleMobileMenuClose(); navigate('/auth/signin-role-select'); }}>
                     <Stack direction="row" spacing={1} alignItems="center">
                       <Login fontSize="small" />
                       <Typography variant="body2">Sign In</Typography>
                     </Stack>
                   </MenuItem>
-                  <MenuItem onClick={() => { handleMobileMenuClose(); navigate('/auth/role-select?intent=signup'); }}>
+                  <MenuItem onClick={() => { handleMobileMenuClose(); navigate('/auth/signup-role-select'); }}>
                     <Stack direction="row" spacing={1} alignItems="center">
                       <PersonAdd fontSize="small" />
                       <Typography variant="body2" fontWeight={600}>Sign Up</Typography>
@@ -307,7 +307,7 @@ const HomePage = () => {
                 <Button
                   variant="outlined"
                   startIcon={<Login />}
-                  onClick={() => navigate('/auth/role-select?intent=login')}
+                  onClick={() => navigate('/auth/signin-role-select')}
                   sx={{
                     fontWeight: 600,
                     px: 2.5,
@@ -319,7 +319,7 @@ const HomePage = () => {
                 <Button
                   variant="contained"
                   startIcon={<PersonAdd />}
-                  onClick={() => navigate('/auth/role-select?intent=signup')}
+                  onClick={() => navigate('/auth/signup-role-select')}
                   sx={{
                     fontWeight: 600,
                     px: 2.5,
@@ -392,7 +392,7 @@ const HomePage = () => {
                     variant="contained"
                     size="large"
                     endIcon={<ArrowForward />}
-                    onClick={() => navigate('/auth/role-select?intent=signup')}
+                    onClick={() => navigate('/auth/signup-role-select')}
                     sx={{
                       bgcolor: 'white',
                       color: '#2C4A7C',
@@ -413,7 +413,7 @@ const HomePage = () => {
                   <Button
                     variant="outlined"
                     size="large"
-                    onClick={() => navigate('/auth/role-select?intent=login')}
+                    onClick={() => navigate('/auth/signin-role-select')}
                     sx={{
                       borderColor: 'white',
                       color: 'white',

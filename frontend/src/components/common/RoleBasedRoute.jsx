@@ -2,15 +2,16 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 /**
- * Component to protect routes based on user role
- * @param {string | string[]} requiredRoles - Role(s) required to access this route
- * @param {React.ReactNode} children - Component to render if authorized
+ * Component to protect routes based on user role.
+ * If not authenticated → redirect to "/" (landing/home), replacing history
+ * If authenticated but wrong role → redirect to "/unauthorized"
  */
 const RoleBasedRoute = ({ requiredRoles, children }) => {
   const { hasRole, isAuthenticated } = useAuth();
 
   if (!isAuthenticated) {
-    return <Navigate to="/auth/login" replace />;
+    // replace: true prevents back-button from showing protected page
+    return <Navigate to="/" replace />;
   }
 
   if (!hasRole(requiredRoles)) {

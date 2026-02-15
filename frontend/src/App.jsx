@@ -20,26 +20,36 @@ import AnalyticsPage from './pages/analytics/AnalyticsPage';
 import SupportDirectory from './pages/SupportDirectory';
 
 // ============ CDC Pages ============
-import CDCDashboard from './pages/cdc/DashboardHome';
-import CreateJobNotification from './pages/cdc/CreateJobNotification';
-import ViewJobNotifications from './pages/cdc/ViewJobNotifications';
-import JobNotificationDetail from './pages/cdc/JobNotificationDetail';
+import CDCDashboard from './pages/cdc-admin/DashboardHome';
+import CreateJobNotification from './pages/cdc-admin/CreateJobNotification';
+import ViewJobNotifications from './pages/cdc-admin/ViewJobNotifications';
+import JobNotificationDetail from './pages/cdc-admin/JobNotificationDetail';
 
 // ============ Auth Pages ============
-import RoleSelect from './pages/auth/RoleSelect';
-import StaffLogin from './pages/auth/StaffLogin';
+import SigninRoleSelect from './pages/auth/SigninRoleSelect';
+import SignupRoleSelect from './pages/auth/SignupRoleSelect';
+import RoleLogin from './pages/auth/RoleLogin';
+import Signup from './pages/auth/Signup';
 import OAuthSuccess from './pages/auth/OAuthSuccess';
 import LoginError from './pages/auth/LoginError';
 
-// ============ Placeholder Pages ============
-import UnderConstruction from './pages/UnderConstruction';
+// ============ Role Dashboard Pages ============
+import HodDashboard from './pages/hod/Dashboard';
+import CounsellorDashboard from './pages/counsellor/Dashboard';
+import ParentDashboard from './pages/parent/Dashboard';
+import OutreachDashboard from './pages/outreach/Dashboard';
+import DirectorDashboard from './pages/director/Dashboard';
+import CdcMemberDashboard from './pages/cdc-member/Dashboard';
+import CdcInchargeDashboard from './pages/cdc-incharge/Dashboard';
+
+
 
 // ============ Common Pages ============
 import NotFound from './pages/NotFound';
 
 // ============ Components & Layout ============
 import ErrorBoundary from './components/common/ErrorBoundary';
-import ProtectedRoute from './components/common/ProtectedRoute';
+
 import RoleBasedRoute from './components/common/RoleBasedRoute';
 import MainLayout from './components/layout/MainLayout';
 
@@ -120,22 +130,26 @@ function App() {
                   <Route path="/" element={<LandingRoute><HomePage /></LandingRoute>} />
 
                   {/* ===== AUTH ROUTES ===== */}
-                  <Route path="/auth/role-select" element={<PublicRoute><RoleSelect /></PublicRoute>} />
-                  <Route path="/auth/staff-login" element={<PublicRoute><StaffLogin /></PublicRoute>} />
+                  <Route path="/auth/signin-role-select" element={<SigninRoleSelect />} />
+                  <Route path="/auth/signup-role-select" element={<SignupRoleSelect />} />
+                  <Route path="/auth/:roleSlug" element={<RoleLogin />} />
                   <Route path="/auth/oauth-success" element={<OAuthSuccess />} />
                   <Route path="/auth/login-error" element={<LoginError />} />
 
-                  {/* Legacy routes → redirect to role-select */}
-                  <Route path="/auth/login" element={<Navigate to="/auth/role-select" replace />} />
-                  <Route path="/auth/signup" element={<Navigate to="/auth/role-select" replace />} />
-                  <Route path="/student/login" element={<Navigate to="/auth/role-select" replace />} />
-                  <Route path="/student/signup" element={<Navigate to="/auth/role-select" replace />} />
-                  <Route path="/cdc/login" element={<Navigate to="/auth/role-select" replace />} />
+                  {/* Signup route for parent & outreach */}
+                  <Route path="/auth/signup" element={<PublicRoute><Signup /></PublicRoute>} />
+
+                  {/* Legacy routes → redirect */}
+                  <Route path="/auth/login" element={<Navigate to="/auth/signin-role-select" replace />} />
+                  <Route path="/auth/role-select" element={<Navigate to="/auth/signin-role-select" replace />} />
+                  <Route path="/student/login" element={<Navigate to="/auth/signin-role-select" replace />} />
+                  <Route path="/student/signup" element={<Navigate to="/auth/signup-role-select" replace />} />
+                  <Route path="/cdc/login" element={<Navigate to="/auth/signin-role-select" replace />} />
 
                   {/* ===== UNAUTHORIZED ===== */}
                   <Route path="/unauthorized" element={<Unauthorized />} />
 
-                  {/* ===== STUDENT ROUTES ===== */}
+                  {/* ===== STUDENT ROUTES (with MainLayout) ===== */}
                   <Route
                     element={
                       <RoleBasedRoute requiredRoles={ROLES.STUDENT}>
@@ -156,38 +170,104 @@ function App() {
                     <Route path="/student/support" element={<ErrorBoundary><SupportDirectory /></ErrorBoundary>} />
                   </Route>
 
-                  {/* ===== CDC ROUTES (Admin, Director, Member) ===== */}
+                  {/* ===== CDC ADMIN ROUTES (with MainLayout) ===== */}
                   <Route
                     element={
-                      <RoleBasedRoute requiredRoles={[ROLES.CDC, ROLES.ADMIN, ROLES.CDC_ADMIN, ROLES.CDC_DIRECTOR, ROLES.CDC_MEMBER]}>
+                      <RoleBasedRoute requiredRoles={[ROLES.CDC, ROLES.ADMIN, ROLES.CDC_ADMIN]}>
                         <MainLayout />
                       </RoleBasedRoute>
                     }
                   >
-                    <Route path="/cdc/dashboard" element={<ErrorBoundary><CDCDashboard /></ErrorBoundary>} />
+                    <Route path="/cdc/admin" element={<ErrorBoundary><CDCDashboard /></ErrorBoundary>} />
                     <Route path="/cdc/create-job-notification" element={<ErrorBoundary><CreateJobNotification /></ErrorBoundary>} />
                     <Route path="/cdc/job-notifications" element={<ErrorBoundary><ViewJobNotifications /></ErrorBoundary>} />
                     <Route path="/cdc/job-notifications/:id" element={<ErrorBoundary><JobNotificationDetail /></ErrorBoundary>} />
                     <Route path="/cdc/edit-job-notification/:id" element={<ErrorBoundary><CreateJobNotification /></ErrorBoundary>} />
                   </Route>
 
-                  {/* ===== RECRUITER ROUTES ===== */}
+                  {/* ===== CDC DIRECTOR ROUTES (with MainLayout) ===== */}
                   <Route
                     element={
-                      <RoleBasedRoute requiredRoles={ROLES.RECRUITER}>
+                      <RoleBasedRoute requiredRoles={[ROLES.CDC_DIRECTOR]}>
                         <MainLayout />
                       </RoleBasedRoute>
                     }
                   >
-                    <Route path="/recruiter/dashboard" element={<ErrorBoundary><NotFound /></ErrorBoundary>} />
+                    <Route path="/cdc/director" element={<ErrorBoundary><DirectorDashboard /></ErrorBoundary>} />
                   </Route>
 
-                  {/* ===== UNDER CONSTRUCTION ROUTES ===== */}
-                  <Route path="/hod/dashboard" element={<UnderConstruction roleName="HOD Dashboard" />} />
-                  <Route path="/cdc-incharge/dashboard" element={<UnderConstruction roleName="CDC Incharge Dashboard" />} />
-                  <Route path="/counsellor/dashboard" element={<UnderConstruction roleName="Counsellor Dashboard" />} />
-                  <Route path="/parents/dashboard" element={<UnderConstruction roleName="Parents Dashboard" />} />
-                  <Route path="/outreach/dashboard" element={<UnderConstruction roleName="Outreach / Stakeholder Dashboard" />} />
+                  {/* ===== CDC MEMBER ROUTES (with MainLayout) ===== */}
+                  <Route
+                    element={
+                      <RoleBasedRoute requiredRoles={[ROLES.CDC_MEMBER]}>
+                        <MainLayout />
+                      </RoleBasedRoute>
+                    }
+                  >
+                    <Route path="/cdc/member" element={<ErrorBoundary><CdcMemberDashboard /></ErrorBoundary>} />
+                  </Route>
+
+                  {/* ===== CDC INCHARGE ROUTES (with MainLayout) ===== */}
+                  <Route
+                    element={
+                      <RoleBasedRoute requiredRoles={[ROLES.CDC_INCHARGE]}>
+                        <MainLayout />
+                      </RoleBasedRoute>
+                    }
+                  >
+                    <Route path="/cdc/incharge" element={<ErrorBoundary><CdcInchargeDashboard /></ErrorBoundary>} />
+                  </Route>
+
+                  {/* ===== HOD ROUTES (with MainLayout) ===== */}
+                  <Route
+                    element={
+                      <RoleBasedRoute requiredRoles={[ROLES.HOD]}>
+                        <MainLayout />
+                      </RoleBasedRoute>
+                    }
+                  >
+                    <Route path="/hod" element={<ErrorBoundary><HodDashboard /></ErrorBoundary>} />
+                  </Route>
+
+                  {/* ===== COUNSELLOR ROUTES (with MainLayout) ===== */}
+                  <Route
+                    element={
+                      <RoleBasedRoute requiredRoles={[ROLES.COUNSELLOR]}>
+                        <MainLayout />
+                      </RoleBasedRoute>
+                    }
+                  >
+                    <Route path="/counsellor" element={<ErrorBoundary><CounsellorDashboard /></ErrorBoundary>} />
+                  </Route>
+
+                  {/* ===== PARENT ROUTES (with MainLayout) ===== */}
+                  <Route
+                    element={
+                      <RoleBasedRoute requiredRoles={[ROLES.PARENTS]}>
+                        <MainLayout />
+                      </RoleBasedRoute>
+                    }
+                  >
+                    <Route path="/parents" element={<ErrorBoundary><ParentDashboard /></ErrorBoundary>} />
+                  </Route>
+
+                  {/* ===== OUTREACH ROUTES (with MainLayout) ===== */}
+                  <Route
+                    element={
+                      <RoleBasedRoute requiredRoles={[ROLES.OUTREACH]}>
+                        <MainLayout />
+                      </RoleBasedRoute>
+                    }
+                  >
+                    <Route path="/outreach" element={<ErrorBoundary><OutreachDashboard /></ErrorBoundary>} />
+                  </Route>
+
+                  {/* Legacy CDC dashboard redirect */}
+                  <Route path="/cdc/dashboard" element={<Navigate to="/cdc/admin" replace />} />
+                  <Route path="/admin" element={<Navigate to="/cdc/admin" replace />} />
+                  <Route path="/director" element={<Navigate to="/cdc/director" replace />} />
+                  <Route path="/cdc-member" element={<Navigate to="/cdc/member" replace />} />
+                  <Route path="/cdc-incharge/dashboard" element={<Navigate to="/cdc/incharge" replace />} />
 
                   {/* ===== 404 ===== */}
                   <Route path="*" element={<NotFound />} />

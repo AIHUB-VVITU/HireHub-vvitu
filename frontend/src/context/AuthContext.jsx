@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { authService } from '../services/authService';
+import { DEV_MODE, devAuthenticate } from '../config/devConfig';
 
 const AuthContext = createContext();
 
@@ -36,23 +37,23 @@ export const ROLE_LABELS = {
 
 export const ROLE_DASHBOARD_PATHS = {
   student: '/student/dashboard',
-  cdc: '/cdc/dashboard',
-  cdc_admin: '/cdc/dashboard',
-  cdc_director: '/cdc/dashboard',
-  cdc_member: '/cdc/dashboard',
-  hod: '/hod/dashboard',
-  cdc_incharge: '/cdc-incharge/dashboard',
-  counsellor: '/counsellor/dashboard',
-  parents: '/parents/dashboard',
-  outreach: '/outreach/dashboard',
-  admin: '/cdc/dashboard',
+  cdc: '/cdc/admin',
+  cdc_admin: '/cdc/admin',
+  cdc_director: '/cdc/director',
+  cdc_member: '/cdc/member',
+  hod: '/hod',
+  cdc_incharge: '/cdc/incharge',
+  counsellor: '/counsellor',
+  parents: '/parents',
+  outreach: '/outreach',
+  admin: '/cdc/admin',
   recruiter: '/recruiter/dashboard',
 };
 
-/* Staff roles — no signup for these */
+/* Staff roles — no signup for these (login only, pre-created accounts) */
 export const STAFF_ROLES = new Set([
   'cdc_admin', 'cdc_director', 'cdc_member', 'cdc',
-  'hod', 'cdc_incharge', 'counsellor', 'parents', 'outreach',
+  'hod', 'cdc_incharge', 'counsellor',
   'admin', 'recruiter',
 ]);
 
@@ -77,11 +78,48 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
+  // POPSTATE PROTECTION — redirect on back-button if session is gone
+  useEffect(() => {
+    const handlePopState = () => {
+      const token = sessionStorage.getItem('access_token');
+      if (!token) {
+        // Session cleared → force to home page, replacing history entry
+        window.history.replaceState(null, '', '/');
+        window.location.replace('/');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   /**
-   * Staff login — email + password → /api/auth/staff/login
-   * Role is determined by the backend from DB.
+   * Staff login — email + password
+   * DEV_MODE → uses dummy credentials (no backend needed)
+   * Production → calls /api/auth/staff/login as usual
    */
-  const staffLogin = async (email, password) => {
+  const staffLogin = async (email, password, requiredRole) => {
+    /* ── DEV-MODE: bypass real API ── */
+    if (DEV_MODE) {
+      const res = devAuthenticate(email, password, requiredRole);
+
+      sessionStorage.setItem('access_token', res.access_token);
+
+      const userData = {
+        loggedIn: true,
+        email: res.email,
+        role: res.role,
+        name: res.name,
+      };
+
+      sessionStorage.setItem('user_data', JSON.stringify(userData));
+      setUser(userData);
+
+      const dashboardPath = ROLE_DASHBOARD_PATHS[res.role] || '/cdc/dashboard';
+      return { success: true, user: userData, dashboardPath };
+    }
+
+    /* ── PRODUCTION: real API call ── */
     const res = await authService.staffLogin(email, password);
 
     if (!res.access_token) {
@@ -125,11 +163,13 @@ export const AuthProvider = ({ children }) => {
     setUser(userData);
   }, []);
 
-  const logout = () => {
-    sessionStorage.removeItem('access_token');
-    sessionStorage.removeItem('user_data');
+  const logout = useCallback(() => {
+    // Nuclear clear — remove everything auth-related
+    sessionStorage.clear();
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('user_data');
     setUser(null);
-  };
+  }, []);
 
   const hasRole = (requiredRoles) => {
     if (!user) return false;
