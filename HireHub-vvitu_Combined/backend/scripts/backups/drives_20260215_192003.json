@@ -1,0 +1,1288 @@
+[
+  {
+    "_id": "69872d99c2487850f916d9bb",
+    "driveCode": "DRIVE2026001",
+    "company": "Tech Mahindra",
+    "role": "Frontend Developer",
+    "purpose": "Internship",
+    "description": "Tech Mahindra is conducting campus recruitment for the role of Frontend Developer. This is an excellent opportunity for students to work with a leading Service company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.0",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 4.5,
+    "ctcBreakdown": {
+      "fixed": 3.4,
+      "variable": 0.7,
+      "benefits": 0.5
+    },
+    "location": "Chennai",
+    "eligibilityCriteria": {
+      "cgpa": 7.0,
+      "activeBacklogs": 1,
+      "branches": [
+        "ECE",
+        "CIVIL",
+        "EEE",
+        "CSIT",
+        "MECH",
+        "IT",
+        "CSE",
+        "AI&DS"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Online Test",
+      "Group Discussion",
+      "Technical Round",
+      "HR Round"
+    ],
+    "deadline": "2026-01-31 17:48:33.763000+00:00",
+    "isExpired": true,
+    "postedDate": "2025-12-10 17:48:33.763000+00:00",
+    "totalApplicants": 0,
+    "updates": [],
+    "createdAt": "2025-12-09 17:48:33.763000+00:00",
+    "updatedAt": "2026-01-27 17:48:33.763000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9bc",
+    "driveCode": "DRIVE2026002",
+    "company": "Accenture India",
+    "role": "Software Engineer",
+    "purpose": "Internship",
+    "description": "Accenture India is conducting campus recruitment for the role of Software Engineer. This is an excellent opportunity for students to work with a leading Consulting company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 6.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 4.1,
+    "ctcBreakdown": {
+      "fixed": 3.1,
+      "variable": 0.6,
+      "benefits": 0.4
+    },
+    "location": "Coimbatore",
+    "eligibilityCriteria": {
+      "cgpa": 6.5,
+      "activeBacklogs": 1,
+      "branches": [
+        "CSIT",
+        "MECH",
+        "CSE",
+        "EEE",
+        "AI&DS",
+        "ECE",
+        "IT"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Online Test",
+      "Group Discussion",
+      "Technical Round",
+      "HR Round"
+    ],
+    "deadline": "2026-01-19 17:48:33.763000+00:00",
+    "isExpired": true,
+    "postedDate": "2026-01-20 17:48:33.763000+00:00",
+    "totalApplicants": 0,
+    "updates": [],
+    "createdAt": "2025-11-15 17:48:33.763000+00:00",
+    "updatedAt": "2026-02-07 17:48:33.763000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9bd",
+    "driveCode": "DRIVE2026003",
+    "company": "Oracle India",
+    "role": "Cloud Engineer",
+    "purpose": "Full-Time",
+    "description": "Oracle India is conducting campus recruitment for the role of Cloud Engineer. This is an excellent opportunity for students to work with a leading Product company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 13.4,
+    "ctcBreakdown": {
+      "fixed": 10.1,
+      "variable": 2.0,
+      "benefits": 1.3
+    },
+    "location": "Coimbatore",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 1,
+      "branches": [
+        "CSIT",
+        "CIVIL",
+        "ECE",
+        "EEE"
+      ],
+      "batch": [
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "selectionProcess": [
+      "Online Test",
+      "Group Discussion",
+      "Technical Round",
+      "HR Round"
+    ],
+    "deadline": "2026-01-23 17:48:33.763000+00:00",
+    "isExpired": true,
+    "postedDate": "2025-12-27 17:48:33.763000+00:00",
+    "totalApplicants": 0,
+    "updates": [
+      {
+        "id": "69872d99c2487850f916d9be",
+        "title": "Drive Announcement",
+        "message": "Oracle India placement drive has been scheduled.",
+        "date": "2026-01-29 17:48:33.763000+00:00",
+        "postedBy": "Training & Placement Cell"
+      }
+    ],
+    "createdAt": "2026-01-12 17:48:33.763000+00:00",
+    "updatedAt": "2026-01-22 17:48:33.763000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9bf",
+    "driveCode": "DRIVE2026004",
+    "company": "Swiggy",
+    "role": "Software Developer",
+    "purpose": "Internship",
+    "description": "Swiggy is conducting campus recruitment for the role of Software Developer. This is an excellent opportunity for students to work with a leading Product company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 14.4,
+    "ctcBreakdown": {
+      "fixed": 10.8,
+      "variable": 2.2,
+      "benefits": 1.4
+    },
+    "location": "Gurgaon",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 0,
+      "branches": [
+        "CSE",
+        "ECE",
+        "MECH",
+        "CIVIL",
+        "AI&DS"
+      ],
+      "batch": [
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-03-02 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-26 17:48:33.764000+00:00",
+    "totalApplicants": 0,
+    "updates": [],
+    "createdAt": "2025-12-25 17:48:33.764000+00:00",
+    "updatedAt": "2026-01-21 17:48:33.764000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9c0",
+    "driveCode": "DRIVE2026005",
+    "company": "KPMG India",
+    "role": "Software Developer",
+    "purpose": "Internship + PPO",
+    "description": "KPMG India is conducting campus recruitment for the role of Software Developer. This is an excellent opportunity for students to work with a leading Consulting company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 6.0",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 14.9,
+    "ctcBreakdown": {
+      "fixed": 11.2,
+      "variable": 2.2,
+      "benefits": 1.5
+    },
+    "location": "Bangalore",
+    "eligibilityCriteria": {
+      "cgpa": 6.0,
+      "activeBacklogs": 0,
+      "branches": [
+        "IT",
+        "MECH",
+        "CSIT",
+        "AI&DS",
+        "CSE",
+        "CIVIL",
+        "EEE",
+        "ECE"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Online Test",
+      "Group Discussion",
+      "Technical Round",
+      "HR Round"
+    ],
+    "deadline": "2026-03-05 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-15 17:48:33.764000+00:00",
+    "totalApplicants": 4,
+    "updates": [],
+    "createdAt": "2025-12-02 17:48:33.764000+00:00",
+    "updatedAt": "2026-02-03 17:48:33.764000+00:00",
+    "viewCount": 2
+  },
+  {
+    "_id": "69872d99c2487850f916d9c1",
+    "driveCode": "DRIVE2026006",
+    "company": "Intel Technology",
+    "role": "Software Engineer",
+    "purpose": "Internship + PPO",
+    "description": "Intel Technology is conducting campus recruitment for the role of Software Engineer. This is an excellent opportunity for students to work with a leading Hardware company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 19.6,
+    "ctcBreakdown": {
+      "fixed": 14.7,
+      "variable": 2.9,
+      "benefits": 2.0
+    },
+    "location": "Kochi",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 1,
+      "branches": [
+        "IT",
+        "CIVIL",
+        "ECE",
+        "EEE",
+        "CSIT"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Online Test",
+      "Group Discussion",
+      "Technical Round",
+      "HR Round"
+    ],
+    "deadline": "2026-01-23 17:48:33.764000+00:00",
+    "isExpired": true,
+    "postedDate": "2025-12-31 17:48:33.764000+00:00",
+    "totalApplicants": 0,
+    "updates": [
+      {
+        "id": "69872d99c2487850f916d9c2",
+        "title": "Drive Announcement",
+        "message": "Intel Technology placement drive has been scheduled.",
+        "date": "2026-01-26 17:48:33.764000+00:00",
+        "postedBy": "Training & Placement Cell"
+      }
+    ],
+    "createdAt": "2025-11-16 17:48:33.764000+00:00",
+    "updatedAt": "2026-02-03 17:48:33.764000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9c3",
+    "driveCode": "DRIVE2026007",
+    "company": "Wipro Technologies",
+    "role": "Full Stack Developer",
+    "purpose": "Internship + PPO",
+    "description": "Wipro Technologies is conducting campus recruitment for the role of Full Stack Developer. This is an excellent opportunity for students to work with a leading Service company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 7.9,
+    "ctcBreakdown": {
+      "fixed": 5.9,
+      "variable": 1.2,
+      "benefits": 0.8
+    },
+    "location": "Delhi NCR",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 1,
+      "branches": [
+        "CSIT",
+        "IT",
+        "CSE",
+        "CIVIL",
+        "EEE"
+      ],
+      "batch": [
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-02-17 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-01 17:48:33.764000+00:00",
+    "totalApplicants": 0,
+    "updates": [],
+    "createdAt": "2026-01-10 17:48:33.764000+00:00",
+    "updatedAt": "2026-02-05 17:48:33.764000+00:00",
+    "viewCount": 1
+  },
+  {
+    "_id": "69872d99c2487850f916d9c4",
+    "driveCode": "DRIVE2026008",
+    "company": "KPMG India",
+    "role": "AI/ML Engineer",
+    "purpose": "Internship + PPO",
+    "description": "KPMG India is conducting campus recruitment for the role of AI/ML Engineer. This is an excellent opportunity for students to work with a leading Consulting company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 8.5,
+    "ctcBreakdown": {
+      "fixed": 6.4,
+      "variable": 1.3,
+      "benefits": 0.9
+    },
+    "location": "Gurgaon",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 0,
+      "branches": [
+        "MECH",
+        "CIVIL",
+        "ECE",
+        "CSE"
+      ],
+      "batch": [
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "selectionProcess": [
+      "Coding Round",
+      "Technical Interview 1",
+      "Technical Interview 2",
+      "HR Interview"
+    ],
+    "deadline": "2026-02-05 17:48:33.764000+00:00",
+    "isExpired": true,
+    "postedDate": "2026-01-14 17:48:33.764000+00:00",
+    "totalApplicants": 0,
+    "updates": [],
+    "createdAt": "2025-12-30 17:48:33.764000+00:00",
+    "updatedAt": "2026-01-25 17:48:33.764000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9c5",
+    "driveCode": "DRIVE2026009",
+    "company": "HCL Technologies",
+    "role": "Software Engineer",
+    "purpose": "Internship",
+    "description": "HCL Technologies is conducting campus recruitment for the role of Software Engineer. This is an excellent opportunity for students to work with a leading Service company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 6.0",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 6.0,
+    "ctcBreakdown": {
+      "fixed": 4.5,
+      "variable": 0.9,
+      "benefits": 0.6
+    },
+    "location": "Kolkata",
+    "eligibilityCriteria": {
+      "cgpa": 6.0,
+      "activeBacklogs": 0,
+      "branches": [
+        "EEE",
+        "AI&DS",
+        "IT",
+        "CIVIL"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-02-25 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-13 17:48:33.764000+00:00",
+    "totalApplicants": 1,
+    "updates": [
+      {
+        "id": "69872d99c2487850f916d9c6",
+        "title": "Drive Announcement",
+        "message": "HCL Technologies placement drive has been scheduled.",
+        "date": "2026-01-23 17:48:33.764000+00:00",
+        "postedBy": "Training & Placement Cell"
+      }
+    ],
+    "createdAt": "2025-12-25 17:48:33.764000+00:00",
+    "updatedAt": "2026-01-29 17:48:33.764000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9c7",
+    "driveCode": "DRIVE2026010",
+    "company": "Razorpay",
+    "role": "System Engineer",
+    "purpose": "Internship",
+    "description": "Razorpay is conducting campus recruitment for the role of System Engineer. This is an excellent opportunity for students to work with a leading Fintech company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.0",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 8.3,
+    "ctcBreakdown": {
+      "fixed": 6.2,
+      "variable": 1.2,
+      "benefits": 0.8
+    },
+    "location": "Coimbatore",
+    "eligibilityCriteria": {
+      "cgpa": 7.0,
+      "activeBacklogs": 1,
+      "branches": [
+        "MECH",
+        "ECE",
+        "CSIT",
+        "CSE"
+      ],
+      "batch": [
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-03-08 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-10 17:48:33.764000+00:00",
+    "totalApplicants": 0,
+    "updates": [],
+    "createdAt": "2025-11-15 17:48:33.764000+00:00",
+    "updatedAt": "2026-01-27 17:48:33.764000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9c8",
+    "driveCode": "DRIVE2026011",
+    "company": "Flipkart",
+    "role": "QA Engineer",
+    "purpose": "Internship",
+    "description": "Flipkart is conducting campus recruitment for the role of QA Engineer. This is an excellent opportunity for students to work with a leading E-commerce company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 8.0",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 28.8,
+    "ctcBreakdown": {
+      "fixed": 21.6,
+      "variable": 4.3,
+      "benefits": 2.9
+    },
+    "location": "Pune",
+    "eligibilityCriteria": {
+      "cgpa": 8.0,
+      "activeBacklogs": 0,
+      "branches": [
+        "IT",
+        "EEE",
+        "ECE",
+        "MECH"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Online Test",
+      "Group Discussion",
+      "Technical Round",
+      "HR Round"
+    ],
+    "deadline": "2026-02-22 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-02 17:48:33.764000+00:00",
+    "totalApplicants": 0,
+    "updates": [],
+    "createdAt": "2025-12-17 17:48:33.764000+00:00",
+    "updatedAt": "2026-01-30 17:48:33.764000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9c9",
+    "driveCode": "DRIVE2026012",
+    "company": "Accenture India",
+    "role": "Network Engineer",
+    "purpose": "Full-Time",
+    "description": "Accenture India is conducting campus recruitment for the role of Network Engineer. This is an excellent opportunity for students to work with a leading Consulting company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 5.4,
+    "ctcBreakdown": {
+      "fixed": 4.1,
+      "variable": 0.8,
+      "benefits": 0.5
+    },
+    "location": "Pune",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 0,
+      "branches": [
+        "ECE",
+        "CSE",
+        "AI&DS",
+        "IT",
+        "MECH",
+        "CSIT"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-02-26 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-07 17:48:33.764000+00:00",
+    "totalApplicants": 3,
+    "updates": [],
+    "createdAt": "2025-11-27 17:48:33.764000+00:00",
+    "updatedAt": "2026-01-27 17:48:33.764000+00:00",
+    "viewCount": 1
+  },
+  {
+    "_id": "69872d99c2487850f916d9ca",
+    "driveCode": "DRIVE2026013",
+    "company": "Wipro Technologies",
+    "role": "QA Engineer",
+    "purpose": "Full-Time",
+    "description": "Wipro Technologies is conducting campus recruitment for the role of QA Engineer. This is an excellent opportunity for students to work with a leading Service company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 6.0,
+    "ctcBreakdown": {
+      "fixed": 4.5,
+      "variable": 0.9,
+      "benefits": 0.6
+    },
+    "location": "Jaipur",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 1,
+      "branches": [
+        "EEE",
+        "ECE",
+        "CSE"
+      ],
+      "batch": [
+        2024,
+        2025
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-02-27 17:48:33.764000+00:00",
+    "isExpired": false,
+    "postedDate": "2025-12-30 17:48:33.764000+00:00",
+    "totalApplicants": 1,
+    "updates": [
+      {
+        "id": "69872d99c2487850f916d9cb",
+        "title": "Drive Announcement",
+        "message": "Wipro Technologies placement drive has been scheduled.",
+        "date": "2026-01-19 17:48:33.764000+00:00",
+        "postedBy": "Training & Placement Cell"
+      }
+    ],
+    "createdAt": "2026-01-17 17:48:33.764000+00:00",
+    "updatedAt": "2026-01-21 17:48:33.764000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9cc",
+    "driveCode": "DRIVE2026014",
+    "company": "Ernst & Young (EY)",
+    "role": "System Engineer",
+    "purpose": "Internship",
+    "description": "Ernst & Young (EY) is conducting campus recruitment for the role of System Engineer. This is an excellent opportunity for students to work with a leading Consulting company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 7.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 14.4,
+    "ctcBreakdown": {
+      "fixed": 10.8,
+      "variable": 2.2,
+      "benefits": 1.4
+    },
+    "location": "Noida",
+    "eligibilityCriteria": {
+      "cgpa": 7.5,
+      "activeBacklogs": 0,
+      "branches": [
+        "IT",
+        "EEE",
+        "CSIT",
+        "CIVIL",
+        "CSE",
+        "MECH"
+      ],
+      "batch": [
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-03-07 17:48:33.765000+00:00",
+    "isExpired": false,
+    "postedDate": "2026-01-02 17:48:33.765000+00:00",
+    "totalApplicants": 0,
+    "updates": [
+      {
+        "id": "69872d99c2487850f916d9cd",
+        "title": "Drive Announcement",
+        "message": "Ernst & Young (EY) placement drive has been scheduled.",
+        "date": "2026-01-27 17:48:33.765000+00:00",
+        "postedBy": "Training & Placement Cell"
+      }
+    ],
+    "createdAt": "2026-01-04 17:48:33.765000+00:00",
+    "updatedAt": "2026-01-30 17:48:33.765000+00:00"
+  },
+  {
+    "_id": "69872d99c2487850f916d9ce",
+    "driveCode": "DRIVE2026015",
+    "company": "KPMG India",
+    "role": "Full Stack Developer",
+    "purpose": "Internship + PPO",
+    "description": "KPMG India is conducting campus recruitment for the role of Full Stack Developer. This is an excellent opportunity for students to work with a leading Consulting company.",
+    "responsibilities": [
+      "Design and develop software solutions",
+      "Collaborate with team members",
+      "Write efficient and maintainable code",
+      "Participate in agile development process"
+    ],
+    "requirements": [
+      "Minimum CGPA: 6.5",
+      "Strong analytical skills",
+      "Good problem-solving abilities",
+      "Team player with good communication"
+    ],
+    "ctc": 14.6,
+    "ctcBreakdown": {
+      "fixed": 10.9,
+      "variable": 2.2,
+      "benefits": 1.5
+    },
+    "location": "Bangalore",
+    "eligibilityCriteria": {
+      "cgpa": 6.5,
+      "activeBacklogs": 0,
+      "branches": [
+        "AI&DS",
+        "IT",
+        "CSIT",
+        "CSE",
+        "EEE"
+      ],
+      "batch": [
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "selectionProcess": [
+      "Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "deadline": "2026-01-23 17:48:33.765000+00:00",
+    "isExpired": true,
+    "postedDate": "2026-01-04 17:48:33.765000+00:00",
+    "totalApplicants": 0,
+    "updates": [
+      {
+        "id": "69872d99c2487850f916d9cf",
+        "title": "Drive Announcement",
+        "message": "KPMG India placement drive has been scheduled.",
+        "date": "2026-01-20 17:48:33.765000+00:00",
+        "postedBy": "Training & Placement Cell"
+      }
+    ],
+    "createdAt": "2026-01-07 17:48:33.765000+00:00",
+    "updatedAt": "2026-01-26 17:48:33.765000+00:00"
+  },
+  {
+    "_id": "698f34092b712e2a39eb2cbf",
+    "driveCode": "DRIVE001",
+    "announcedBy": "priya.coordinator@college.edu",
+    "company": "Infosys",
+    "ctc": 3.6,
+    "ctcBreakdown": {
+      "base": 3.2,
+      "bonus": 0.4
+    },
+    "deadline": "2026-03-12 12:56:02.700000+00:00",
+    "description": "Infosys hiring Software Engineers for 2025 batch.",
+    "eligibilityCriteria": {
+      "branches": [
+        "CSE",
+        "IT"
+      ],
+      "minCGPA": 6.0,
+      "maxBacklogs": 0,
+      "year": [
+        "Final Year"
+      ]
+    },
+    "isExpired": false,
+    "location": [
+      "Hyderabad"
+    ],
+    "postedDate": "2026-02-15 12:56:02.700000+00:00",
+    "preferredSkills": [
+      "Spring Boot",
+      "React",
+      "Git",
+      "Agile Methodologies"
+    ],
+    "purpose": "Campus recruitment for fresher software engineers for 2025 batch. Focus on strong coding and problem-solving skills.",
+    "requiredDocuments": [
+      "Resume",
+      "10th Marksheet",
+      "12th Marksheet"
+    ],
+    "requiredSkills": [
+      "Java",
+      "Python",
+      "SQL",
+      "Problem Solving",
+      "Communication Skills"
+    ],
+    "responsibilities": [
+      "Design and develop software applications",
+      "Write clean, maintainable code",
+      "Participate in code reviews",
+      "Collaborate with cross-functional teams",
+      "Debug and troubleshoot application issues"
+    ],
+    "role": "Software Engineer",
+    "selectionProcess": [
+      "Online Aptitude Test",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "viewCount": 0
+  },
+  {
+    "_id": "698f34092b712e2a39eb2cc0",
+    "driveCode": "DRIVE002",
+    "announcedBy": "tpo@college.edu",
+    "company": "TCS",
+    "ctc": 7.0,
+    "ctcBreakdown": {
+      "base": 6.5,
+      "bonus": 0.5
+    },
+    "deadline": "2026-03-12 12:56:02.700000+00:00",
+    "description": "TCS hiring Graduate Trainees across India.",
+    "eligibilityCriteria": {
+      "branches": [
+        "CSE",
+        "IT",
+        "ECE"
+      ],
+      "minCGPA": 7.0,
+      "maxBacklogs": 1,
+      "year": [
+        "Final Year"
+      ]
+    },
+    "isExpired": false,
+    "location": [
+      "Bangalore",
+      "Hyderabad"
+    ],
+    "postedDate": "2026-02-15 12:56:02.700000+00:00",
+    "preferredSkills": [
+      "HTML",
+      "CSS",
+      "JavaScript",
+      "SQL",
+      "Basic Cloud Knowledge"
+    ],
+    "purpose": "Mass recruitment drive for entry-level positions across all engineering branches.",
+    "requiredDocuments": [
+      "Resume",
+      "Graduation Marksheet",
+      "Aadhar Card"
+    ],
+    "requiredSkills": [
+      "C",
+      "C++",
+      "Java",
+      "Communication Skills",
+      "Analytical Thinking"
+    ],
+    "responsibilities": [
+      "Develop and maintain software solutions",
+      "Work on multiple client projects",
+      "Follow Agile/Scrum methodologies",
+      "Participate in client communication",
+      "Document technical specifications"
+    ],
+    "role": "Graduate Trainee",
+    "selectionProcess": [
+      "Online Test",
+      "Managerial Interview",
+      "HR Discussion"
+    ],
+    "viewCount": 0
+  },
+  {
+    "_id": "698f34092b712e2a39eb2cc1",
+    "driveCode": "DRIVE003",
+    "announcedBy": "tpo@college.edu",
+    "company": "Google",
+    "ctc": 45.0,
+    "ctcBreakdown": {
+      "base": 38.0,
+      "bonus": 7.0
+    },
+    "deadline": "2026-03-17 12:56:02.700000+00:00",
+    "description": "Google is hiring exceptional Software Engineers with strong academic records and coding skills. This drive has strict eligibility criteria.",
+    "eligibilityCriteria": {
+      "branches": [
+        "CSE",
+        "IT"
+      ],
+      "minCGPA": 8.5,
+      "maxBacklogs": 0,
+      "maxActiveBacklogs": 0,
+      "year": [
+        "Final Year"
+      ]
+    },
+    "isExpired": false,
+    "location": [
+      "Bangalore",
+      "Hyderabad",
+      "Gurgaon"
+    ],
+    "postedDate": "2026-02-15 12:56:02.700000+00:00",
+    "preferredSkills": [
+      "Distributed Systems",
+      "Cloud (GCP/AWS)",
+      "Kubernetes",
+      "Go",
+      "Machine Learning",
+      "Microservices"
+    ],
+    "purpose": "Premium placement drive for top performers. Strict eligibility criteria to test the ineligibility message system.",
+    "requiredDocuments": [
+      "Resume",
+      "10th Marksheet",
+      "12th Marksheet",
+      "All Semester Marksheets",
+      "No Backlogs Certificate"
+    ],
+    "requiredSkills": [
+      "Data Structures",
+      "Algorithms",
+      "System Design",
+      "Python",
+      "Java",
+      "C++",
+      "Problem Solving"
+    ],
+    "responsibilities": [
+      "Design scalable systems and architectures",
+      "Write high-performance, production-ready code",
+      "Mentor junior engineers and conduct code reviews",
+      "Lead technical discussions and design reviews",
+      "Participate in on-call rotations",
+      "Contribute to open-source projects"
+    ],
+    "role": "Software Engineer L3",
+    "selectionProcess": [
+      "Online Coding Assessment (2 rounds)",
+      "Technical Interview Round 1",
+      "Technical Interview Round 2",
+      "Hiring Manager Round",
+      "HR Interview"
+    ],
+    "viewCount": 0
+  },
+  {
+    "_id": "698f34092b712e2a39eb2cc2",
+    "driveCode": "DRIVE004",
+    "announcedBy": "amit.coordinator@college.edu",
+    "company": "Amazon",
+    "ctc": 28.5,
+    "ctcBreakdown": {
+      "base": 24.0,
+      "bonus": 4.5
+    },
+    "deadline": "2026-03-07 12:56:02.700000+00:00",
+    "description": "Amazon is hiring SDE-1 for multiple teams across India.",
+    "eligibilityCriteria": {
+      "branches": [
+        "CSE",
+        "IT",
+        "ECE",
+        "EEE"
+      ],
+      "minCGPA": 7.5,
+      "maxBacklogs": 0,
+      "maxActiveBacklogs": 0,
+      "year": [
+        "Final Year",
+        "Pre-Final Year"
+      ]
+    },
+    "isExpired": false,
+    "location": [
+      "Bangalore",
+      "Chennai",
+      "Hyderabad"
+    ],
+    "postedDate": "2026-02-15 12:56:02.700000+00:00",
+    "preferredSkills": [
+      "AWS",
+      "Docker",
+      "Microservices",
+      "NoSQL",
+      "React",
+      "Kubernetes"
+    ],
+    "purpose": "Software Development Engineer position for fresh graduates with good academic background.",
+    "requiredDocuments": [
+      "Resume",
+      "Academic Transcripts",
+      "Government ID"
+    ],
+    "requiredSkills": [
+      "Java",
+      "Python",
+      "Data Structures",
+      "Algorithms",
+      "System Design",
+      "OOP"
+    ],
+    "responsibilities": [
+      "Build and scale distributed systems",
+      "Write efficient, testable, and maintainable code",
+      "Participate in on-call rotations",
+      "Design RESTful APIs and microservices",
+      "Collaborate with product managers and designers"
+    ],
+    "role": "SDE-1",
+    "selectionProcess": [
+      "Online Assessment",
+      "Technical Interview 1",
+      "Technical Interview 2",
+      "Bar Raiser Round"
+    ],
+    "viewCount": 0
+  },
+  {
+    "_id": "6991cee4971e129649fc2605",
+    "company": "amazon",
+    "role": "software engineer",
+    "description": "description",
+    "location": [
+      "hyderabad"
+    ],
+    "deadline": "2026-02-20 00:00:00+00:00",
+    "postedDate": "2026-02-14 19:27:30.095000+00:00",
+    "ctc": 19.5,
+    "ctcBreakdown": {
+      "base": 19.5,
+      "bonus": 0,
+      "other": 0
+    },
+    "eligibilityCriteria": "btech",
+    "selectionProcess": [
+      "Resume Screening",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "requiredDocuments": [
+      "Resume",
+      "ID Card"
+    ],
+    "responsibilities": [],
+    "requiredSkills": [],
+    "preferredSkills": [],
+    "status": "active",
+    "isExpired": false,
+    "viewCount": 0,
+    "applicantCount": 0,
+    "announcedBy": "cdc123456@gmail.com",
+    "createdBy": "cdc123456@gmail.com",
+    "driveCode": "AMA8000",
+    "purpose": "Campus Placement",
+    "updates": [],
+    "createdAt": "2026-02-14 19:27:30.095000+00:00",
+    "updatedAt": "2026-02-14 19:27:30.095000+00:00",
+    "_migrated_from": "69907f4a7fb84bcb649a6f20"
+  },
+  {
+    "_id": "6991cee4971e129649fc2606",
+    "company": "fsadjf",
+    "role": "fjdsflajd",
+    "description": "jadlfjalsdfadfsdaf",
+    "location": [
+      "adflkajsdl"
+    ],
+    "deadline": "2026-02-21 00:00:00+00:00",
+    "postedDate": "2026-02-14 19:41:35.717000+00:00",
+    "ctc": 17.5,
+    "ctcBreakdown": {
+      "base": 17.5,
+      "bonus": 0,
+      "other": 0
+    },
+    "eligibilityCriteria": "fdlsjlfadsjlkf",
+    "selectionProcess": [
+      "Resume Screening",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "requiredDocuments": [
+      "Resume",
+      "ID Card"
+    ],
+    "responsibilities": [],
+    "requiredSkills": [],
+    "preferredSkills": [],
+    "status": "active",
+    "isExpired": false,
+    "viewCount": 0,
+    "applicantCount": 0,
+    "announcedBy": "cdc123456@gmail.com",
+    "createdBy": "cdc123456@gmail.com",
+    "driveCode": "FSA3950",
+    "purpose": "Campus Placement",
+    "updates": [],
+    "createdAt": "2026-02-14 19:41:35.717000+00:00",
+    "updatedAt": "2026-02-14 19:41:35.717000+00:00",
+    "_migrated_from": "699082977ac5e7c5cf2943d7"
+  },
+  {
+    "_id": "6991cee4971e129649fc2607",
+    "company": "aihub",
+    "role": "backend developer",
+    "description": "description",
+    "location": [
+      "TENALI"
+    ],
+    "deadline": "2026-03-10 00:00:00+00:00",
+    "postedDate": "2026-02-15 15:33:30.724000+00:00",
+    "ctc": 10.0,
+    "ctcBreakdown": {
+      "base": 10.0,
+      "bonus": 0,
+      "other": 0
+    },
+    "eligibilityCriteria": "BTECH",
+    "selectionProcess": [
+      "Resume Screening",
+      "Technical Interview",
+      "HR Interview"
+    ],
+    "requiredDocuments": [
+      "Resume",
+      "ID Card"
+    ],
+    "responsibilities": [],
+    "requiredSkills": [],
+    "preferredSkills": [],
+    "status": "active",
+    "isExpired": false,
+    "viewCount": 0,
+    "applicantCount": 0,
+    "announcedBy": "cdc@vvit.net",
+    "createdBy": "cdc@vvit.net",
+    "driveCode": "AIH2853",
+    "purpose": "Campus Placement",
+    "updates": [
+      {
+        "_id": "b7673886-d2fc-4825-ac16-92f39037392c",
+        "title": "chenged",
+        "description": "march 10 2026\n",
+        "postedBy": "cdc@vvit.net",
+        "type": "deadline_change",
+        "timestamp": "2026-02-15 18:07:02.210000+00:00"
+      }
+    ],
+    "createdAt": "2026-02-15 15:33:30.724000+00:00",
+    "updatedAt": "2026-02-15 18:10:30.830000+00:00",
+    "_migrated_from": "699199f21243dc9750a10f2b"
+  }
+]

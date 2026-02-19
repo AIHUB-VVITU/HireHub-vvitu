@@ -1,0 +1,217 @@
+import os
+import shutil
+from typing import Optional
+from fastapi import (
+    APIRouter,
+    Depends,
+    UploadFile,
+    File,
+    Form,
+    HTTPException
+)
+from fastapi.responses import FileResponse
+from bson import ObjectId
+from datetime import datetime
+
+from auth.auth_middleware import student_auth
+from shared.core.database import documents
+
+router = APIRouter(prefix="/documents", tags=["Documents"])
+
+# -------------------------------------------------
+# STORAGE CONFIG
+# -------------------------------------------------
+UPLOAD_DIR = "uploads/documents"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+# -------------------------------------------------
+# HELPERS
+# -------------------------------------------------
+def normalize_status(status: str) -> str:
+    return status or "Uploaded"
+
+
+def serialize_document(doc):
+    return {
+        "id": str(doc["_id"]),
+        "name": doc.get("fileName"),
+        "documentType": doc.get("documentType"),
+        "type": doc.get("contentType"),
+        "size": doc.get("size", 0),
+        "verificationStatus": normalize_status(doc.get("verificationStatus")),
+        "uploadedAt": doc.get("uploadedAt"),
+        "driveId": doc.get("driveId"),  # ✅ NEW: Track which drive this is for
+        "applicationId": doc.get("applicationId"),  # ✅ NEW: Track application association
+        # ✅ WORKING download URL
+        "url": f"/documents/{str(doc['_id'])}/download"
+    }
+
+
+# -------------------------------------------------
+# GET MY DOCUMENTS
+# GET /documents
+# -------------------------------------------------
+@router.get("")
+def get_documents(
+    driveId: Optional[str] = None,  # ✅ NEW: Optional filter by drive
+    user=Depends(student_auth)
+):
+    roll = user.get("rollNumber")
+    if not roll:
+        raise HTTPException(401, "Invalid token")
+
+    query = {"rollNumber": roll}
+    
+    # ✅ NEW: Filter by driveId if provided
+    if driveId:
+        query["driveId"] = driveId
+
+    docs = documents.find(query)
+    return [serialize_document(d) for d in docs]
+
+
+# -------------------------------------------------
+# GET DOCUMENTS FOR SPECIFIC DRIVE
+# GET /documents/for-drive/{driveId}
+# -------------------------------------------------
+@router.get("/for-drive/{driveId}")
+def get_documents_for_drive(
+    driveId: str,
+    user=Depends(student_auth)
+):
+    """Get all documents uploaded for a specific drive"""
+    roll = user.get("rollNumber")
+    if not roll:
+        raise HTTPException(401, "Invalid token")
+
+    docs = documents.find({
+        "rollNumber": roll,
+        "driveId": driveId
+    })
+    return [serialize_document(d) for d in docs]
+
+
+# -------------------------------------------------
+# UPLOAD DOCUMENT
+# POST /documents
+# -------------------------------------------------
+@router.post("")
+def upload_document(
+    documentType: str = Form(...),
+    file: UploadFile = File(...),
+    driveId: Optional[str] = Form(None),  # ✅ NEW: Optional drive association
+    user=Depends(student_auth)
+):
+    roll = user.get("rollNumber")
+    if not roll:
+        raise HTTPException(401, "Invalid token")
+
+    if not file.filename:
+        raise HTTPException(400, "No file selected")
+
+    # ✅ UNIQUE FILE NAME
+    stored_filename = f"{roll}_{int(datetime.utcnow().timestamp())}_{file.filename}"
+    file_path = os.path.join(UPLOAD_DIR, stored_filename)
+
+    # ✅ SAVE FILE TO DISK
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    # ✅ SAVE METADATA TO DB
+    doc = {
+        "rollNumber": roll,
+        "documentType": documentType,
+        "fileName": file.filename,
+        "storedName": stored_filename,
+        "filePath": file_path,
+        "contentType": file.content_type,
+        "size": os.path.getsize(file_path),
+        "verificationStatus": "Uploaded",
+        "uploadedAt": datetime.utcnow()
+    }
+    
+    # ✅ NEW: Add drive association if provided
+    if driveId:
+        doc["driveId"] = driveId
+
+    result = documents.insert_one(doc)
+    doc["_id"] = result.inserted_id
+
+    return serialize_document(doc)
+
+
+# -------------------------------------------------
+# DOWNLOAD DOCUMENT
+# GET /documents/{id}/download
+# -------------------------------------------------
+@router.get("/{id}/download")
+def download_document(id: str, user=Depends(student_auth)):
+    roll = user.get("rollNumber")
+
+    try:
+        oid = ObjectId(id)
+    except Exception:
+        raise HTTPException(400, "Invalid document ID")
+
+    doc = documents.find_one({
+        "_id": oid,
+        "rollNumber": roll
+    })
+
+    if not doc:
+        raise HTTPException(404, "Document not found")
+
+    file_path = doc.get("filePath")
+
+    if not file_path or not os.path.exists(file_path):
+        raise HTTPException(404, "File not found on server")
+
+    return FileResponse(
+        path=file_path,
+        filename=doc.get("fileName"),
+        media_type=doc.get("contentType")
+    )
+
+
+# -------------------------------------------------
+# DELETE DOCUMENT
+# DELETE /documents/{id}
+# -------------------------------------------------
+@router.delete("/{id}")
+def delete_document(id: str, user=Depends(student_auth)):
+    roll = user.get("rollNumber")
+
+    try:
+        oid = ObjectId(id)
+    except Exception:
+        raise HTTPException(400, "Invalid document ID")
+
+    doc = documents.find_one({
+        "_id": oid,
+        "rollNumber": roll
+    })
+
+    if not doc:
+        raise HTTPException(404, "Document not found")
+
+    # ✅ DELETE FILE FROM DISK
+    file_path = doc.get("filePath")
+    if file_path and os.path.exists(file_path):
+        os.remove(file_path)
+
+    documents.delete_one({"_id": oid})
+
+    return {"message": "Document deleted successfully"}
+
+@router.get("/has-resume")
+def has_resume(user=Depends(student_auth)):
+    roll = user.get("rollNumber")
+
+    doc = documents.find_one({
+        "rollNumber": roll,
+        "documentType": "Resume"
+    })
+
+    return {"hasResume": bool(doc)}
+
