@@ -1,0 +1,219 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Container,
+  Typography,
+  Box,
+  Grid,
+  Card,
+  CardContent,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Paper,
+  Chip,
+  CircularProgress,
+  Alert,
+  LinearProgress
+} from '@mui/material';
+import {
+  School as SchoolIcon,
+  TrendingUp as TrendingUpIcon,
+  CheckCircle as CheckCircleIcon,
+  PendingActions as PendingIcon,
+  SupervisorAccount as SupervisorAccountIcon,
+  Business as BusinessIcon
+} from '@mui/icons-material';
+import { getHODDashboard } from '../../services/hodService';
+import toast from 'react-hot-toast';
+import {
+  pageContainerStyle,
+  heroSectionStyle,
+  SPACING,
+  BORDERS,
+  TYPOGRAPHY_SCALE,
+  STATUS_COLORS,
+  getStatusColor,
+  statsCardItemStyle,
+  tableContainerStyle
+} from '../../theme/designSystem';
+
+export default function Dashboard() {
+  const [loading, setLoading] = useState(true);
+  const [dashboardData, setDashboardData] = useState(null);
+  const [currentTime] = useState(new Date());
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    fetchDashboardData();
+  }, []);
+
+  const fetchDashboardData = async () => {
+    try {
+      const response = await getHODDashboard();
+      setDashboardData(response);
+      setError(null);
+    } catch (error) {
+      console.error('Failed to fetch dashboard data:', error);
+      setError(error.message || 'Failed to load dashboard data');
+      toast.error('Failed to load dashboard data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getGreeting = () => {
+    const hour = currentTime.getHours();
+    if (hour < 12) return 'Good Morning';
+    if (hour < 17) return 'Good Afternoon';
+    return 'Good Evening';
+  };
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
+        <CircularProgress size={60} />
+      </Box>
+    );
+  }
+
+  const { myDepartment, allDepartments, upcomingDrives } = dashboardData || {};
+  const currentPlacementRate = Number(myDepartment?.placementPercentage || 0);
+  const previousPlacementRate =
+    myDepartment?.previousPlacementPercentage ??
+    myDepartment?.lastPlacementPercentage ??
+    null;
+  const placementDelta = previousPlacementRate !== null
+    ? (currentPlacementRate - Number(previousPlacementRate))
+    : null;
+  const targetPlacementRate = 60;
+  const targetProgress = Math.min((currentPlacementRate / targetPlacementRate) * 100, 100);
+
+  return (
+    <Box sx={pageContainerStyle}>
+      {/* Error Alert */}
+      {error && (
+        <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+
+      {/* Gradient Hero Section */}
+      <Box sx={(theme) => heroSectionStyle(theme)}>
+        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
+          <Box
+            sx={{
+              width: { xs: 64, md: 80 },
+              height: { xs: 64, md: 80 },
+              borderRadius: '50%',
+              background: (theme) => theme.palette.mode === 'dark'
+                ? 'rgba(96, 165, 250, 0.2)'
+                : 'rgba(255, 255, 255, 0.25)',
+              backdropFilter: 'blur(10px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              border: (theme) => theme.palette.mode === 'dark'
+                ? '2px solid rgba(96, 165, 250, 0.3)'
+                : '2px solid rgba(255, 255, 255, 0.3)',
+              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)'
+            }}
+          >
+            <SupervisorAccountIcon sx={{ fontSize: { xs: 32, md: 40 }, color: '#fff' }} />
+          </Box>
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="h4" sx={{ ...TYPOGRAPHY_SCALE.pageTitle, color: '#fff' }}>
+              {getGreeting()}, HOD!
+            </Typography>
+            <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)' }}>
+              {myDepartment?.department || 'Department'} • {currentTime.toLocaleDateString('en-IN', { 
+                weekday: 'long', 
+                year: 'numeric', 
+                month: 'long', 
+                day: 'numeric' 
+              })} • {currentTime.toLocaleTimeString('en-IN')}
+            </Typography>
+            <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              <Chip label={`Placement Rate: ${currentPlacementRate.toFixed(1)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Students: ${myDepartment?.totalStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Upcoming Drives: ${upcomingDrives || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Placed: ${myDepartment?.placedStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Avg Package: ${(myDepartment?.averagePackage?.toFixed(1) || '0.0')} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip
+                label={placementDelta === null
+                  ? 'Trend: No historical data'
+                  : `Trend: ${placementDelta >= 0 ? '+' : ''}${placementDelta.toFixed(1)}%`}
+                size="small"
+                sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
+              />
+              <Chip label={`Target Progress: ${targetProgress.toFixed(0)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+            </Box>
+          </Box>
+        </Box>
+      </Box>
+
+      {/* All Departments Comparison */}
+      <Box sx={SPACING.section}>
+        <Typography {...TYPOGRAPHY_SCALE.sectionTitle}>
+          🏢 All Departments Comparison
+        </Typography>
+        <TableContainer component={Paper} sx={(theme) => tableContainerStyle(theme)}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ fontWeight: 600 }}>Department</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 600 }}>Students</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 600 }}>Placed</TableCell>
+                <TableCell align="right" sx={{ fontWeight: 600 }}>Avg Package</TableCell>
+                <TableCell align="center" sx={{ fontWeight: 600 }}>Placement Rate</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {allDepartments?.map((dept) => (
+                <TableRow
+                  key={dept.department}
+                  sx={{
+                    backgroundColor: dept.department === myDepartment?.department
+                      ? (theme) => theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.1)' : 'rgba(27, 54, 93, 0.05)'
+                      : 'transparent',
+                    '&:hover': {
+                      backgroundColor: (theme) => theme.palette.mode === 'dark'
+                        ? 'rgba(255, 255, 255, 0.05)'
+                        : 'rgba(0, 0, 0, 0.02)'
+                    }
+                  }}
+                >
+                  <TableCell>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      {dept.department}
+                      {dept.department === myDepartment?.department && (
+                        <Chip label="Your Dept" size="small" color="primary" />
+                      )}
+                    </Box>
+                  </TableCell>
+                  <TableCell align="right"><strong>{dept.totalStudents}</strong></TableCell>
+                  <TableCell align="right"><strong>{dept.placedStudents}</strong></TableCell>
+                  <TableCell align="right">
+                    <Typography variant="body2" fontWeight={600} color="info.main">
+                      {dept.averagePackage?.toFixed(1) || '0.0'} LPA
+                    </Typography>
+                  </TableCell>
+                  <TableCell align="center">
+                    <Chip
+                      label={`${dept.placementPercentage?.toFixed(1) || '0.0'}%`}
+                      color={dept.placementPercentage >= 60 ? 'success' : dept.placementPercentage >= 40 ? 'warning' : 'error'}
+                      size="small"
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Box>
+
+    </Box>
+  );
+}
