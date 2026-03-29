@@ -1,0 +1,201 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from ..models.director import DirectorLogin, DirectorCreate, DirectorResponse, Token
+from shared.middleware.auth import require_cdc_director
+from shared.core.database import users
+from shared.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
+from bson import ObjectId
+from datetime import datetime, timedelta
+from jose import jwt
+import bcrypt
+
+router = APIRouter(prefix="/api/director/auth", tags=["Director Authentication"])
+
+
+# ------------------------
+# PASSWORD HELPERS
+# ------------------------
+def hash_password(password: str) -> str:
+    """Hash password using bcrypt"""
+    return bcrypt.hashpw(
+        password.encode("utf-8"),
+        bcrypt.gensalt()
+    ).decode("utf-8")
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    """Verify password against hash"""
+    return bcrypt.checkpw(
+        password.encode("utf-8"),
+        hashed.encode("utf-8")
+    )
+
+
+# ------------------------
+# JWT TOKEN CREATION
+# ------------------------
+def create_access_token(data: dict):
+    """Create JWT access token - ensures unique token each time"""
+    now = datetime.utcnow()
+    expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    payload = data.copy()
+    payload.update({
+        "exp": expire,
+        "iat": now,  # Issued at - ensures uniqueness
+        "jti": str(ObjectId())  # JWT ID - unique token identifier
+    })
+    print(f"[DEBUG] Creating token for {data.get('email')} with role {data.get('role')} at {now}")
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+@router.post("/login", response_model=Token)
+def login(credentials: DirectorLogin):
+    """
+    ✅ CDC Director Login
+    
+    Returns JWT token with director profile
+    """
+    # Find director by email in users collection
+    user = users.find_one({"email": credentials.email, "role": "cdc_director"})
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+    
+    # Verify password
+    if not verify_password(credentials.password, user["password"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password"
+        )
+    
+    # Create JWT token
+    token = create_access_token({
+        "sub": str(user["_id"]),
+        "email": user["email"],
+        "role": "cdc_director"
+    })
+    
+    # Prepare director response
+    director_response = DirectorResponse(
+        id=str(user["_id"]),
+        name=user["name"],
+        email=user["email"],
+        role="cdc_director",
+        department=user.get("department", "Career Development Cell"),
+        phone=user.get("phone"),
+        createdAt=user.get("createdAt", datetime.utcnow())
+    )
+    
+    return Token(
+        access_token=token,
+        token_type="bearer",
+        user=director_response
+    )
+
+
+@router.post("/signup", response_model=Token, status_code=status.HTTP_201_CREATED)
+def signup(director_data: DirectorCreate):
+    """
+    ✅ CDC Director Registration
+
+    Creates new director account and returns JWT token
+    """
+    # Check if director already exists
+    existing_user = users.find_one({"email": director_data.email})
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Director with this email already exists"
+        )
+
+    # Hash password
+    hashed_password = hash_password(director_data.password)
+
+    # Compute full name from firstName and lastName
+    full_name = f"{director_data.firstName} {director_data.lastName}"
+
+    # Create director document
+    director_doc = {
+        "firstName": director_data.firstName,
+        "lastName": director_data.lastName,
+        "name": full_name,
+        "email": director_data.email,
+        "password": hashed_password,
+        "role": "cdc_director",
+        "department": director_data.department,
+        "phone": director_data.phone,
+        "createdAt": datetime.utcnow(),
+        "updatedAt": datetime.utcnow(),
+        "isActive": True
+    }
+
+    # Insert into users collection
+    result = users.insert_one(director_doc)
+    director_id = str(result.inserted_id)
+
+    # Create JWT token
+    token = create_access_token({
+        "sub": director_id,
+        "email": director_data.email,
+        "role": "cdc_director"
+    })
+
+    # Prepare director response
+    director_response = DirectorResponse(
+        id=director_id,
+        name=full_name,
+        email=director_data.email,
+        role="cdc_director",
+        department=director_data.department,
+        phone=director_data.phone,
+        createdAt=director_doc["createdAt"]
+    )
+
+    return Token(
+        access_token=token,
+        token_type="bearer",
+        user=director_response
+    )
+
+
+@router.get("/me", response_model=DirectorResponse)
+def get_current_director(current_user: dict = Depends(require_cdc_director)):
+    """
+    ✅ Get Current Director Profile
+    
+    Protected route - requires authentication
+    Returns current director's profile information
+    """
+    director = users.find_one({"_id": ObjectId(current_user["sub"])})
+    
+    if not director:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Director not found"
+        )
+    
+    return DirectorResponse(
+        id=str(director["_id"]),
+        name=director["name"],
+        email=director["email"],
+        role="cdc_director",
+        department=director.get("department", "Career Development Cell"),
+        phone=director.get("phone"),
+        createdAt=director.get("createdAt", datetime.utcnow())
+    )
+
+
+@router.post("/logout")
+def logout(current_user: dict = Depends(require_cdc_director)):
+    """
+    ✅ Logout Director
+    
+    Protected route - requires authentication
+    Client should delete token from local storage
+    """
+    return {
+        "success": True,
+        "message": "Logged out successfully"
+    }

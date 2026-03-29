@@ -1,0 +1,26 @@
+[
+  {
+    "_id": "699072c3e2a078be6edeae06",
+    "email": "stud@gmail.com",
+    "driveId": "69872d99c2487850f916d9c9",
+    "driveCode": "DRIVE2026012",
+    "status": "applied",
+    "appliedAt": "2026-02-14T13:04:03.860824"
+  },
+  {
+    "_id": "699194d78e05cbd06c593df4",
+    "email": "student@vvit.net",
+    "driveId": "69872d99c2487850f916d9c0",
+    "driveCode": "DRIVE2026005",
+    "status": "applied",
+    "appliedAt": "2026-02-15T09:41:43.158623"
+  },
+  {
+    "_id": "6991a997c042734d0d2a6cb7",
+    "email": "student@vvit.net",
+    "driveId": "69872d99c2487850f916d9c3",
+    "driveCode": "DRIVE2026007",
+    "status": "applied",
+    "appliedAt": "2026-02-15T11:10:15.012087"
+  }
+]
