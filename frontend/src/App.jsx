@@ -51,7 +51,7 @@ import MainLayout from './components/layout/MainLayout';
 import StudentRoutes from "./pages/students/StudentRoutes";
 import CdcRoutes from "./pages/cdc_member/CdcRoutes";
 import DirectorRoutes from "./pages/cdc_director/DirectorRoutes";
-import HodRoutes from "./pages/hod/HodRoutes";
+import HodRoutes from "./pages/hod/HODRoutes";
 import CounselorRoutes from "./pages/counselor/CounselorRoutes";
 import ParentRoutes from "./pages/parent/ParentRoutes";
 import AlumniRoutes from "./pages/alumni/AlumniRoutes";
