@@ -41,4 +41,8 @@ export const applicationService = {
 
   getResumeHistory: (applicationId) =>
     fetchClient(`/api/student/applications/${applicationId}/resume/history`),
+
+  // Get round-wise results for a specific drive
+  getApplicationRoundResults: (driveId) =>
+    fetchClient(`/api/student/applications/drive/${driveId}/round-results`),
 };

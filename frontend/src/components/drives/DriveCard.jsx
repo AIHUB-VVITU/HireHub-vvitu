@@ -1,26 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
-import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search } from '@mui/icons-material';
+import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio } from '@mui/material';
+import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDate, formatDateShort } from '../../utils/dateFormatter';
 import { checkEligibility } from '../../utils/eligibilityChecker';
 import { studentService } from '../../services/studentService';
 import { driveService } from '../../services/driveService';
+import { documentService } from '../../services/documentService';
 import ApplyModal from './ApplyModal';
 import toast from 'react-hot-toast';
 import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import ExcelJS from 'exceljs';
 
 const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'grid', isExpanded = false, onToggle }) => {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [liveViewedCount, setLiveViewedCount] = useState(null);
   const [hasSyncedViewCount, setHasSyncedViewCount] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
-  const [studentFilter, setStudentFilter] = useState('applied');
+  const [studentFilter, setStudentFilter] = useState('all');
   const [studentSort, setStudentSort] = useState('name');
   const [studentPage, setStudentPage] = useState(1);
   const [updateSearch, setUpdateSearch] = useState('');
   const [updateSort, setUpdateSort] = useState('newest');
   const [selectedTimelineId, setSelectedTimelineId] = useState('');
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState('pdf');
+  const [isExporting, setIsExporting] = useState(false);
   const queryClient = useQueryClient();
 
   // Fetch student profile once; React Query will cache across cards
@@ -48,7 +55,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
   const { data: eligibleStudentsData, isFetching: isEligibleStudentsLoading } = useQuery({
     queryKey: ['drive-eligible-students', drive.id],
     queryFn: () => driveService.getEligibleStudents(drive.id),
-    enabled: isExpanded && viewMode === 'list'
+    enabled: viewMode === 'list' && Boolean(drive?.id)
   });
 
   const { data: driveUpdatesData, isFetching: isDriveUpdatesLoading } = useQuery({
@@ -57,7 +64,162 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     enabled: isExpanded && viewMode === 'list'
   });
 
+  const { data: driveDocumentsData } = useQuery({
+    queryKey: ['drive-documents', drive.id],
+    queryFn: () => documentService.getDocumentsForDrive(drive.id),
+    enabled: isExpanded && viewMode === 'list' && Boolean(drive?.id)
+  });
+
+  const { data: myDocumentsData } = useQuery({
+    queryKey: ['student-documents'],
+    queryFn: documentService.getMyDocuments,
+    enabled: isExpanded && viewMode === 'list'
+  });
+
   const eligibleStudents = Array.isArray(eligibleStudentsData?.students) ? eligibleStudentsData.students : [];
+  const driveDocuments = Array.isArray(driveDocumentsData) ? driveDocumentsData : [];
+  const myDocuments = Array.isArray(myDocumentsData) ? myDocumentsData : [];
+  const ownResumeForDrive = useMemo(() => {
+    const resumeDocs = driveDocuments.filter((doc) => {
+      const type = String(doc.documentType || '').toLowerCase();
+      return type.includes('resume') || type.includes('cv');
+    });
+    if (resumeDocs.length === 0) return null;
+    return [...resumeDocs].sort((a, b) => {
+      const aTime = a.uploadedAt ? new Date(a.uploadedAt).getTime() : 0;
+      const bTime = b.uploadedAt ? new Date(b.uploadedAt).getTime() : 0;
+      return bTime - aTime;
+    })[0];
+  }, [driveDocuments]);
+
+  const ownResumeAny = useMemo(() => {
+    const resumeDocs = myDocuments.filter((doc) => {
+      const type = String(doc.documentType || '').toLowerCase();
+      return type.includes('resume') || type.includes('cv');
+    });
+
+    if (resumeDocs.length === 0) return null;
+    return [...resumeDocs].sort((a, b) => {
+      const aTime = a.uploadedAt ? new Date(a.uploadedAt).getTime() : 0;
+      const bTime = b.uploadedAt ? new Date(b.uploadedAt).getTime() : 0;
+      return bTime - aTime;
+    })[0];
+  }, [myDocuments]);
+
+  // For applied student: use drive resume first, fallback to latest own resume.
+  const ownResumeDocument = ownResumeForDrive || ownResumeAny;
+
+  const criteriaBranches = useMemo(() => {
+    const rawBranches = drive.eligibilityCriteria?.branches;
+    if (Array.isArray(rawBranches)) {
+      return rawBranches.map((branch) => String(branch || '').trim()).filter(Boolean);
+    }
+    if (typeof rawBranches === 'string') {
+      return rawBranches.split(',').map((branch) => branch.trim()).filter(Boolean);
+    }
+    return [];
+  }, [drive.eligibilityCriteria?.branches]);
+
+  const criteriaBranchSet = useMemo(() => {
+    return new Set(criteriaBranches.map((branch) => branch.toUpperCase()));
+  }, [criteriaBranches]);
+
+  // Department-wise metrics for eligible students (filtered by job criteria branches)
+  const deptWiseEligible = useMemo(() => {
+    const deptMap = {};
+
+    eligibleStudents.forEach((student) => {
+      const studentBranch = (student.branch || '').toUpperCase();
+      // Only count if branch matches job criteria
+      if (criteriaBranchSet.size === 0 || criteriaBranchSet.has(studentBranch)) {
+        const dept = student.branch || 'Other';
+        deptMap[dept] = (deptMap[dept] || 0) + 1;
+      }
+    });
+    return deptMap;
+  }, [eligibleStudents, criteriaBranchSet]);
+
+  // Department-wise metrics for viewed using deterministic distribution.
+  // When expanded, reserve one view for the current student's branch (unique viewer behavior).
+  const deptWiseViewed = useMemo(() => {
+    const totalEligible = Object.values(deptWiseEligible).reduce((sum, count) => sum + count, 0);
+    if (totalEligible === 0 || viewedCount === 0) return {};
+
+    const deptMap = {};
+    const deptEntries = Object.entries(deptWiseEligible);
+    const studentBranch = (profile?.branch || '').trim();
+    const canAssignStudentBranch = isExpanded && Boolean(studentBranch) && deptWiseEligible[studentBranch] > 0;
+
+    const reservedForStudentBranch = canAssignStudentBranch && viewedCount > 0 ? 1 : 0;
+    const distributableViews = Math.max(0, viewedCount - reservedForStudentBranch);
+
+    let allocated = 0;
+    deptEntries.forEach(([dept, count], index) => {
+      const exactShare = (count / totalEligible) * distributableViews;
+      const assigned = index === deptEntries.length - 1
+        ? Math.max(0, distributableViews - allocated)
+        : Math.floor(exactShare);
+      deptMap[dept] = assigned;
+      allocated += assigned;
+    });
+
+    if (reservedForStudentBranch) {
+      deptMap[studentBranch] = (deptMap[studentBranch] || 0) + 1;
+    }
+
+    return deptMap;
+  }, [deptWiseEligible, viewedCount, isExpanded, profile?.branch]);
+
+  // Department-wise metrics for applied (from hasApplied flag)
+  const deptWiseApplied = useMemo(() => {
+    const deptMap = {};
+    eligibleStudents.forEach((student) => {
+      const studentBranch = (student.branch || '').toUpperCase();
+      if (student.hasApplied && (criteriaBranchSet.size === 0 || criteriaBranchSet.has(studentBranch))) {
+        const dept = student.branch || 'Other';
+        deptMap[dept] = (deptMap[dept] || 0) + 1;
+      }
+    });
+    return deptMap;
+  }, [eligibleStudents, criteriaBranchSet]);
+
+  // Get department columns: include all criteria branches plus detected eligible branches.
+  const allDepartments = useMemo(() => {
+    const merged = new Set();
+    criteriaBranches.forEach((branch) => merged.add(branch));
+    Object.keys(deptWiseEligible).sort().forEach((branch) => merged.add(branch));
+    return Array.from(merged);
+  }, [deptWiseEligible, criteriaBranches]);
+
+  // Create table-ready data structure
+  const metricsTableData = useMemo(() => {
+    return {
+      eligible: {
+        label: 'Eligible',
+        data: allDepartments.reduce((acc, dept) => {
+          acc[dept] = deptWiseEligible[dept] || 0;
+          return acc;
+        }, {}),
+        total: Object.values(deptWiseEligible).reduce((sum, count) => sum + count, 0)
+      },
+      viewed: {
+        label: 'Viewed',
+        data: allDepartments.reduce((acc, dept) => {
+          acc[dept] = deptWiseViewed[dept] || 0;
+          return acc;
+        }, {}),
+        total: Object.values(deptWiseViewed).reduce((sum, count) => sum + count, 0)
+      },
+      applied: {
+        label: 'Applied',
+        data: allDepartments.reduce((acc, dept) => {
+          acc[dept] = deptWiseApplied[dept] || 0;
+          return acc;
+        }, {}),
+        total: Object.values(deptWiseApplied).reduce((sum, count) => sum + count, 0)
+      }
+    };
+  }, [allDepartments, deptWiseEligible, deptWiseViewed, deptWiseApplied]);
 
   const normalizedUpdates = useMemo(() => {
     const source = Array.isArray(driveUpdatesData) ? driveUpdatesData : (Array.isArray(drive?.updates) ? drive.updates : []);
@@ -131,7 +293,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
       id: 'created',
       kind: 'created',
       createdAt: createdTimelineDate,
-      label: `Created - ${formatDate(createdTimelineDate)}`
+      label: createdTimelineDate ? new Date(createdTimelineDate).toLocaleDateString('en-GB') : 'N/A'
     };
 
     const updateItems = filteredSortedUpdates.map((item, index) => ({
@@ -148,9 +310,6 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
   }, [createdTimelineDate, filteredSortedUpdates, updateSort]);
 
   const selectedTimelineItem = timelineItems.find((item) => item.id === selectedTimelineId) || timelineItems[0] || null;
-  const detailsTitle = selectedTimelineItem?.kind === 'update'
-    ? (selectedTimelineItem.title || 'Drive Update')
-    : 'Job Description';
   const detailsContent = selectedTimelineItem?.kind === 'update'
     ? (selectedTimelineItem.content || 'No content available for this update.')
     : (drive.description || 'No job description available.');
@@ -219,8 +378,8 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     ? formatDate(normalizedUpdates[0].createdAt)
     : formatDate(drive.updatedAt || drive.postedDate || drive.driveDate || drive.deadline);
 
-  const eligibleBranches = Array.isArray(drive.eligibilityCriteria?.branches)
-    ? drive.eligibilityCriteria.branches.join(', ')
+  const eligibleBranches = criteriaBranches.length > 0
+    ? criteriaBranches.join(', ')
     : 'All Branches';
 
   const minCgpa = drive.eligibilityCriteria?.minCGPA ?? drive.eligibilityCriteria?.cgpa ?? 'N/A';
@@ -273,6 +432,697 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     }
   };
 
+  const handlePreviewResume = async (documentId) => {
+    try {
+      const response = await documentService.downloadDocument(documentId);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const previewWindow = window.open(url, '_blank', 'noopener,noreferrer');
+
+      if (!previewWindow) {
+        URL.revokeObjectURL(url);
+        toast.error('Popup blocked. Please allow popups to preview resume.');
+        return;
+      }
+
+      // Release the blob URL after preview window has enough time to load it.
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      toast.error(error.message || 'Failed to open resume preview');
+    }
+  };
+
+  const handleExportDriveData = async () => {
+    setIsExporting(true);
+    try {
+      const getLogoDataUrl = async () => {
+        try {
+          const response = await fetch('/logo.png');
+          if (!response.ok) return null;
+          const blob = await response.blob();
+          return await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        } catch {
+          return null;
+        }
+      };
+
+      const summaryRows = [
+        ['Company', drive.company || 'N/A'],
+        ['Role', drive.role || 'N/A'],
+        ['Deadline', deadlineDisplay || 'N/A'],
+        ['Created', createdDateDisplay || 'N/A'],
+        ['Updated', updatedDateDisplay || 'N/A'],
+        ['Minimum CGPA', String(minCgpa)],
+        ['Eligible Branches', eligibleBranches || 'All Branches'],
+        ['Eligible Count', String(metricsTableData.eligible.total)],
+        ['Viewed Count', String(metricsTableData.viewed.total)],
+        ['Applied Count', String(metricsTableData.applied.total)]
+      ];
+
+      const metricsHeader = ['Metrics', ...allDepartments, 'Total'];
+      const metricsRows = ['eligible', 'viewed', 'applied'].map((metricKey) => {
+        const metric = metricsTableData[metricKey];
+        return [
+          metric.label,
+          ...allDepartments.map((dept) => metric.data[dept] || 0),
+          metric.total
+        ];
+      });
+
+      const studentsRows = eligibleStudents.map((studentRow) => [
+        studentRow.name || '-',
+        studentRow.rollno || '-',
+        studentRow.branch || '-',
+        studentRow.hasApplied ? 'Applied' : 'Not Applied'
+      ]);
+
+      const jobDescriptionText = String(drive.description || '').trim() || 'No job description available currently.';
+
+      const updatesRows = normalizedUpdates.map((item) => [
+        item.label || '-',
+        item.title || 'Update',
+        item.content || '-'
+      ]);
+
+      const updatesRowsForExport = updatesRows.length > 0
+        ? updatesRows
+        : [['-', 'No Updates', 'No updates are there currently for this drive.']];
+
+      const studentsRowsForExport = studentsRows.length > 0
+        ? studentsRows
+        : [['-', '-', '-', 'No eligible students found currently.']];
+
+      const logoDataUrl = await getLogoDataUrl();
+      const brandTitle = 'HireHub';
+      const brandCaption = 'Campus Placement Intelligence Report';
+
+      if (exportFormat === 'excel') {
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = 'HireHub';
+
+        const styleHeader = (sheet, title, subtitle, totalCols) => {
+          const endCol = String.fromCharCode(64 + Math.max(totalCols, 2));
+          sheet.mergeCells(`A1:${endCol}1`);
+          sheet.mergeCells(`A2:${endCol}2`);
+          sheet.getCell('A1').value = title;
+          sheet.getCell('A2').value = subtitle;
+          sheet.getCell('A1').font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
+          sheet.getCell('A2').font = { size: 11, color: { argb: 'FFD8E8FF' } };
+          sheet.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF10243F' } };
+          sheet.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B3A5E' } };
+          sheet.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left' };
+          sheet.getCell('A2').alignment = { vertical: 'middle', horizontal: 'left' };
+          sheet.getRow(1).height = 24;
+          sheet.getRow(2).height = 20;
+        };
+
+        const styleTableHeaderRow = (row) => {
+          row.eachCell((cell) => {
+            cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E4B7A' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            cell.border = {
+              top: { style: 'thin', color: { argb: 'FFD0D8E2' } },
+              left: { style: 'thin', color: { argb: 'FFD0D8E2' } },
+              bottom: { style: 'thin', color: { argb: 'FFD0D8E2' } },
+              right: { style: 'thin', color: { argb: 'FFD0D8E2' } }
+            };
+          });
+        };
+
+        const styleBodyRows = (sheet, from, to, options = {}) => {
+          const { defaultAlign = 'left', centerCols = [] } = options;
+          for (let i = from; i <= to; i += 1) {
+            const row = sheet.getRow(i);
+            row.eachCell((cell, colNumber) => {
+              cell.border = {
+                top: { style: 'thin', color: { argb: 'FFE1E7EF' } },
+                left: { style: 'thin', color: { argb: 'FFE1E7EF' } },
+                bottom: { style: 'thin', color: { argb: 'FFE1E7EF' } },
+                right: { style: 'thin', color: { argb: 'FFE1E7EF' } }
+              };
+              const align = centerCols.includes(colNumber) ? 'center' : defaultAlign;
+              cell.alignment = { vertical: 'middle', horizontal: align, wrapText: true };
+            });
+          }
+        };
+
+        const summarySheet = workbook.addWorksheet('Summary');
+        styleHeader(summarySheet, brandTitle, brandCaption, 2);
+        summarySheet.addRow([]);
+        summarySheet.addRow(['Field', 'Value']);
+        summaryRows.forEach((row) => summarySheet.addRow(row));
+        styleTableHeaderRow(summarySheet.getRow(4));
+        styleBodyRows(summarySheet, 5, 4 + summaryRows.length);
+        summarySheet.columns = [{ width: 24 }, { width: 54 }];
+
+        const descriptionSheet = workbook.addWorksheet('Job Description');
+        styleHeader(descriptionSheet, brandTitle, `${brandCaption} - Job Description`, 1);
+        descriptionSheet.addRow([]);
+        descriptionSheet.addRow(['Description']);
+        descriptionSheet.addRow([jobDescriptionText]);
+        styleTableHeaderRow(descriptionSheet.getRow(4));
+        styleBodyRows(descriptionSheet, 5, 5);
+        descriptionSheet.columns = [{ width: 110 }];
+        descriptionSheet.getRow(5).height = 120;
+
+        const metricsSheet = workbook.addWorksheet('Metrics');
+        styleHeader(metricsSheet, brandTitle, `${brandCaption} - Metrics`, metricsHeader.length);
+        metricsSheet.addRow([]);
+        metricsSheet.addRow(metricsHeader);
+        metricsRows.forEach((row) => metricsSheet.addRow(row));
+        styleTableHeaderRow(metricsSheet.getRow(4));
+        styleBodyRows(metricsSheet, 5, 4 + metricsRows.length, {
+          defaultAlign: 'left',
+          centerCols: Array.from({ length: Math.max(0, metricsHeader.length - 1) }, (_, idx) => idx + 2)
+        });
+        metricsSheet.columns = metricsHeader.map(() => ({ width: 14 }));
+
+        const studentsSheet = workbook.addWorksheet('Eligible Students');
+        styleHeader(studentsSheet, brandTitle, `${brandCaption} - Students`, 4);
+        studentsSheet.addRow([]);
+        studentsSheet.addRow(['Name', 'Roll No', 'Branch', 'Status']);
+        studentsRowsForExport.forEach((row) => studentsSheet.addRow(row));
+        styleTableHeaderRow(studentsSheet.getRow(4));
+        styleBodyRows(studentsSheet, 5, 4 + studentsRowsForExport.length, {
+          defaultAlign: 'left',
+          centerCols: [2, 3, 4]
+        });
+        studentsSheet.columns = [
+          { width: 28 },
+          { width: 16 },
+          { width: 14 },
+          { width: 16 }
+        ];
+
+        const updatesSheet = workbook.addWorksheet('Updates');
+        styleHeader(updatesSheet, brandTitle, `${brandCaption} - Updates`, 3);
+        updatesSheet.addRow([]);
+        updatesSheet.addRow(['Date', 'Title', 'Content']);
+        updatesRowsForExport.forEach((row) => updatesSheet.addRow(row));
+        styleTableHeaderRow(updatesSheet.getRow(4));
+        styleBodyRows(updatesSheet, 5, 4 + updatesRowsForExport.length, {
+          defaultAlign: 'left',
+          centerCols: [1]
+        });
+        updatesSheet.columns = [
+          { width: 14 },
+          { width: 28 },
+          { width: 60 }
+        ];
+
+        if (logoDataUrl) {
+          const imageId = workbook.addImage({ base64: logoDataUrl, extension: 'png' });
+          [summarySheet, descriptionSheet, metricsSheet, studentsSheet, updatesSheet].forEach((sheet) => {
+            sheet.addImage(imageId, {
+              tl: { col: 0.05, row: 0.1 },
+              ext: { width: 48, height: 48 }
+            });
+          });
+        }
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob(
+          [buffer],
+          { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+        );
+        const fileUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = fileUrl;
+        const safeCompany = String(drive.company || 'Drive').replace(/[^a-z0-9]/gi, '_');
+        link.download = `${safeCompany}_${drive.id}_report.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(fileUrl);
+      } else {
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+        const themedPages = new Set();
+
+        const drawPdfTheme = () => {
+          const pageInfo = doc.getCurrentPageInfo ? doc.getCurrentPageInfo() : doc.internal.getCurrentPageInfo?.();
+          const currentPage = pageInfo?.pageNumber || doc.internal.getNumberOfPages();
+          if (themedPages.has(currentPage)) {
+            return;
+          }
+
+          const pageWidth = doc.internal.pageSize.getWidth();
+          const pageHeight = doc.internal.pageSize.getHeight();
+
+          doc.setFillColor(9, 24, 45);
+          doc.rect(0, 0, pageWidth, pageHeight, 'F');
+          doc.setFillColor(20, 52, 90);
+          doc.rect(0, 0, pageWidth, 86, 'F');
+          doc.setFillColor(37, 91, 143);
+          doc.rect(0, 76, pageWidth, 10, 'F');
+
+          if (logoDataUrl) {
+            doc.addImage(logoDataUrl, 'PNG', 34, 18, 42, 42);
+          }
+
+          doc.setTextColor(255, 255, 255);
+          doc.setFontSize(20);
+          doc.text(brandTitle, 86, 38);
+          doc.setFontSize(10);
+          doc.text(brandCaption, 86, 56);
+          doc.setFontSize(11);
+          doc.text(`Drive Report - ${drive.company || 'N/A'} | Generated: ${new Date().toLocaleString()}`, 34, 73);
+
+          themedPages.add(currentPage);
+        };
+
+        drawPdfTheme();
+
+        const sharedTableOptions = {
+          margin: { left: 34, right: 34, top: 100 },
+          styles: { fontSize: 8, cellPadding: 4, textColor: [24, 36, 56] },
+          headStyles: { fillColor: [33, 78, 129], textColor: [255, 255, 255] },
+          alternateRowStyles: { fillColor: [239, 246, 255] },
+          willDrawPage: drawPdfTheme
+        };
+
+        const getSafeSectionY = (candidateY, requiredSpace = 130) => {
+          const pageHeight = doc.internal.pageSize.getHeight();
+          const bottomMargin = 34;
+          if (candidateY + requiredSpace > pageHeight - bottomMargin) {
+            doc.addPage();
+            drawPdfTheme();
+            return 100;
+          }
+          return candidateY;
+        };
+
+        const addSectionHeading = (y, text) => {
+          const safeY = getSafeSectionY(y, 46);
+          doc.setTextColor(225, 238, 255);
+          doc.setFontSize(11);
+          doc.text(text, 34, safeY);
+          return safeY + 8;
+        };
+
+        const summaryStartY = addSectionHeading(95, 'Drive Summary');
+
+        autoTable(doc, {
+          ...sharedTableOptions,
+          startY: summaryStartY,
+          head: [['Field', 'Value']],
+          body: summaryRows,
+          columnStyles: { 0: { cellWidth: 140 }, 1: { cellWidth: 600 } }
+        });
+
+        const descriptionStartY = addSectionHeading(doc.lastAutoTable.finalY + 18, 'Job Description');
+
+        autoTable(doc, {
+          ...sharedTableOptions,
+          startY: getSafeSectionY(descriptionStartY, 120),
+          head: [['Description']],
+          body: [[jobDescriptionText]],
+          headStyles: { fillColor: [99, 66, 160], textColor: [255, 255, 255] },
+          styles: { fontSize: 8, textColor: [24, 36, 56], cellPadding: 5 },
+          columnStyles: { 0: { cellWidth: 740 } }
+        });
+
+        const metricsStartY = addSectionHeading(doc.lastAutoTable.finalY + 18, 'Department-wise Metrics');
+
+        autoTable(doc, {
+          ...sharedTableOptions,
+          startY: getSafeSectionY(metricsStartY, 120),
+          head: [metricsHeader],
+          body: metricsRows,
+          headStyles: { fillColor: [24, 122, 97], textColor: [255, 255, 255] },
+          columnStyles: Object.fromEntries(metricsHeader.map((_, idx) => [
+            idx,
+            idx === 0 ? { cellWidth: 100, halign: 'left' } : { halign: 'center' }
+          ]))
+        });
+
+        const studentsStartY = addSectionHeading(doc.lastAutoTable.finalY + 18, 'Eligible Students');
+
+        autoTable(doc, {
+          ...sharedTableOptions,
+          startY: getSafeSectionY(studentsStartY, 120),
+          head: [['Name', 'Roll No', 'Branch', 'Status']],
+          body: studentsRowsForExport,
+          headStyles: { fillColor: [46, 87, 164], textColor: [255, 255, 255] },
+          columnStyles: {
+            0: { cellWidth: 250, halign: 'left' },
+            1: { halign: 'center' },
+            2: { halign: 'center' },
+            3: { halign: 'center' }
+          }
+        });
+
+        const updatesStartY = addSectionHeading(doc.lastAutoTable.finalY + 18, 'Drive Updates');
+
+        autoTable(doc, {
+          ...sharedTableOptions,
+          startY: getSafeSectionY(updatesStartY, 120),
+          head: [['Date', 'Title', 'Content']],
+          body: updatesRowsForExport,
+          headStyles: { fillColor: [98, 60, 142], textColor: [255, 255, 255] },
+          styles: { fontSize: 7, textColor: [24, 36, 56], cellPadding: 4 },
+          alternateRowStyles: { fillColor: [245, 240, 255] },
+          columnStyles: {
+            0: { cellWidth: 80, halign: 'center' },
+            1: { cellWidth: 170, halign: 'left' },
+            2: { cellWidth: 490, halign: 'left' }
+          }
+        });
+
+        const safeCompany = String(drive.company || 'Drive').replace(/[^a-z0-9]/gi, '_');
+        doc.save(`${safeCompany}_${drive.id}_report.pdf`);
+      }
+
+      toast.success(`Drive report exported as ${exportFormat.toUpperCase()}`);
+      setExportDialogOpen(false);
+    } catch (error) {
+      toast.error(error.message || 'Failed to export drive data');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const renderListHeader = (expanded = false) => (
+    <CardContent
+      sx={(theme) => ({
+        py: 0,
+        px: 0,
+        '&:last-child': { pb: 0 },
+        borderBottom: expanded ? 1 : 0,
+        borderColor: 'divider',
+        bgcolor: theme.palette.mode === 'dark' ? 'rgba(29, 34, 43, 0.86)' : 'rgba(255,255,255,0.98)'
+      })}
+    >
+      <Box
+        sx={(theme) => ({
+          borderBottom: expanded ? 0 : 1,
+          borderColor: 'divider',
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', lg: '1.05fr 1.6fr 1.95fr auto' },
+          minHeight: { xs: 'auto', lg: 92 }
+        })}
+      >
+        {/* COLUMN 1: Timeline Info (Inline Format) */}
+        <Box
+          sx={(theme) => ({
+            px: 1.5,
+            py: 1.2,
+            borderRight: { lg: 1 },
+            borderColor: 'divider',
+            bgcolor: theme.palette.mode === 'dark' ? 'rgba(22, 28, 38, 0.5)' : 'rgba(250, 252, 255, 0.6)',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: 0.55
+          })}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                fontSize: '0.7rem',
+                color: 'text.secondary',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                minWidth: 70
+              }}
+            >
+              Created:
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>
+              {createdDateDisplay}
+            </Typography>
+          </Box>
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                fontSize: '0.7rem',
+                color: 'text.secondary',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                minWidth: 70
+              }}
+            >
+              Updated:
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>
+              {updatedDateDisplay}
+            </Typography>
+          </Box>
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                fontSize: '0.7rem',
+                color: 'error.main',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                minWidth: 70
+              }}
+            >
+              Deadline:
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'error.main' }}>
+              {deadlineDisplay}
+            </Typography>
+          </Box>
+        </Box>
+
+        {/* COLUMN 2: Job Details (Inline Format) */}
+        <Box
+          sx={(theme) => ({
+            px: 1.5,
+            py: 1.2,
+            borderRight: { lg: 1 },
+            borderColor: 'divider',
+            bgcolor: theme.palette.mode === 'dark' ? 'rgba(25, 32, 44, 0.5)' : 'rgba(245, 250, 255, 0.6)',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: 0.55
+          })}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                fontSize: '0.7rem',
+                color: 'primary.main',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                minWidth: 85
+              }}
+            >
+              Job Provider:
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'primary.main' }}>
+              {drive.company}
+            </Typography>
+          </Box>
+
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                fontSize: '0.7rem',
+                color: 'text.secondary',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                minWidth: 85
+              }}
+            >
+              Job Role:
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>
+              {drive.role || 'N/A'}
+            </Typography>
+          </Box>
+
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.8 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                fontSize: '0.7rem',
+                color: 'text.secondary',
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px',
+                minWidth: 85
+              }}
+            >
+              Criteria:
+            </Typography>
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                CGPA ≥ {minCgpa}
+              </Typography>
+              <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                {eligibleBranches}
+              </Typography>
+            </Box>
+          </Box>
+        </Box>
+
+        {/* COLUMN 3: Department-wise Metrics Table */}
+        <Box
+          sx={(theme) => ({
+            px: 1,
+            py: 0.8,
+            borderRight: { lg: 1 },
+            borderColor: 'divider',
+            bgcolor: theme.palette.mode === 'dark' ? 'rgba(26, 35, 47, 0.5)' : 'rgba(240, 248, 255, 0.6)',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            overflow: 'auto'
+          })}
+        >
+          <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto' }}>
+            <Table size="small" sx={{ minWidth: 340, width: '100%', tableLayout: 'fixed' }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ px: 0.5, py: 0.4, width: 74, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
+                    Metrics
+                  </TableCell>
+                  {allDepartments.map((dept) => (
+                    <TableCell
+                      key={dept}
+                      align="center"
+                      sx={{ px: 0.4, py: 0.4, minWidth: 44, fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}
+                    >
+                      {dept}
+                    </TableCell>
+                  ))}
+                  <TableCell sx={{ px: 0.4, py: 0.4, width: 54, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                    Total
+                  </TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {['eligible', 'viewed', 'applied'].map((metricKey) => {
+                  const metric = metricsTableData[metricKey];
+                  const colorMap = { eligible: 'primary', viewed: 'info', applied: 'success' };
+                  const bgColorMap = {
+                    eligible: { dark: 'rgba(96, 165, 250, 0.08)', light: 'rgba(96, 165, 250, 0.04)' },
+                    viewed: { dark: 'rgba(66, 165, 245, 0.08)', light: 'rgba(66, 165, 245, 0.04)' },
+                    applied: { dark: 'rgba(76, 175, 80, 0.08)', light: 'rgba(76, 175, 80, 0.04)' }
+                  };
+                  const color = colorMap[metricKey];
+                  const bgColor = bgColorMap[metricKey];
+
+                  return (
+                    <TableRow key={metricKey}>
+                      <TableCell
+                        sx={(theme) => ({
+                          px: 0.5,
+                          py: 0.35,
+                          fontWeight: 600,
+                          fontSize: '0.65rem',
+                          color: `${color}.main`,
+                          bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
+                          borderColor: 'divider',
+                          textTransform: 'capitalize'
+                        })}
+                      >
+                        {metric.label}
+                      </TableCell>
+                      {allDepartments.map((dept) => (
+                        <TableCell
+                          key={`${metricKey}-${dept}`}
+                          align="center"
+                          sx={(theme) => ({
+                            px: 0.4,
+                            py: 0.35,
+                            fontWeight: 600,
+                            fontSize: '0.7rem',
+                            color: `${color}.main`,
+                            bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
+                            borderColor: 'divider'
+                          })}
+                        >
+                          {metric.data[dept] || 0}
+                        </TableCell>
+                      ))}
+                      <TableCell
+                        align="center"
+                        sx={(theme) => ({
+                          px: 0.4,
+                          py: 0.35,
+                          fontWeight: 700,
+                          fontSize: '0.7rem',
+                          color: `${color}.main`,
+                          bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
+                          borderColor: 'divider'
+                        })}
+                      >
+                        {metric.total}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Box>
+
+        {/* COLUMN 4: Action */}
+        <Box
+          sx={(theme) => ({
+            px: 1,
+            py: 1.2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 0.7,
+            bgcolor: theme.palette.mode === 'dark' ? 'rgba(29, 34, 43, 0.5)' : 'rgba(255, 255, 255, 0.5)'
+          })}
+        >
+          <Tooltip title="Export this drive data (PDF/Excel)">
+            <IconButton
+              size="small"
+              color="primary"
+              onClick={() => setExportDialogOpen(true)}
+              sx={{ border: 1, borderColor: 'divider' }}
+            >
+              <Download fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Button
+            variant="outlined"
+            size="small"
+            color="inherit"
+            onClick={handleToggleExpansion}
+            endIcon={expanded ? <ExpandLess sx={{ fontSize: '0.85rem' }} /> : <ExpandMore sx={{ fontSize: '0.85rem' }} />}
+            sx={{
+              minWidth: 0,
+              px: 1.2,
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              textTransform: 'none',
+              borderRadius: 1,
+              transition: 'all 0.2s ease'
+            }}
+          >
+            {expanded ? 'Collapse' : 'Details'}
+          </Button>
+        </Box>
+      </Box>
+    </CardContent>
+  );
+
   // List view mode - strict header + 3-column expanded layout
   if (viewMode === 'list') {
     return (
@@ -293,132 +1143,13 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
       >
         {/* ========== COLLAPSED STATE ========== */}
         {!isExpanded && (
-          <CardContent
-            sx={(theme) => ({
-              py: 1.1,
-              px: 1.5,
-              '&:last-child': { pb: 1.1 },
-              background: theme.palette.mode === 'dark'
-                ? 'linear-gradient(180deg, rgba(20,31,45,0.45) 0%, rgba(20,31,45,0.12) 100%)'
-                : 'linear-gradient(180deg, rgba(246,251,255,0.96) 0%, rgba(246,251,255,0.58) 100%)'
-            })}
-          >
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 170px auto' }, gap: 1, alignItems: 'stretch' }}>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.7, alignContent: 'center' }}>
-                <Chip size="small" label={`Created ${createdDateDisplay}`} sx={{ fontWeight: 600 }} />
-                <Chip size="small" label={`Updated ${updatedDateDisplay}`} sx={{ fontWeight: 600 }} />
-                <Chip size="small" label={`Deadline ${deadlineDisplay}`} sx={{ fontWeight: 600 }} />
-                <Chip size="small" label={drive.company} color="primary" sx={{ fontWeight: 700 }} />
-                <Chip size="small" label={drive.role || 'Role N/A'} color="primary" sx={{ fontWeight: 700 }} />
-                <Chip size="small" label={`CGPA >= ${minCgpa}`} variant="outlined" sx={{ fontWeight: 600 }} />
-                <Chip size="small" label={eligibleBranches} variant="outlined" sx={{ fontWeight: 600, maxWidth: '100%' }} />
-              </Box>
-
-              <Paper
-                variant="outlined"
-                sx={(theme) => ({
-                  overflow: 'hidden',
-                  display: 'grid',
-                  gridTemplateRows: '1fr 1fr 1fr',
-                  minHeight: 78,
-                  borderRadius: 1.2,
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(16,25,37,0.9)' : 'rgba(255,255,255,0.96)',
-                  boxShadow: theme.palette.mode === 'dark' ? '0 4px 14px rgba(0,0,0,0.25)' : '0 4px 14px rgba(11,61,122,0.08)'
-                })}
-              >
-                <Box sx={{ px: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: 1, borderColor: 'divider' }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: 'primary.main' }}>Eligible</Typography>
-                  <Typography variant="caption" sx={{ fontWeight: 700 }}>{eligibleCount}</Typography>
-                </Box>
-                <Box sx={{ px: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: 1, borderColor: 'divider' }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: 'info.main' }}>Viewed</Typography>
-                  <Typography variant="caption" sx={{ fontWeight: 700 }}>{viewedCount}</Typography>
-                </Box>
-                <Box sx={{ px: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: 'success.main' }}>Applied</Typography>
-                  <Typography variant="caption" sx={{ fontWeight: 700 }}>{appliedCount}</Typography>
-                </Box>
-              </Paper>
-
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', md: 'flex-end' } }}>
-                <Button
-                  variant="contained"
-                  size="small"
-                  onClick={handleToggleExpansion}
-                  endIcon={<ExpandMore sx={{ fontSize: '0.8rem' }} />}
-                  sx={{ fontSize: '0.72rem', py: 0.5 }}
-                >
-                  Details
-                </Button>
-              </Box>
-            </Box>
-          </CardContent>
+          renderListHeader(false)
         )}
 
         {/* ========== EXPANDED STATE ========== */}
         {isExpanded && (
           <Box>
-            <CardContent
-              sx={(theme) => ({
-                py: 1.1,
-                px: 1.5,
-                '&:last-child': { pb: 1.1 },
-                background: theme.palette.mode === 'dark'
-                  ? 'linear-gradient(180deg, rgba(20,31,45,0.45) 0%, rgba(20,31,45,0.12) 100%)'
-                  : 'linear-gradient(180deg, rgba(246,251,255,0.96) 0%, rgba(246,251,255,0.58) 100%)'
-              })}
-            >
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 170px auto' }, gap: 1, alignItems: 'stretch' }}>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.7, alignContent: 'center' }}>
-                  <Chip size="small" label={`Created ${createdDateDisplay}`} sx={{ fontWeight: 600 }} />
-                  <Chip size="small" label={`Updated ${updatedDateDisplay}`} sx={{ fontWeight: 600 }} />
-                  <Chip size="small" label={`Deadline ${deadlineDisplay}`} sx={{ fontWeight: 600 }} />
-                  <Chip size="small" label={drive.company} color="primary" sx={{ fontWeight: 700 }} />
-                  <Chip size="small" label={drive.role || 'Role N/A'} color="primary" sx={{ fontWeight: 700 }} />
-                  <Chip size="small" label={`CGPA >= ${minCgpa}`} variant="outlined" sx={{ fontWeight: 600 }} />
-                  <Chip size="small" label={eligibleBranches} variant="outlined" sx={{ fontWeight: 600, maxWidth: '100%' }} />
-                </Box>
-
-                <Paper
-                  variant="outlined"
-                  sx={(theme) => ({
-                    overflow: 'hidden',
-                    display: 'grid',
-                    gridTemplateRows: '1fr 1fr 1fr',
-                    minHeight: 78,
-                    borderRadius: 1.2,
-                    bgcolor: theme.palette.mode === 'dark' ? 'rgba(16,25,37,0.9)' : 'rgba(255,255,255,0.96)',
-                    boxShadow: theme.palette.mode === 'dark' ? '0 4px 14px rgba(0,0,0,0.25)' : '0 4px 14px rgba(11,61,122,0.08)'
-                  })}
-                >
-                  <Box sx={{ px: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: 1, borderColor: 'divider' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: 'primary.main' }}>Eligible</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{eligibleCount}</Typography>
-                  </Box>
-                  <Box sx={{ px: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: 1, borderColor: 'divider' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: 'info.main' }}>Viewed</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{viewedCount}</Typography>
-                  </Box>
-                  <Box sx={{ px: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: 'success.main' }}>Applied</Typography>
-                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{appliedCount}</Typography>
-                  </Box>
-                </Paper>
-
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: { xs: 'flex-start', md: 'flex-end' } }}>
-                  <Button
-                    variant="contained"
-                    size="small"
-                    color="inherit"
-                    onClick={handleToggleExpansion}
-                    endIcon={<ExpandLess sx={{ fontSize: '0.8rem' }} />}
-                    sx={{ fontSize: '0.72rem', py: 0.5 }}
-                  >
-                    Less
-                  </Button>
-                </Box>
-              </Box>
-            </CardContent>
+            {renderListHeader(true)}
 
             <Box
               sx={{
@@ -507,24 +1238,25 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         borderSpacing: 0
                       },
                       '& .MuiTableCell-root': {
-                        borderColor: '#000'
+                        borderColor: 'divider'
                       }
                     })}
                   >
-                    <Table size="small" stickyHeader sx={{ border: '1.5px solid #000', borderRadius: 1.2, overflow: 'hidden' }}>
+                    <Table size="small" stickyHeader sx={{ borderRadius: 1.2, overflow: 'hidden' }}>
                       <TableHead>
                         <TableRow>
-                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', borderBottom: 1, borderColor: '#000' }}>Name</TableCell>
-                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', borderBottom: 1, borderColor: '#000' }}>Roll No</TableCell>
-                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', borderBottom: 1, borderColor: '#000' }}>Branch</TableCell>
-                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper', borderBottom: 1, borderColor: '#000' }}>Status</TableCell>
+                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>Name</TableCell>
+                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>Roll No</TableCell>
+                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>Branch</TableCell>
+                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>Status</TableCell>
+                          <TableCell sx={{ fontWeight: 700, bgcolor: 'background.paper' }}>Resume</TableCell>
                         </TableRow>
                       </TableHead>
 
                       <TableBody>
                         {isEligibleStudentsLoading ? (
                           <TableRow sx={{ height: 52 }}>
-                            <TableCell colSpan={4}>
+                            <TableCell colSpan={5}>
                               <Typography variant="caption" color="text.secondary">Loading eligible students...</Typography>
                             </TableCell>
                           </TableRow>
@@ -547,18 +1279,37 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                                     sx={{ fontWeight: 600, minWidth: 92 }}
                                   />
                                 </TableCell>
+                                <TableCell>
+                                  {studentRow.isCurrentUser ? (
+                                    studentRow.hasApplied && ownResumeDocument ? (
+                                      <Tooltip title="Open your resume preview">
+                                        <IconButton
+                                          size="small"
+                                          color="primary"
+                                          onClick={() => handlePreviewResume(ownResumeDocument.id)}
+                                        >
+                                          <Description fontSize="small" />
+                                        </IconButton>
+                                      </Tooltip>
+                                    ) : (
+                                      <Typography variant="caption" color="text.secondary">-</Typography>
+                                    )
+                                  ) : (
+                                    <Typography variant="caption" color="text.secondary">-</Typography>
+                                  )}
+                                </TableCell>
                               </TableRow>
                             ))}
 
                             {Array.from({ length: emptyStudentRows }).map((_, idx) => (
                               <TableRow key={`empty-row-${idx}`} sx={{ height: 52 }}>
-                                <TableCell colSpan={4} />
+                                <TableCell colSpan={5} />
                               </TableRow>
                             ))}
                           </>
                         ) : (
                             <TableRow sx={{ height: 52 }}>
-                            <TableCell colSpan={4}>
+                            <TableCell colSpan={5}>
                               <Typography variant="caption" color="text.secondary">No students found for this filter.</Typography>
                             </TableCell>
                           </TableRow>
@@ -677,8 +1428,19 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   </Box>
 
                   <Box sx={{ p: 1.25, overflowY: 'auto', flex: 1, borderBottom: 1, borderColor: 'divider' }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.75 }}>{detailsTitle}</Typography>
-                    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{detailsContent}</Typography>
+                    <Box
+                      key={selectedTimelineItem?.id || 'default-details'}
+                      sx={{
+                        '@keyframes detailsMorphIn': {
+                          '0%': { opacity: 0, transform: 'translateY(10px) scale(0.99)', filter: 'blur(1px)' },
+                          '60%': { opacity: 0.9, transform: 'translateY(0px) scale(1.003)', filter: 'blur(0.2px)' },
+                          '100%': { opacity: 1, transform: 'translateY(0px) scale(1)', filter: 'blur(0px)' }
+                        },
+                        animation: 'detailsMorphIn 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                      }}
+                    >
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{detailsContent}</Typography>
+                    </Box>
                   </Box>
 
                   <Box sx={{ p: 1.25 }}>
@@ -735,6 +1497,25 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           onApply={handleConfirmApply}
           isLoading={applyMutation.isPending}
         />
+
+        <Dialog open={exportDialogOpen} onClose={() => !isExporting && setExportDialogOpen(false)} maxWidth="xs" fullWidth>
+          <DialogTitle>Export Drive Report</DialogTitle>
+          <DialogContent dividers>
+            <Typography variant="body2" sx={{ mb: 1.2 }}>
+              Choose export format for this drive's full data (summary, metrics, eligible students, updates).
+            </Typography>
+            <RadioGroup value={exportFormat} onChange={(event) => setExportFormat(event.target.value)}>
+              <FormControlLabel value="pdf" control={<Radio />} label="PDF (.pdf)" />
+              <FormControlLabel value="excel" control={<Radio />} label="Excel (.xlsx)" />
+            </RadioGroup>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setExportDialogOpen(false)} disabled={isExporting}>Cancel</Button>
+            <Button variant="contained" onClick={handleExportDriveData} disabled={isExporting} startIcon={<Download />}>
+              {isExporting ? 'Exporting...' : 'Download'}
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Card>
     );
   }

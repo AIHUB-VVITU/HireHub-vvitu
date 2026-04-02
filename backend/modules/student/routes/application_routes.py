@@ -37,6 +37,11 @@ def serialize_application(app, drive=None):
         "company": drive.get("company") if drive else "Unknown Company",
         "position": drive.get("role") if drive else "Unknown Role",
         "package": drive.get("ctc") if drive else 0,
+        "drivePostedAt": (drive.get("postedDate") or drive.get("createdAt")) if drive else None,
+        "driveUpdatedAt": drive.get("updatedAt") if drive else None,
+        "driveDeadline": (drive.get("deadline") or drive.get("driveDate")) if drive else None,
+        "eligibilityCriteria": drive.get("eligibilityCriteria", {}) if drive else {},
+        "selectionProcess": drive.get("selectionProcess", []) if drive else [],
 
         # ✅ standardized lowercase status
         "status": normalize_status(app.get("status", "applied")),
@@ -359,6 +364,111 @@ async def update_application_resume(
     return {
         "message": "Resume updated successfully",
         "resume": resume_update
+    }
+
+
+# -----------------------------------------
+# GET ROUND-WISE APPLICATION RESULTS
+# Frontend: GET /applications/drive/{drive_id}/round-results
+# -----------------------------------------
+@router.get("/drive/{drive_id}/round-results")
+def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
+    """
+    Get round-wise application results for a specific drive.
+    Shows which candidates progressed through each round of selection process.
+    """
+    # Validate ObjectId
+    if not ObjectId.is_valid(drive_id):
+        raise HTTPException(status_code=400, detail="Invalid drive ID")
+    
+    # Get drive to fetch selection process
+    drive = drives.find_one({"_id": ObjectId(drive_id)})
+    if not drive:
+        raise HTTPException(status_code=404, detail="Drive not found")
+    
+    # Get all applications for this drive (all students)
+    all_apps = list(applications.find({"driveId": drive_id}))
+    
+    # Get selection process stages from drive
+    selection_process = drive.get("selectionProcess", [])
+    if not selection_process:
+        selection_process = ["Online Test", "Technical Interview", "HR Interview"]  # Default
+    
+    def map_round_result(result: str, app_status: str) -> str:
+        value = str(result or "").lower()
+        status_value = str(app_status or "").lower()
+
+        if value == "selected":
+            return "Selected"
+        if value == "rejected":
+            return "Rejected"
+        if value == "withdrawn":
+            return "Withdrawn"
+        if value == "cleared":
+            return "Cleared"
+        if value == "appeared":
+            return "Appeared"
+
+        if status_value == "selected":
+            return "Selected"
+        if status_value == "rejected":
+            return "Rejected"
+        if status_value == "withdrawn":
+            return "Withdrawn"
+        return "Appeared"
+    
+    # Build candidate lists for each round
+    rounds_data = []
+    for round_idx, stage_name in enumerate(selection_process):
+        round_candidates = []
+        
+        for app in all_apps:
+            app_status = app.get("status", "applied")
+            round_progress = app.get("roundProgress") or []
+
+            # Preferred source: explicit round progress written during seeding/status updates
+            progress_for_round = next(
+                (entry for entry in round_progress if entry.get("roundIndex") == round_idx),
+                None,
+            )
+
+            if progress_for_round:
+                student = {
+                    "sNo": len(round_candidates) + 1,
+                    "regdNo": app.get("rollno", "N/A"),
+                    "name": app.get("studentName", "Unknown"),
+                    "branch": app.get("branch", "N/A"),
+                    "status": map_round_result(progress_for_round.get("result"), app_status),
+                    "email": app.get("email"),
+                }
+                round_candidates.append(student)
+                continue
+
+            # Fallback for legacy applications without roundProgress
+            if round_idx == 0 and app_status not in {"withdrawn"}:
+                student = {
+                    "sNo": len(round_candidates) + 1,
+                    "regdNo": app.get("rollno", "N/A"),
+                    "name": app.get("studentName", "Unknown"),
+                    "branch": app.get("branch", "N/A"),
+                    "status": map_round_result("appeared", app_status),
+                    "email": app.get("email"),
+                }
+                round_candidates.append(student)
+        
+        rounds_data.append({
+            "roundIndex": round_idx,
+            "roundName": stage_name,
+            "totalCandidates": len(round_candidates),
+            "candidates": round_candidates
+        })
+    
+    return {
+        "driveId": drive_id,
+        "company": drive.get("company"),
+        "position": drive.get("role"),
+        "totalRounds": len(rounds_data),
+        "rounds": rounds_data
     }
 
 
