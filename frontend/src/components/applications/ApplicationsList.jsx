@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
-  Grid,
   Typography,
   Tabs,
   Tab,
@@ -10,8 +9,6 @@ import {
   Select,
   MenuItem,
   TextField,
-  ToggleButtonGroup,
-  ToggleButton,
   Paper,
   Stack,
   Chip,
@@ -19,26 +16,39 @@ import {
   Pagination,
   useMediaQuery,
   useTheme,
-  Checkbox
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Divider,
+  Collapse,
+  CircularProgress,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  IconButton,
+  Tooltip,
+  RadioGroup,
+  FormControlLabel,
+  Radio
 } from '@mui/material';
-import {
-  ViewList,
-  Business,
-  CalendarToday,
-  ArrowForward
-} from '@mui/icons-material';
+import { ExpandMore, ExpandLess, CheckCircle, RadioButtonUnchecked, OpenInNew, Download, Close } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
-import ApplicationCard from './ApplicationCard';
 import AdvancedApplicationsSortPopover from './AdvancedApplicationsSortPopover';
 import { Loading } from '../common/Loading';
 import EmptyState from '../common/EmptyState';
 import { StatusBadge } from '../common/StatusBadge';
-import StatusChip from '../common/StatusChip';
-import DeadlineProgressBar from '../common/DeadlineProgressBar';
 import { formatDate } from '../../utils/dateFormatter';
 import { useDebounce } from '../../utils/hooks/useDebounce';
-import BulkActionBar from '../common/BulkActionBar';
 import { useUIPreferences } from '../../context/UIPreferencesContext';
+import { applicationService } from '../../services/applicationService';
+import { documentService } from '../../services/documentService';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import ExcelJS from 'exceljs';
 import toast from 'react-hot-toast';
 
 const ApplicationsList = ({ applications, isLoading }) => {
@@ -49,16 +59,44 @@ const ApplicationsList = ({ applications, isLoading }) => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('recent');
   const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState('all'); // all, lastWeek, lastMonth, last3Months
-  const [viewMode, setViewMode] = useState('list'); // Only list view now (grid removed for simplicity)
+  const [dateFilter, setDateFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [selectedIds, setSelectedIds] = useState([]);
-  const itemsPerPage = density === 'compact' ? 15 : density === 'comfortable' ? 8 : 10;
+  const [expandedId, setExpandedId] = useState('');
+  const [selectedRoundByApp, setSelectedRoundByApp] = useState({});
+  const [progressByApp, setProgressByApp] = useState({});
+  const [roundStatusFilterByApp, setRoundStatusFilterByApp] = useState({});
+  const [roundSortByApp, setRoundSortByApp] = useState({});
+  const [finalResultsOpenByApp, setFinalResultsOpenByApp] = useState({});
+  const [resumeBusyByApp, setResumeBusyByApp] = useState({});
+  const [exportDialogByApp, setExportDialogByApp] = useState({});
+  const [exportFormatByApp, setExportFormatByApp] = useState({});
   
+  // State for round-wise data
+  const [roundsDataByDrive, setRoundsDataByDrive] = useState({});
+  const [loadingRoundsByDrive, setLoadingRoundsByDrive] = useState({});
+  
+  const itemsPerPage = density === 'compact' ? 15 : density === 'comfortable' ? 8 : 10;
+
   // Debounce search query for better performance
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
-  if (isLoading) return <Loading />;
+  // Fetch round-wise data when application is expanded
+  const fetchRoundData = async (driveId) => {
+    // Skip if already loaded or currently loading
+    if (roundsDataByDrive[driveId] || loadingRoundsByDrive[driveId]) {
+      return;
+    }
+    
+    try {
+      setLoadingRoundsByDrive((prev) => ({ ...prev, [driveId]: true }));
+      const data = await applicationService.getApplicationRoundResults(driveId);
+      setRoundsDataByDrive((prev) => ({ ...prev, [driveId]: data }));
+    } catch (error) {
+      console.error(`Failed to fetch round data for drive ${driveId}:`, error);
+    } finally {
+      setLoadingRoundsByDrive((prev) => ({ ...prev, [driveId]: false }));
+    }
+  };
 
   let filtered = applications || [];
 
@@ -83,12 +121,11 @@ const ApplicationsList = ({ applications, isLoading }) => {
   }
 
   const sorted = [...filtered].sort((a, b) => {
-    if (sortBy === 'recent') return new Date(b.appliedDate) - new Date(a.appliedDate);
-    if (sortBy === 'oldest') return new Date(a.appliedDate) - new Date(b.appliedDate);
+    if (sortBy === 'recent') return new Date(b.appliedAt || b.appliedDate) - new Date(a.appliedAt || a.appliedDate);
+    if (sortBy === 'oldest') return new Date(a.appliedAt || a.appliedDate) - new Date(b.appliedAt || b.appliedDate);
     if (sortBy === 'company') return a.company.localeCompare(b.company);
     if (sortBy === 'status') return a.status.localeCompare(b.status);
-    if (sortBy === 'ctcHigh') return (b.ctc || 0) - (a.ctc || 0);
-    if (sortBy === 'deadline') return new Date(a.deadline) - new Date(b.deadline);
+    if (sortBy === 'ctcHigh') return (b.package || 0) - (a.package || 0);
     return 0;
   });
 
@@ -96,54 +133,305 @@ const ApplicationsList = ({ applications, isLoading }) => {
   const totalPages = Math.ceil(sorted.length / itemsPerPage);
   const paginatedData = sorted.slice((page - 1) * itemsPerPage, page * itemsPerPage);
 
-  // Reset page when filters change
+  useEffect(() => {
+    paginatedData.forEach((app) => {
+      if (app?.driveId) {
+        fetchRoundData(app.driveId);
+      }
+    });
+  }, [paginatedData]);
+
+  if (isLoading) return <Loading />;
+
   const handleFilterChange = (setter) => (value) => {
     setter(value);
     setPage(1);
-    setSelectedIds([]); // Clear selection on filter change
-  };
-
-  // Bulk selection handlers
-  const handleSelectAll = () => {
-    setSelectedIds(paginatedData.map(app => app.id));
-  };
-
-  const handleDeselectAll = () => {
-    setSelectedIds([]);
-  };
-
-  const handleToggleSelect = (id) => {
-    setSelectedIds(prev => 
-      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
-    );
-  };
-
-  const handleBulkDelete = () => {
-    toast.success(`Deleted ${selectedIds.length} applications`);
-    setSelectedIds([]);
-    // Implement actual delete logic here
-  };
-
-  const handleBulkExport = () => {
-    toast.success(`Exported ${selectedIds.length} applications`);
-    // Implement actual export logic here
   };
 
   const counts = {
     all: applications.length,
     applied: applications.filter(a => a.status === 'applied').length,
     shortlisted: applications.filter(a => a.status === 'shortlisted').length,
-    interview: applications.filter(a => a.status === 'interview_scheduled').length,
+    interview: applications.filter(a => a.status === 'interview' || a.status === 'interview_scheduled').length,
     selected: applications.filter(a => a.status === 'selected').length,
     rejected: applications.filter(a => a.status === 'rejected').length
   };
+
+  const baseRounds = [
+    'Online Test / Round 1',
+    'Technical Round',
+    'Interview',
+    'Final Selection'
+  ];
 
   if (sorted.length === 0) {
     return <EmptyState title="No Applications Found" />;
   }
 
-  // Auto-switch to card view on mobile for better UX, list view on desktop
-  const effectiveViewMode = isMobile ? 'grid' : 'list';
+  const getCompletedSteps = (status) => {
+    const normalized = String(status || '').toLowerCase();
+    if (normalized === 'selected') return 4;
+    if (normalized === 'interview' || normalized === 'interview_scheduled') return 3;
+    if (normalized === 'shortlisted') return 2;
+    return 1;
+  };
+
+  // Get real rounds from backend data or fall back to defaults
+  const getRoundsForDrive = (driveId) => {
+    const roundData = roundsDataByDrive[driveId];
+    if (roundData?.rounds) {
+      return roundData.rounds.map((r) => r.roundName);
+    }
+    return baseRounds;
+  };
+
+  // Get real round-wise candidates from backend data or return empty
+  const getRoundRows = (app, roundIndex) => {
+    const roundData = roundsDataByDrive[app.driveId];
+    if (roundData?.rounds?.[roundIndex]?.candidates) {
+      return roundData.rounds[roundIndex].candidates;
+    }
+    return [];
+  };
+
+  const getProcessedRoundRows = (app, roundIndex) => {
+    const statusFilter = roundStatusFilterByApp[app.id] || 'all';
+    const sortMode = roundSortByApp[app.id] || 'regd';
+
+    let rows = [...getRoundRows(app, roundIndex)];
+    if (statusFilter !== 'all') {
+      rows = rows.filter((row) => String(row.status || '').toLowerCase() === statusFilter);
+    }
+
+    rows.sort((a, b) => {
+      if (sortMode === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sortMode === 'status') return String(a.status || '').localeCompare(String(b.status || ''));
+      return String(a.regdNo || '').localeCompare(String(b.regdNo || ''));
+    });
+
+    return rows.map((row, idx) => ({ ...row, sNo: idx + 1 }));
+  };
+
+  const getFinalSelectedRows = (app) => {
+    const rounds = roundsDataByDrive[app.driveId]?.rounds || [];
+    if (rounds.length === 0) return [];
+    const finalRound = rounds[rounds.length - 1];
+    const selected = (finalRound?.candidates || []).filter(
+      (row) => String(row.status || '').toLowerCase() === 'selected'
+    );
+    return selected;
+  };
+
+  const getTopBranchesForMetrics = (rounds = []) => {
+    const totals = {};
+    rounds.forEach((round) => {
+      (round.candidates || []).forEach((candidate) => {
+        const branch = String(candidate.branch || 'Other').trim() || 'Other';
+        totals[branch] = (totals[branch] || 0) + 1;
+      });
+    });
+
+    return Object.entries(totals)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([branch]) => branch);
+  };
+
+  const getRoundBranchMetrics = (app) => {
+    const rounds = roundsDataByDrive[app.driveId]?.rounds || [];
+    const topBranches = getTopBranchesForMetrics(rounds);
+
+    const rows = rounds.map((round, index) => {
+      const perBranch = {};
+      topBranches.forEach((branch) => {
+        perBranch[branch] = 0;
+      });
+
+      (round.candidates || []).forEach((candidate) => {
+        const branch = String(candidate.branch || 'Other').trim() || 'Other';
+        if (topBranches.includes(branch)) {
+          perBranch[branch] = (perBranch[branch] || 0) + 1;
+        }
+      });
+
+      return {
+        label: String(round.roundName || `Round ${index + 1}`),
+        data: perBranch,
+        total: round.totalCandidates || (round.candidates || []).length
+      };
+    });
+
+    return { topBranches, rows };
+  };
+
+  const getCriteriaSummary = (app) => {
+    const criteria = app.eligibilityCriteria || {};
+    const minCgpa = criteria.minCGPA ?? criteria.cgpa ?? 'N/A';
+    const rawBranches = criteria.branches;
+    const branches = Array.isArray(rawBranches)
+      ? rawBranches
+      : typeof rawBranches === 'string'
+        ? rawBranches.split(',').map((item) => item.trim()).filter(Boolean)
+        : [];
+
+    return {
+      minCgpa,
+      branches: branches.length > 0 ? branches.join(', ') : 'All Branches'
+    };
+  };
+
+  const handleExportForApp = async (app) => {
+    const format = exportFormatByApp[app.id] || 'pdf';
+    if (format === 'excel') {
+      await downloadRoundReportExcel(app);
+    } else {
+      await downloadRoundReportPdf(app);
+    }
+    setExportDialogByApp((prev) => ({ ...prev, [app.id]: false }));
+  };
+
+  const downloadRoundReportPdf = async (app) => {
+    await fetchRoundData(app.driveId);
+    const rounds = roundsDataByDrive[app.driveId]?.rounds || [];
+    const doc = new jsPDF();
+    doc.setFontSize(14);
+    doc.text(`${app.company} - ${app.position}`, 14, 16);
+    doc.setFontSize(10);
+    doc.text(`Student Application Round Report`, 14, 22);
+    let y = 28;
+
+    if (rounds.length === 0) {
+      doc.text('No round data available', 14, y);
+      doc.save(`${app.company}_round_report.pdf`);
+      return;
+    }
+
+    rounds.forEach((round, idx) => {
+      autoTable(doc, {
+        startY: y,
+        head: [[`Step ${idx + 1}: ${round.roundName}`, '', '', '']],
+        body: [],
+        theme: 'plain',
+        styles: { fontStyle: 'bold', textColor: [33, 33, 33] }
+      });
+
+      autoTable(doc, {
+        startY: doc.lastAutoTable.finalY + 2,
+        head: [['S.No', 'Regd No', 'Name', 'Branch', 'Status']],
+        body: (round.candidates || []).map((row, rowIdx) => [
+          rowIdx + 1,
+          row.regdNo || '-',
+          row.name || '-',
+          row.branch || '-',
+          row.status || '-'
+        ]),
+        styles: { fontSize: 9 },
+        headStyles: { fillColor: [41, 98, 255] }
+      });
+
+      y = doc.lastAutoTable.finalY + 8;
+      if (y > 260 && idx < rounds.length - 1) {
+        doc.addPage();
+        y = 16;
+      }
+    });
+
+    doc.save(`${app.company}_round_report.pdf`);
+  };
+
+  const downloadRoundReportExcel = async (app) => {
+    await fetchRoundData(app.driveId);
+    const rounds = roundsDataByDrive[app.driveId]?.rounds || [];
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Round Report');
+
+    sheet.addRow([`${app.company} - ${app.position}`]);
+    sheet.addRow(['Student Application Round Report']);
+    sheet.addRow([]);
+
+    if (rounds.length === 0) {
+      sheet.addRow(['No round data available']);
+    } else {
+      rounds.forEach((round, idx) => {
+        sheet.addRow([`Step ${idx + 1}: ${round.roundName}`]);
+        sheet.addRow(['S.No', 'Regd No', 'Name', 'Branch', 'Status']);
+        (round.candidates || []).forEach((row, rowIdx) => {
+          sheet.addRow([rowIdx + 1, row.regdNo || '-', row.name || '-', row.branch || '-', row.status || '-']);
+        });
+        sheet.addRow([]);
+      });
+    }
+
+    sheet.columns = [
+      { width: 8 },
+      { width: 18 },
+      { width: 28 },
+      { width: 14 },
+      { width: 14 }
+    ];
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${app.company}_round_report.xlsx`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleResumePreview = async (app) => {
+    if (resumeBusyByApp[app.id]) return;
+
+    try {
+      setResumeBusyByApp((prev) => ({ ...prev, [app.id]: true }));
+
+      const [driveDocs, myDocs] = await Promise.all([
+        documentService.getDocumentsForDrive(app.driveId).catch(() => []),
+        documentService.getMyDocuments().catch(() => [])
+      ]);
+
+      const isResumeType = (doc) => {
+        const type = String(doc?.documentType || '').toLowerCase();
+        return type.includes('resume') || type.includes('cv');
+      };
+
+      const sortByUploadedAtDesc = (a, b) => {
+        const aTs = a?.uploadedAt ? new Date(a.uploadedAt).getTime() : 0;
+        const bTs = b?.uploadedAt ? new Date(b.uploadedAt).getTime() : 0;
+        return bTs - aTs;
+      };
+
+      const driveResume = (Array.isArray(driveDocs) ? driveDocs : []).filter(isResumeType).sort(sortByUploadedAtDesc)[0];
+      const ownResume = (Array.isArray(myDocs) ? myDocs : []).filter(isResumeType).sort(sortByUploadedAtDesc)[0];
+      const doc = driveResume || ownResume;
+
+      if (!doc) {
+        toast.error('No resume found for this application');
+        return;
+      }
+
+      const downloadData = await documentService.downloadDocument(doc.id || doc._id);
+      const previewUrl = downloadData?.downloadUrl || downloadData?.url || doc?.fileUrl || doc?.url;
+
+      if (!previewUrl) {
+        toast.error('Unable to open resume preview');
+        return;
+      }
+
+      const newWindow = window.open(previewUrl, '_blank', 'noopener,noreferrer');
+      if (!newWindow) {
+        toast.error('Popup blocked. Please allow popups for resume preview.');
+        return;
+      }
+
+      toast.success('Opened resume preview');
+    } catch (error) {
+      toast.error(error?.message || 'Failed to load resume');
+    } finally {
+      setResumeBusyByApp((prev) => ({ ...prev, [app.id]: false }));
+    }
+  };
 
   return (
     <Box>
@@ -179,8 +467,6 @@ const ApplicationsList = ({ applications, isLoading }) => {
           currentSort={sortBy}
           onSortChange={(sort) => { setSortBy(sort); setPage(1); }}
         />
-
-        {/* View toggle removed for simplicity - auto-detects mobile */}
       </Box>
 
       {/* Results count */}
@@ -209,106 +495,471 @@ const ApplicationsList = ({ applications, isLoading }) => {
         />
       )}
 
-      {/* Bulk Action Bar */}
-      {!isMobile && (
-        <BulkActionBar
-          selectedCount={selectedIds.length}
-          totalCount={paginatedData.length}
-          onSelectAll={handleSelectAll}
-          onDeselectAll={handleDeselectAll}
-          onDelete={handleBulkDelete}
-          onExport={handleBulkExport}
-          itemType="applications"
-        />
-      )}
+      <Stack spacing={density === 'compact' ? 1 : 2}>
+        {paginatedData.map((app) => {
+          const isExpanded = expandedId === app.id;
+          const selectedRound = selectedRoundByApp[app.id] ?? 0;
+          const progressValue = progressByApp[app.id] ?? app.status;
+          const roundRows = getProcessedRoundRows(app, selectedRound);
+          const completedSteps = getCompletedSteps(progressValue);
 
-      {/* List View */}
-      {effectiveViewMode === 'list' && (
-        <Stack spacing={density === 'compact' ? 1 : 2}>
-          {paginatedData.map(app => (
-            <Paper 
-              key={app.id} 
-              sx={{ 
-                p: density === 'compact' ? 1.5 : density === 'comfortable' ? 2.5 : 2, 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: 2,
-                transition: animationsEnabled ? 'all 0.2s ease' : 'none',
-                cursor: 'pointer',
-                '&:hover': { 
-                  boxShadow: 3,
-                  bgcolor: 'action.hover',
-                  transform: animationsEnabled ? 'translateY(-2px)' : 'none'
-                },
-                '&:nth-of-type(even)': {
-                  bgcolor: 'action.selected'
-                }
+          const criteriaSummary = getCriteriaSummary(app);
+          const appliedDateDisplay = formatDate(app.appliedAt || app.appliedDate);
+          const updatedDateDisplay = formatDate(app.driveUpdatedAt || app.updatedAt || app.appliedAt || app.appliedDate);
+          const announcedDateDisplay = formatDate(app.drivePostedAt || app.createdAt || app.appliedAt || app.appliedDate);
+          const metrics = getRoundBranchMetrics(app);
+
+          return (
+            <Paper
+              key={app.id}
+              sx={{
+                borderRadius: 2,
+                border: `1px solid ${theme.palette.divider}`,
+                overflow: 'hidden',
+                transition: animationsEnabled ? 'all 240ms ease' : 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                height: '100%',
+                position: 'relative'
               }}
             >
-              {!isMobile && (
-                <Checkbox
-                  checked={selectedIds.includes(app.id)}
-                  onChange={() => handleToggleSelect(app.id)}
-                  onClick={(e) => e.stopPropagation()}
-                  sx={{ p: 0.5 }}
-                />
-              )}
-              
-              <Business sx={{ fontSize: 40, color: 'primary.main' }} />
-              
-              <Box sx={{ flexGrow: 1 }}>
-                <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1.1rem' }}>
-                  {app.company}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {app.position}
-                </Typography>
-              </Box>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', lg: '0.95fr 1.5fr 1.85fr auto' },
+                  gap: 0,
+                  alignItems: 'stretch'
+                }}
+              >
+                <Box
+                  sx={(themeRef) => ({
+                    px: 1.5,
+                    py: 1.2,
+                    borderRight: { lg: 1 },
+                    borderColor: 'divider',
+                    bgcolor: themeRef.palette.mode === 'dark' ? 'rgba(36, 43, 56, 0.45)' : 'rgba(248, 251, 255, 0.85)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    gap: 0.55
+                  })}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 84 }}>
+                      Applied On:
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>{appliedDateDisplay}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 84 }}>
+                      Announced:
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>{announcedDateDisplay}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 84 }}>
+                      Updated:
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>{updatedDateDisplay}</Typography>
+                  </Box>
+                </Box>
 
-              <Box sx={{ textAlign: 'center', minWidth: 100 }}>
-                <Typography variant="h6" color="primary" sx={{ fontSize: '1rem', fontWeight: 600 }}>
-                  ₹{app.package} LPA
-                </Typography>
-              </Box>
+                <Box
+                  sx={(themeRef) => ({
+                    px: 1.5,
+                    py: 1.2,
+                    borderRight: { lg: 1 },
+                    borderColor: 'divider',
+                    bgcolor: themeRef.palette.mode === 'dark' ? 'rgba(25, 32, 44, 0.5)' : 'rgba(245, 250, 255, 0.6)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    gap: 0.55
+                  })}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'primary.main', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
+                      Job Provider:
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'primary.main' }}>{app.company}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
+                      Job Role:
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>{app.position || 'N/A'}</Typography>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.8 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
+                      Criteria:
+                    </Typography>
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>CGPA ≥ {criteriaSummary.minCgpa}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>{criteriaSummary.branches}</Typography>
+                    </Box>
+                  </Box>
+                </Box>
 
-              <Box sx={{ minWidth: 150 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.7rem' }}>
-                  Applied on
-                </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                  <CalendarToday fontSize="small" color="action" sx={{ fontSize: 16 }} />
-                  <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                    {app.appliedAt ? formatDate(app.appliedAt) : 'N/A'}
-                  </Typography>
+                <Box
+                  sx={(themeRef) => ({
+                    px: 1,
+                    py: 0.8,
+                    borderRight: { lg: 1 },
+                    borderColor: 'divider',
+                    bgcolor: themeRef.palette.mode === 'dark' ? 'rgba(26, 35, 47, 0.5)' : 'rgba(240, 248, 255, 0.6)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    overflow: 'auto'
+                  })}
+                >
+                  <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto' }}>
+                    <Table size="small" sx={{ minWidth: 360, width: '100%', tableLayout: 'fixed' }}>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell sx={{ px: 0.5, py: 0.4, width: 74, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
+                            Metrics
+                          </TableCell>
+                          {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
+                            <TableCell key={branch} title={branch} align="center" sx={{ px: 0.4, py: 0.4, minWidth: 56, fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {branch}
+                            </TableCell>
+                          ))}
+                          <TableCell sx={{ px: 0.4, py: 0.4, width: 54, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                            Total
+                          </TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {metrics.rows.length === 0 ? (
+                          <TableRow>
+                            <TableCell colSpan={5} sx={{ py: 1.1, fontSize: '0.72rem', color: 'text.secondary' }}>
+                              Loading round metrics...
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          metrics.rows.map((row) => (
+                            <TableRow key={`${app.id}-${row.label}`}>
+                              <TableCell title={row.label} sx={{ px: 0.5, py: 0.35, fontWeight: 600, fontSize: '0.65rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {row.label}
+                              </TableCell>
+                              {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
+                                <TableCell key={`${row.label}-${branch}`} align="center" sx={{ px: 0.4, py: 0.35, fontWeight: 600, fontSize: '0.7rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                                  {row.data[branch] || 0}
+                                </TableCell>
+                              ))}
+                              <TableCell align="center" sx={{ px: 0.4, py: 0.35, fontWeight: 700, fontSize: '0.7rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                                {row.total}
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </Box>
+
+                <Box
+                  sx={(themeRef) => ({
+                    px: 1,
+                    py: 1.2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 0.7,
+                    bgcolor: themeRef.palette.mode === 'dark' ? 'rgba(29, 34, 43, 0.5)' : 'rgba(255, 255, 255, 0.5)'
+                  })}
+                >
+                  <Tooltip title="Open this drive in Drives page">
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      onClick={() => navigate(`/student/drives?openDrive=${app.driveId}`)}
+                      sx={{ border: 1, borderColor: 'divider' }}
+                    >
+                      <OpenInNew fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Export this application report (PDF/Excel)">
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      onClick={() => setExportDialogByApp((prev) => ({ ...prev, [app.id]: true }))}
+                      sx={{
+                        border: 1,
+                        borderColor: 'divider',
+                        bgcolor: theme.palette.mode === 'dark' ? 'rgba(41, 98, 255, 0.16)' : 'rgba(41, 98, 255, 0.08)',
+                        '&:hover': {
+                          bgcolor: theme.palette.mode === 'dark' ? 'rgba(41, 98, 255, 0.24)' : 'rgba(41, 98, 255, 0.14)'
+                        }
+                      }}
+                    >
+                      <Download fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    color="inherit"
+                    onClick={() => {
+                      if (!isExpanded) {
+                        fetchRoundData(app.driveId);
+                      }
+                      setExpandedId((prev) => (prev === app.id ? '' : app.id));
+                    }}
+                    endIcon={isExpanded ? <ExpandLess sx={{ fontSize: '0.85rem' }} /> : <ExpandMore sx={{ fontSize: '0.85rem' }} />}
+                    sx={{ minWidth: 0, px: 1.2, fontSize: '0.8rem', fontWeight: 600, textTransform: 'none', borderRadius: 1 }}
+                  >
+                    {isExpanded ? 'Collapse' : 'Details'}
+                  </Button>
                 </Box>
               </Box>
 
-              <StatusBadge status={app.status} />
+              <Collapse in={isExpanded} timeout={animationsEnabled ? 260 : 0} unmountOnExit>
+                <Divider />
+                <Box sx={{ p: 1.5, display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '0.95fr 1.45fr' }, gap: 1.5 }}>
+                  <Paper variant="outlined" sx={{ borderRadius: 1.5, minHeight: 360 }}>
+                    <Box sx={{ p: 1.2, borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Application Process</Typography>
+                      <Chip size="small" label={`Applied: ${formatDate(app.appliedAt || app.appliedDate)}`} />
+                    </Box>
+                    <Stack spacing={0.6} sx={{ p: 1.2 }}>
+                      {loadingRoundsByDrive[app.driveId] ? (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
+                          <CircularProgress size={32} />
+                        </Box>
+                      ) : (
+                        getRoundsForDrive(app.driveId).map((round, index) => {
+                          const isDone = index < completedSteps;
+                        return (
+                          <Button
+                            key={`${app.id}-${round}`}
+                            variant={selectedRound === index ? 'contained' : 'outlined'}
+                            color={selectedRound === index ? 'primary' : 'inherit'}
+                            onClick={() => setSelectedRoundByApp((prev) => ({ ...prev, [app.id]: index }))}
+                            sx={{ justifyContent: 'space-between', textTransform: 'none', borderRadius: 1.5 }}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{`Step ${index + 1}: ${round.replace(' Results', '')}`}</span>
+                            {isDone ? <CheckCircle color="success" sx={{ fontSize: 18 }} /> : <RadioButtonUnchecked sx={{ fontSize: 18 }} />}
+                          </Button>
+                        );
+                      })
+                      )}
+                    </Stack>
+                    <Box sx={{ p: 1.2, borderTop: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>Final Result</Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={async () => {
+                          await fetchRoundData(app.driveId);
+                          setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: true }));
+                        }}
+                      >
+                        View Final Results
+                      </Button>
+                    </Box>
+                  </Paper>
 
-              <Button
-                variant="outlined"
-                size="small"
-                endIcon={<ArrowForward />}
-                onClick={() => navigate(`/student/applications/${app.id}`)}
-                sx={{ minWidth: 120 }}
-              >
-                View Details
-              </Button>
+                  <Paper variant="outlined" sx={{ borderRadius: 1.5, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
+                    <Box sx={{ p: 1.2, borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, mr: 1 }}>
+                        {loadingRoundsByDrive[app.driveId] 
+                          ? 'Loading round details...'
+                          : `Step ${selectedRound + 1}: ${getRoundsForDrive(app.driveId)[selectedRound] || ''}`
+                        }
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <FormControl size="small" sx={{ minWidth: 140 }}>
+                          <InputLabel>Progress</InputLabel>
+                          <Select
+                            label="Progress"
+                            value={progressValue}
+                            onChange={(event) => {
+                              setProgressByApp((prev) => ({ ...prev, [app.id]: event.target.value }));
+                            }}
+                          >
+                            <MenuItem value="applied">Applied</MenuItem>
+                            <MenuItem value="shortlisted">Shortlisted</MenuItem>
+                            <MenuItem value="interview">Interview</MenuItem>
+                            <MenuItem value="selected">Selected</MenuItem>
+                            <MenuItem value="rejected">Rejected</MenuItem>
+                          </Select>
+                        </FormControl>
+
+                        <FormControl size="small" sx={{ minWidth: 130 }}>
+                          <InputLabel>Filter</InputLabel>
+                          <Select
+                            label="Filter"
+                            value={roundStatusFilterByApp[app.id] || 'all'}
+                            onChange={(event) => {
+                              setRoundStatusFilterByApp((prev) => ({ ...prev, [app.id]: event.target.value }));
+                            }}
+                          >
+                            <MenuItem value="all">All</MenuItem>
+                            <MenuItem value="selected">Selected</MenuItem>
+                            <MenuItem value="rejected">Rejected</MenuItem>
+                            <MenuItem value="appeared">Appeared</MenuItem>
+                            <MenuItem value="cleared">Cleared</MenuItem>
+                          </Select>
+                        </FormControl>
+
+                        <FormControl size="small" sx={{ minWidth: 130 }}>
+                          <InputLabel>Sort</InputLabel>
+                          <Select
+                            label="Sort"
+                            value={roundSortByApp[app.id] || 'regd'}
+                            onChange={(event) => {
+                              setRoundSortByApp((prev) => ({ ...prev, [app.id]: event.target.value }));
+                            }}
+                          >
+                            <MenuItem value="regd">Regd No</MenuItem>
+                            <MenuItem value="name">Name</MenuItem>
+                            <MenuItem value="status">Status</MenuItem>
+                          </Select>
+                        </FormControl>
+
+                        <StatusBadge status={progressValue} />
+                      </Box>
+                    </Box>
+
+                    <TableContainer sx={{ flex: 1 }}>
+                      <Table size="small" stickyHeader>
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>S.No</TableCell>
+                            <TableCell>Regd No</TableCell>
+                            <TableCell>Name</TableCell>
+                            <TableCell>Branch</TableCell>
+                            <TableCell>Status</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {loadingRoundsByDrive[app.driveId] ? (
+                            <TableRow>
+                              <TableCell colSpan={5} align="center" sx={{ py: 3 }}>
+                                <CircularProgress size={32} />
+                              </TableCell>
+                            </TableRow>
+                          ) : roundRows.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={5} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                                No candidates available for this round
+                              </TableCell>
+                            </TableRow>
+                          ) : (
+                            roundRows.map((row) => (
+                              <TableRow key={`${app.id}-${selectedRound}-${row.sNo}`}>
+                                <TableCell>{row.sNo}</TableCell>
+                                <TableCell>{row.regdNo}</TableCell>
+                                <TableCell>{row.name}</TableCell>
+                                <TableCell>{row.branch}</TableCell>
+                                <TableCell>
+                                  <Chip
+                                    size="small"
+                                    label={row.status}
+                                    color={row.status === 'Selected' ? 'success' : row.status === 'Rejected' ? 'error' : row.status === 'Appeared' ? 'primary' : 'default'}
+                                    variant={row.status === 'Not Applied' || row.status === 'Withdrawn' ? 'outlined' : 'filled'}
+                                  />
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+
+                    <Box sx={{ p: 1, borderTop: 1, borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="caption" color="text.secondary">
+                        {roundsDataByDrive[app.driveId]?.rounds?.[selectedRound]?.totalCandidates ?? 0} candidate{roundsDataByDrive[app.driveId]?.rounds?.[selectedRound]?.totalCandidates !== 1 ? 's' : ''} in this round
+                      </Typography>
+                      <Pagination size="small" count={Math.max(1, Math.ceil((roundRows.length || 1) / 5))} page={1} />
+                    </Box>
+                  </Paper>
+                </Box>
+
+                <Dialog
+                  open={Boolean(finalResultsOpenByApp[app.id])}
+                  onClose={() => setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: false }))}
+                  maxWidth="md"
+                  fullWidth
+                >
+                  <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                      Final Results - {app.company}
+                    </Typography>
+                    <IconButton onClick={() => setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: false }))}>
+                      <Close />
+                    </IconButton>
+                  </DialogTitle>
+                  <DialogContent dividers>
+                    {getFinalSelectedRows(app).length === 0 ? (
+                      <Typography color="text.secondary">No final selected students yet for this drive.</Typography>
+                    ) : (
+                      <TableContainer>
+                        <Table size="small">
+                          <TableHead>
+                            <TableRow>
+                              <TableCell>S.No</TableCell>
+                              <TableCell>Regd No</TableCell>
+                              <TableCell>Name</TableCell>
+                              <TableCell>Branch</TableCell>
+                              <TableCell>Status</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {getFinalSelectedRows(app).map((row, index) => (
+                              <TableRow key={`${app.id}-final-${row.regdNo || index}`}>
+                                <TableCell>{index + 1}</TableCell>
+                                <TableCell>{row.regdNo || '-'}</TableCell>
+                                <TableCell>{row.name || '-'}</TableCell>
+                                <TableCell>{row.branch || '-'}</TableCell>
+                                <TableCell>
+                                  <Chip label="Selected" color="success" size="small" />
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </TableContainer>
+                    )}
+                  </DialogContent>
+                  <DialogActions>
+                    <Button onClick={() => setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: false }))}>Close</Button>
+                  </DialogActions>
+                </Dialog>
+
+                <Dialog
+                  open={Boolean(exportDialogByApp[app.id])}
+                  onClose={() => setExportDialogByApp((prev) => ({ ...prev, [app.id]: false }))}
+                  maxWidth="xs"
+                  fullWidth
+                >
+                  <DialogTitle>Download Application Report</DialogTitle>
+                  <DialogContent dividers>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                      Choose the format for {app.company} application report.
+                    </Typography>
+                    <RadioGroup
+                      value={exportFormatByApp[app.id] || 'pdf'}
+                      onChange={(event) => setExportFormatByApp((prev) => ({ ...prev, [app.id]: event.target.value }))}
+                    >
+                      <FormControlLabel value="pdf" control={<Radio />} label="PDF" />
+                      <FormControlLabel value="excel" control={<Radio />} label="Excel" />
+                    </RadioGroup>
+                  </DialogContent>
+                  <DialogActions>
+                    <Button onClick={() => setExportDialogByApp((prev) => ({ ...prev, [app.id]: false }))}>Cancel</Button>
+                    <Button variant="contained" startIcon={<Download />} onClick={() => handleExportForApp(app)}>
+                      Download
+                    </Button>
+                  </DialogActions>
+                </Dialog>
+              </Collapse>
             </Paper>
-          ))}
-        </Stack>
-      )}
-
-      {/* Grid View (Auto-enabled on mobile) */}
-      {effectiveViewMode === 'grid' && (
-        <Grid container spacing={3}>
-          {paginatedData.map(app => (
-            <Grid size={{ xs: 12, sm: 6, md: 4 }} key={app.id}>
-              <ApplicationCard application={app} />
-            </Grid>
-          ))}
-        </Grid>
-      )}
+          );
+        })}
+      </Stack>
 
       {/* Pagination */}
       {totalPages > 1 && (
