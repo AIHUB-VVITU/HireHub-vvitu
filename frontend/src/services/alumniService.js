@@ -9,6 +9,17 @@ export const getAlumniDashboard = async () => {
   return await fetchClient('/api/alumni/dashboard');
 };
 
+export const getAlumniProfile = async () => {
+  return await fetchClient('/api/alumni/profile');
+};
+
+export const updateAlumniProfile = async (payload) => {
+  return await fetchClient('/api/alumni/profile', {
+    method: 'PUT',
+    body: JSON.stringify(payload)
+  });
+};
+
 // Alumni Posts
 export const getAllPosts = async (filters = {}) => {
   const params = new URLSearchParams(filters);
@@ -56,5 +67,36 @@ export const commentOnPost = async (postId, comment) => {
   return await fetchClient(`/api/alumni/posts/${postId}/comment`, {
     method: 'POST',
     body: JSON.stringify({ comment })
+  });
+};
+
+export const sharePostAction = async (postId, channel = 'general') => {
+  return await fetchClient(`/api/alumni/posts/${postId}/share`, {
+    method: 'POST',
+    body: JSON.stringify({ channel })
+  });
+};
+
+export const likePost = async (postId) => {
+  return await fetchClient(`/api/alumni/posts/${postId}/react`, {
+    method: 'POST',
+    body: JSON.stringify({ type: 'like' })
+  });
+};
+
+export const replyToComment = async (postId, commentId, reply) => {
+  return await fetchClient(`/api/alumni/posts/${postId}/comment/${commentId}/reply`, {
+    method: 'POST',
+    body: JSON.stringify({ reply })
+  });
+};
+
+export const getMyPostAnalytics = async () => {
+  return await fetchClient('/api/alumni/posts/analytics/my');
+};
+
+export const trackPostView = async (postId) => {
+  return await fetchClient(`/api/alumni/posts/${postId}/view`, {
+    method: 'POST'
   });
 };

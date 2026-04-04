@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Box,
   Typography,
@@ -28,11 +28,15 @@ import {
   Person,
   Twitter,
   Code,
-  YouTube
+  YouTube,
+  Description,
+  Delete,
+  OpenInNew
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentService } from '../../../services/studentService';
 import { documentService } from '../../../services/documentService';
+import { driveService } from '../../../services/driveService';
 import toast from 'react-hot-toast';
 
 // Import components
@@ -69,6 +73,17 @@ const InfoRow = ({ icon: Icon, label, value }) => {
   );
 };
 
+const normalizeList = (value) => {
+  if (Array.isArray(value)) return value.filter(Boolean).map((v) => String(v).trim()).filter(Boolean);
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
 const ProfileView = () => {
   const theme = useTheme();
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -87,6 +102,19 @@ const ProfileView = () => {
   const { data: hasResume } = useQuery({
     queryKey: ['has-resume'],
     queryFn: documentService.hasResume,
+  });
+
+  const { data: profileDocuments = [] } = useQuery({
+    queryKey: ['profile-documents'],
+    queryFn: async () => {
+      const docs = await documentService.getMyDocuments();
+      return Array.isArray(docs) ? docs.filter((doc) => !doc.driveId) : [];
+    },
+  });
+
+  const { data: drives = [] } = useQuery({
+    queryKey: ['drives-for-profile-doc-types'],
+    queryFn: driveService.getAllDrives,
   });
 
   // Update profile mutation
@@ -115,6 +143,119 @@ const ProfileView = () => {
       toast.error('Failed to upload resume');
     },
   });
+
+  const uploadProfileDocumentMutation = useMutation({
+    mutationFn: ({ file, type }) => documentService.uploadDocument({ file, type }),
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries(['profile-documents']);
+      queryClient.invalidateQueries(['documents']);
+      if (String(vars.type || '').toLowerCase().includes('resume')) {
+        queryClient.invalidateQueries(['has-resume']);
+      }
+      toast.success(`${vars.type} saved in Profile Documents`);
+    },
+    onError: () => {
+      toast.error('Failed to upload profile document');
+    },
+  });
+
+  const deleteProfileDocumentMutation = useMutation({
+    mutationFn: (docId) => documentService.deleteDocument(docId),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['profile-documents']);
+      queryClient.invalidateQueries(['documents']);
+      queryClient.invalidateQueries(['has-resume']);
+      toast.success('Profile document deleted');
+    },
+    onError: () => {
+      toast.error('Failed to delete profile document');
+    },
+  });
+
+  const handleProfileDocumentUpload = (type, event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    uploadProfileDocumentMutation.mutate({ file, type });
+    event.target.value = '';
+  };
+
+  const openDocumentBlob = async (doc) => {
+    const docId = doc?.id || doc?._id;
+    if (!docId) {
+      toast.error('Document not found');
+      return;
+    }
+
+    const previewWindow = window.open('', '_blank', 'width=1024,height=768');
+    if (!previewWindow) {
+      toast.error('Please allow popups to preview documents');
+      return;
+    }
+
+    previewWindow.document.write('<!doctype html><html><head><title>Loading document...</title></head><body style="font-family: Arial, sans-serif; padding: 24px;">Preparing preview…</body></html>');
+    previewWindow.document.close();
+
+    try {
+      const response = await documentService.downloadDocument(docId);
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+
+      const safeTitle = String(doc.name || doc.fileName || 'Profile document').replace(/[<>&"]/g, '');
+      const mimeType = blob.type || 'application/octet-stream';
+      previewWindow.document.open();
+      previewWindow.document.write(`<!doctype html>
+        <html>
+          <head>
+            <title>${safeTitle}</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <style>
+              html, body { margin: 0; width: 100%; height: 100%; background: #111827; color: #f9fafb; font-family: Arial, sans-serif; }
+              .frame { display: flex; flex-direction: column; height: 100vh; }
+              .toolbar { padding: 12px 16px; background: #0f172a; border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+              .title { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+              .hint { font-size: 12px; color: #cbd5e1; }
+              .viewer { flex: 1; background: #0b1220; }
+              object, iframe { width: 100%; height: 100%; border: 0; background: #0b1220; }
+              .fallback { padding: 24px; color: #cbd5e1; }
+              a { color: #93c5fd; }
+            </style>
+          </head>
+          <body>
+            <div class="frame">
+              <div class="toolbar">
+                <div class="title">${safeTitle}</div>
+                <div class="hint">Press Ctrl+P to print or save as PDF</div>
+              </div>
+              <div class="viewer">
+                <object data="${blobUrl}" type="${mimeType}">
+                  <iframe src="${blobUrl}" title="${safeTitle}"></iframe>
+                  <div class="fallback">Your browser cannot preview this file type. <a href="${blobUrl}" target="_blank" rel="noreferrer">Open file</a></div>
+                </object>
+              </div>
+            </div>
+          </body>
+        </html>`);
+      previewWindow.document.close();
+      previewWindow.focus();
+
+      window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60_000);
+    } catch {
+      previewWindow.close();
+      toast.error('Failed to preview document');
+    }
+  };
+
+  const profileDocumentTypes = useMemo(() => {
+    const baseTypes = ['Resume', '10th Marksheet', '12th Marksheet', 'Degree Certificate', 'Aadhar Card'];
+    const profileTypes = profileDocuments
+      .map((doc) => String(doc.documentType || '').trim())
+      .filter(Boolean);
+    const driveRequiredTypes = (Array.isArray(drives) ? drives : []).flatMap((drive) =>
+      normalizeList(drive?.requiredDocuments)
+    );
+
+    return Array.from(new Set([...baseTypes, ...profileTypes, ...driveRequiredTypes]));
+  }, [profileDocuments, drives]);
 
   // Upload photo mutation
   const uploadPhotoMutation = useMutation({
@@ -298,139 +439,32 @@ const ProfileView = () => {
         }}
       >
         <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              <Box 
-                sx={{ 
-                  width: 80, 
-                  height: 80, 
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.2)' : 'rgba(255, 255, 255, 0.2)',
-                  backdropFilter: 'blur(10px)',
-                  border: theme.palette.mode === 'dark' ? '2px solid rgba(96, 165, 250, 0.3)' : '2px solid rgba(255, 255, 255, 0.3)'
-                }}
-              >
-                <Person sx={{ fontSize: 48, color: theme.palette.mode === 'dark' ? '#60A5FA' : '#fff' }} />
-              </Box>
-              <Box>
-                <Typography 
-                  variant="h3" 
-                  sx={{ 
-                    fontWeight: 800,
-                    color: theme.palette.mode === 'dark' ? '#fff' : '#fff',
-                    textShadow: theme.palette.mode === 'dark' ? '0 2px 10px rgba(0,0,0,0.3)' : '0 2px 10px rgba(0,0,0,0.2)',
-                    mb: 1
-                  }}
-                >
-                  My Profile
-                </Typography>
-                <Typography 
-                  variant="h6" 
-                  sx={{ 
-                    color: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.95)',
-                    fontWeight: 400
-                  }}
-                >
-                  Manage your profile and showcase your skills
-                </Typography>
-                <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                  <Chip
-                    label={`Profile Completion: ${profileStrengthPercent}%`}
-                    size="small"
-                    sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
-                  />
-                  <Chip
-                    label={`Strength: ${Math.round(student?.profileStrength?.score || 0)}/${student?.profileStrength?.maxScore || 0}`}
-                    size="small"
-                    sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
-                  />
-                  {student?.profileStrength?.level && (
-                    <Chip
-                      label={`Level: ${student.profileStrength.level}`}
-                      size="small"
-                      sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
-                    />
-                  )}
-                  {profileMetricConfig.map((metric) => {
-                    const raw = Number(profileBreakdown[metric.key] || 0);
-                    const value = metric.max > 0 ? Math.round((raw / metric.max) * 100) : 0;
-                    const remaining = Math.max(0, 100 - value);
-
-                    return (
-                      <Chip
-                        key={metric.key}
-                        label={`${metric.label} ${value}% (${remaining}% left)`}
-                        size="small"
-                        sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
-                      />
-                    );
-                  })}
-                </Box>
-              </Box>
-            </Box>
-
-            <Button
-              variant="contained"
-              startIcon={<Edit />}
-              onClick={() => setEditDialogOpen(true)}
-              sx={{
-                bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.9)' : 'rgba(255, 255, 255, 0.95)',
-                color: theme.palette.mode === 'dark' ? '#0A0E1A' : '#667eea',
-                borderRadius: 2,
-                textTransform: 'none',
-                fontWeight: 700,
-                px: 3,
-                '&:hover': {
-                  bgcolor: theme.palette.mode === 'dark' ? '#60A5FA' : '#fff',
-                  transform: 'translateY(-2px)',
-                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.15)'
-                }
-              }}
-            >
-              Edit Profile
-            </Button>
-          </Box>
-        </Box>
-      </Box>
-
-      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, pb: 6 }}>
-      <Grid container spacing={2}>
-        {/* Profile Header */}
-        <Grid size={{ xs: 12 }}>
-          <Paper 
-            sx={{ 
-              ...elevatedSurfaceStyle(theme),
-              p: 3,
-              borderRadius: 3,
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, flexWrap: 'wrap', gap: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.2, flexWrap: 'wrap' }}>
               <Box sx={{ position: 'relative' }}>
                 <Avatar
                   src={student?.profilePhoto}
                   slotProps={{ img: { loading: 'lazy' } }}
                   sx={{
-                    width: 100,
-                    height: 100,
-                    bgcolor: 'primary.main',
-                    fontSize: 40,
+                    width: 84,
+                    height: 84,
+                    fontSize: 34,
+                    border: '2px solid rgba(255,255,255,0.45)',
+                    bgcolor: 'rgba(255,255,255,0.2)',
                     cursor: 'pointer'
                   }}
                   onClick={() => setPhotoDialogOpen(true)}
                 >
-                  {!student?.profilePhoto && `${student?.firstName?.[0]}${student?.lastName?.[0]}`}
+                  {!student?.profilePhoto && `${student?.firstName?.[0] || ''}${student?.lastName?.[0] || ''}`}
                 </Avatar>
                 <IconButton
                   size="small"
                   sx={{
                     position: 'absolute',
-                    bottom: 0,
-                    right: 0,
-                    bgcolor: 'background.paper',
-                    '&:hover': { bgcolor: 'background.paper' }
+                    bottom: -2,
+                    right: -2,
+                    bgcolor: 'rgba(255,255,255,0.95)',
+                    '&:hover': { bgcolor: '#fff' }
                   }}
                   onClick={() => setPhotoDialogOpen(true)}
                 >
@@ -438,217 +472,320 @@ const ProfileView = () => {
                 </IconButton>
               </Box>
 
-              <Box sx={{ flexGrow: 1 }}>
-                <Typography variant="h5" gutterBottom>
+              <Box>
+                <Typography variant="h4" sx={{ fontWeight: 800, color: '#fff', mb: 0.3 }}>
                   {student?.firstName} {student?.lastName}
                 </Typography>
-                <Typography variant="body1" color="text.secondary" gutterBottom>
-                  {student?.branch} • {student?.year}
+                <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)', mb: 1 }}>
+                  {student?.branch || 'Branch'} • {student?.year || 'Year'}
                 </Typography>
-                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                  <Chip
-                    label={`CGPA: ${student?.cgpa || 'N/A'}`}
-                    color="primary"
-                    size="small"
-                  />
-                  <Chip
-                    label={`Backlogs: ${student?.backlogs || 0}`}
-                    color={student?.backlogs > 0 ? 'error' : 'success'}
-                    size="small"
-                  />
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  <Chip label={`CGPA: ${student?.cgpa || 'N/A'}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Backlogs: ${student?.backlogs || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Profile Completion: ${profileStrengthPercent}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 </Stack>
               </Box>
+            </Box>
 
-              <Box>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+              <Button
+                variant="contained"
+                startIcon={<Edit />}
+                onClick={() => setEditDialogOpen(true)}
+                sx={{
+                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.9)' : 'rgba(255, 255, 255, 0.95)',
+                  color: theme.palette.mode === 'dark' ? '#0A0E1A' : '#667eea',
+                  borderRadius: 2,
+                  textTransform: 'none',
+                  fontWeight: 700,
+                  '&:hover': {
+                    bgcolor: theme.palette.mode === 'dark' ? '#60A5FA' : '#fff'
+                  }
+                }}
+              >
+                Edit Profile
+              </Button>
+
+              <Button
+                variant="outlined"
+                startIcon={<CloudUpload />}
+                onClick={() => setResumeDialogOpen(true)}
+                disabled={hasResume}
+                sx={{
+                  borderColor: 'rgba(255,255,255,0.65)',
+                  color: '#fff',
+                  borderRadius: 2,
+                  textTransform: 'none',
+                  '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.1)' }
+                }}
+              >
+                {hasResume ? 'Resume Uploaded' : 'Upload Resume'}
+              </Button>
+
+              {student?.resume && (
                 <Button
                   variant="outlined"
-                  startIcon={<CloudUpload />}
-                  onClick={() => setResumeDialogOpen(true)}
-                  disabled={hasResume}
-                  sx={{ mb: 1 }}
-                  fullWidth
+                  startIcon={<Download />}
+                  sx={{
+                    borderColor: 'rgba(255,255,255,0.65)',
+                    color: '#fff',
+                    borderRadius: 2,
+                    textTransform: 'none',
+                    '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.1)' }
+                  }}
                 >
-                  {hasResume ? 'Resume Uploaded' : 'Upload Resume'}
+                  Download Resume
                 </Button>
+              )}
+            </Stack>
+          </Box>
+        </Box>
+      </Box>
 
-                {student?.resume && (
-                  <Button
-                    variant="text"
-                    startIcon={<Download />}
-                    size="small"
-                    fullWidth
-                  >
-                    Download Resume
-                  </Button>
-                )}
-              </Box>
-            </Box>
-          </Paper>
-        </Grid>
+      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: { xs: 2, md: 3 }, pb: 5 }}>
+      <Grid container spacing={2}>
 
-        {/* Contact Information */}
-        <Grid size={{ xs: 12, md: 6 }}>
-          <Paper 
-            sx={{ 
-              ...elevatedSurfaceStyle(theme),
-              ...interactiveLiftStyle(theme),
-              p: 3, 
-              height: '100%', 
-              minHeight: '220px', 
-              display: 'flex', 
-              flexDirection: 'column',
-              borderRadius: 3,
-            }}
-          >
-            <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5 }}>
-              Contact Information
-            </Typography>
-            <Divider sx={{ mb: 1.5 }} />
-            <Box sx={{ flex: 1 }}>
-              <InfoRow icon={Email} label="Email" value={student?.email} />
-              <InfoRow icon={Phone} label="Phone" value={student?.phone} />
-              <InfoRow icon={School} label="Roll Number" value={student?.rollNumber} />
-              <InfoRow
-                icon={LocationOn}
-                label="Address"
-                value={
-                  student?.address
-                    ? `${student.address.city}, ${student.address.state}`
-                    : null
-                }
-              />
-            </Box>
-          </Paper>
-        </Grid>
-
-        {/* Social Links */}
-        <Grid size={{ xs: 12, md: 6 }}>
-          <Paper 
-            sx={{ 
-              ...elevatedSurfaceStyle(theme),
-              ...interactiveLiftStyle(theme),
-              p: 3, 
-              height: '100%', 
-              minHeight: '220px', 
-              display: 'flex', 
-              flexDirection: 'column',
-              borderRadius: 3,
-            }}
-          >
-            <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5 }}>
-              Social Links
-            </Typography>
-            <Divider sx={{ mb: 1.5 }} />
-            <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {student?.socialLinks?.linkedin && (
-                <Link
-                  href={student.socialLinks.linkedin}
-                  target="_blank"
-                  sx={{ display: 'flex', alignItems: 'center', gap: 1.5, textDecoration: 'none' }}
-                >
-                  <LinkedIn color="primary" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      LinkedIn
-                    </Typography>
-                    <Typography variant="body2">View Profile</Typography>
-                  </Box>
-                </Link>
-              )}
-              {student?.socialLinks?.github && (
-                <Link
-                  href={student.socialLinks.github}
-                  target="_blank"
-                  sx={{ display: 'flex', alignItems: 'center', gap: 1.5, textDecoration: 'none' }}
-                >
-                  <GitHub color="primary" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      GitHub
-                    </Typography>
-                    <Typography variant="body2">View Profile</Typography>
-                  </Box>
-                </Link>
-              )}
-              {student?.socialLinks?.portfolio && (
-                <Link
-                  href={student.socialLinks.portfolio.startsWith('http') ? student.socialLinks.portfolio : `https://${student.socialLinks.portfolio}`}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                  sx={{ display: 'flex', alignItems: 'center', gap: 1.5, textDecoration: 'none' }}
-                >
-                  <Language color="primary" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      Portfolio
-                    </Typography>
-                    <Typography variant="body2">Visit Website</Typography>
-                  </Box>
-                </Link>
-              )}
-              {student?.socialLinks?.twitter && (
-                <Link
-                  href={student.socialLinks.twitter}
-                  target="_blank"
-                  sx={{ display: 'flex', alignItems: 'center', gap: 1.5, textDecoration: 'none' }}
-                >
-                  <Twitter color="primary" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      Twitter/X
-                    </Typography>
-                    <Typography variant="body2">View Profile</Typography>
-                  </Box>
-                </Link>
-              )}
-              {student?.socialLinks?.leetcode && (
-                <Link
-                  href={student.socialLinks.leetcode}
-                  target="_blank"
-                  sx={{ display: 'flex', alignItems: 'center', gap: 1.5, textDecoration: 'none' }}
-                >
-                  <Code color="primary" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      LeetCode
-                    </Typography>
-                    <Typography variant="body2">View Profile</Typography>
-                  </Box>
-                </Link>
-              )}
-              {student?.socialLinks?.youtube && (
-                <Link
-                  href={student.socialLinks.youtube}
-                  target="_blank"
-                  sx={{ display: 'flex', alignItems: 'center', gap: 1.5, textDecoration: 'none' }}
-                >
-                  <YouTube color="primary" />
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      YouTube
-                    </Typography>
-                    <Typography variant="body2">View Channel</Typography>
-                  </Box>
-                </Link>
-              )}
-              {(!student?.socialLinks?.linkedin && !student?.socialLinks?.github && !student?.socialLinks?.portfolio && !student?.socialLinks?.twitter && !student?.socialLinks?.leetcode && !student?.socialLinks?.youtube) && (
-                <Typography variant="body2" color="text.secondary">
-                  No social links added yet
-                </Typography>
-              )}
-            </Box>
-          </Paper>
-        </Grid>
-
-        {/* Academic Section Header */}
+        {/* Contact + Social Links */}
         <Grid size={{ xs: 12 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1.5, mb: 0.5 }}>
+          <Paper
+            sx={{
+              ...elevatedSurfaceStyle(theme),
+              ...interactiveLiftStyle(theme),
+              p: { xs: 2, md: 2.5 },
+              borderRadius: 3,
+            }}
+          >
+            <Grid container spacing={2} alignItems="stretch">
+              <Grid size={{ xs: 12, lg: 5 }}>
+                <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                  <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5 }}>
+                    Contact Information
+                  </Typography>
+                  <Divider sx={{ mb: 1.5 }} />
+                  <Box sx={{ flex: 1 }}>
+                    <InfoRow icon={Email} label="Email" value={student?.email} />
+                    <InfoRow icon={Phone} label="Phone" value={student?.phone} />
+                    <InfoRow icon={School} label="Roll Number" value={student?.rollNumber} />
+                    <InfoRow
+                      icon={LocationOn}
+                      label="Address"
+                      value={
+                        student?.address
+                          ? `${student.address.city}, ${student.address.state}`
+                          : null
+                      }
+                    />
+                  </Box>
+                </Box>
+              </Grid>
+
+              <Grid size={{ xs: 12, lg: 7 }}>
+                <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                  <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5 }}>
+                    Social Links
+                  </Typography>
+                  <Divider sx={{ mb: 1.5 }} />
+                  <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
+                    {student?.socialLinks?.linkedin && (
+                      <Link
+                        href={student.socialLinks.linkedin}
+                        target="_blank"
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+                      >
+                        <LinkedIn color="primary" />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            LinkedIn
+                          </Typography>
+                          <Typography variant="body2">View Profile</Typography>
+                        </Box>
+                      </Link>
+                    )}
+                    {student?.socialLinks?.github && (
+                      <Link
+                        href={student.socialLinks.github}
+                        target="_blank"
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+                      >
+                        <GitHub color="primary" />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            GitHub
+                          </Typography>
+                          <Typography variant="body2">View Profile</Typography>
+                        </Box>
+                      </Link>
+                    )}
+                    {student?.socialLinks?.portfolio && (
+                      <Link
+                        href={student.socialLinks.portfolio.startsWith('http') ? student.socialLinks.portfolio : `https://${student.socialLinks.portfolio}`}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+                      >
+                        <Language color="primary" />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            Portfolio
+                          </Typography>
+                          <Typography variant="body2">Visit Website</Typography>
+                        </Box>
+                      </Link>
+                    )}
+                    {student?.socialLinks?.twitter && (
+                      <Link
+                        href={student.socialLinks.twitter}
+                        target="_blank"
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+                      >
+                        <Twitter color="primary" />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            Twitter/X
+                          </Typography>
+                          <Typography variant="body2">View Profile</Typography>
+                        </Box>
+                      </Link>
+                    )}
+                    {student?.socialLinks?.leetcode && (
+                      <Link
+                        href={student.socialLinks.leetcode}
+                        target="_blank"
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+                      >
+                        <Code color="primary" />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            LeetCode
+                          </Typography>
+                          <Typography variant="body2">View Profile</Typography>
+                        </Box>
+                      </Link>
+                    )}
+                    {student?.socialLinks?.youtube && (
+                      <Link
+                        href={student.socialLinks.youtube}
+                        target="_blank"
+                        sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+                      >
+                        <YouTube color="primary" />
+                        <Box>
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            YouTube
+                          </Typography>
+                          <Typography variant="body2">View Channel</Typography>
+                        </Box>
+                      </Link>
+                    )}
+                    {(!student?.socialLinks?.linkedin && !student?.socialLinks?.github && !student?.socialLinks?.portfolio && !student?.socialLinks?.twitter && !student?.socialLinks?.leetcode && !student?.socialLinks?.youtube) && (
+                      <Typography variant="body2" color="text.secondary">
+                        No social links added yet
+                      </Typography>
+                    )}
+                  </Box>
+                </Box>
+              </Grid>
+            </Grid>
+          </Paper>
+        </Grid>
+
+        {/* Profile Documents */}
+        <Grid size={{ xs: 12 }}>
+          <Paper
+            sx={{
+              ...elevatedSurfaceStyle(theme),
+              ...interactiveLiftStyle(theme),
+              p: { xs: 2, md: 2.5 },
+              borderRadius: 3,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Description color="primary" />
+                Profile Documents
+              </Typography>
+              <Chip size="small" label="Reusable across drives" color="info" variant="outlined" />
+            </Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.8 }}>
+              Documents uploaded here are your default profile documents. During apply, students can choose Profile document or Drive-specific document.
+            </Typography>
+            <Divider sx={{ mb: 1.8 }} />
+
+            <Grid container spacing={1.2}>
+              {profileDocumentTypes.map((docType) => {
+                const existingDoc = profileDocuments.find((doc) => String(doc.documentType || '').toLowerCase().includes(docType.toLowerCase()));
+                const busy = uploadProfileDocumentMutation.isPending || deleteProfileDocumentMutation.isPending;
+
+                return (
+                  <Grid key={docType} size={{ xs: 12, md: 6, lg: 4 }}>
+                    <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2, height: '100%' }}>
+                      <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
+                            {docType}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {existingDoc ? `Saved as: ${existingDoc.name || existingDoc.fileName || 'Document'}` : 'Not uploaded yet'}
+                          </Typography>
+                        </Box>
+
+                        <Stack direction="row" spacing={0.5} flexWrap="wrap" justifyContent="flex-end">
+                          <Button
+                            component="label"
+                            size="small"
+                            variant={existingDoc ? 'outlined' : 'contained'}
+                            startIcon={<CloudUpload />}
+                            disabled={busy}
+                          >
+                            {existingDoc ? 'Replace' : 'Upload'}
+                            <input
+                              type="file"
+                              hidden
+                              accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                              onChange={(event) => handleProfileDocumentUpload(docType, event)}
+                            />
+                          </Button>
+
+                          {existingDoc && (
+                            <>
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                disabled={busy}
+                                onClick={() => openDocumentBlob(existingDoc)}
+                                title="Open print preview"
+                              >
+                                <OpenInNew fontSize="small" />
+                              </IconButton>
+                              <IconButton
+                                size="small"
+                                color="error"
+                                disabled={busy}
+                                onClick={() => deleteProfileDocumentMutation.mutate(existingDoc.id || existingDoc._id)}
+                                title="Delete document"
+                              >
+                                <Delete fontSize="small" />
+                              </IconButton>
+                            </>
+                          )}
+                        </Stack>
+                      </Box>
+                    </Paper>
+                  </Grid>
+                );
+              })}
+            </Grid>
+          </Paper>
+        </Grid>
+
+        <Grid size={{ xs: 12 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1, mb: 0.25 }}>
             <School sx={{ fontSize: 24, color: 'primary.main' }} />
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              📚 Academic Information
+              Academic Information
             </Typography>
           </Box>
-          <Divider sx={{ mb: 1 }} />
+          <Divider sx={{ mb: 0.5 }} />
         </Grid>
 
         {/* Education Timeline */}
@@ -670,12 +807,12 @@ const ProfileView = () => {
 
         {/* Professional Section Header */}
         <Grid size={{ xs: 12 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 2, mb: 0.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.25, mb: 0.25 }}>
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              💼 Professional Experience
+              Professional Experience
             </Typography>
           </Box>
-          <Divider sx={{ mb: 1 }} />
+          <Divider sx={{ mb: 0.5 }} />
         </Grid>
 
         {/* Projects Section */}
@@ -702,12 +839,12 @@ const ProfileView = () => {
 
         {/* Achievements Section Header */}
         <Grid size={{ xs: 12 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 2, mb: 0.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.25, mb: 0.25 }}>
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              🏆 Achievements & Recognition
+              Achievements & Recognition
             </Typography>
           </Box>
-          <Divider sx={{ mb: 1 }} />
+          <Divider sx={{ mb: 0.5 }} />
         </Grid>
 
         {/* Achievements & Certifications */}

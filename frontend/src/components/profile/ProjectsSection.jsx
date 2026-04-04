@@ -13,40 +13,46 @@ import {
   Chip,
   Stack,
   IconButton,
+  Avatar,
   Card,
   CardContent,
   CardActions,
   Divider,
   Link,
   Alert,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Tooltip,
   useTheme
 } from '@mui/material';
 import { Add, Edit, Delete, GitHub, Language, Close } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
-import { elevatedSurfaceStyle, softInsetStyle, interactiveLiftStyle } from '../../theme/designSystem';
+import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 
 const ProjectCard = ({ project, onEdit, onDelete }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ flexGrow: 1 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-          <Typography variant="h6" sx={{ fontWeight: 600 }}>
-            {project.title}
-          </Typography>
-          <Box>
-            <IconButton size="small" onClick={() => onEdit(project)}>
-              <Edit fontSize="small" />
-            </IconButton>
-            <IconButton size="small" color="error" onClick={() => onDelete(project.id)}>
-              <Delete fontSize="small" />
-            </IconButton>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, mb: 2 }}>
+          <Avatar
+            variant="rounded"
+            src={project.imageUrl || ''}
+            alt={project.title}
+            sx={{ width: 56, height: 56, bgcolor: 'primary.main', fontWeight: 700, flexShrink: 0 }}
+          >
+            {project.title?.[0]}
+          </Avatar>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                {project.title}
+              </Typography>
+              <Box>
+                <IconButton size="small" onClick={() => onEdit(project)}>
+                  <Edit fontSize="small" />
+                </IconButton>
+                <IconButton size="small" color="error" onClick={() => onDelete(project.id)}>
+                  <Delete fontSize="small" />
+                </IconButton>
+              </Box>
+            </Box>
           </Box>
         </Box>
 
@@ -125,7 +131,8 @@ const ProjectDialog = ({ open, onClose, onSave, project, isLoading }) => {
       liveLink: '',
       role: '',
       teamSize: '',
-      achievements: []
+      achievements: [],
+      imageUrl: ''
     }
   });
 
@@ -161,8 +168,10 @@ const ProjectDialog = ({ open, onClose, onSave, project, isLoading }) => {
           liveLink: project.liveLink || '',
           role: project.role || '',
           teamSize: project.teamSize || '',
-          achievements: project.achievements || []
+          achievements: project.achievements || [],
+          imageUrl: project.imageUrl || ''
         });
+        setImagePreview(project.imageUrl || '');
       } else {
         reset({
           title: '',
@@ -174,14 +183,17 @@ const ProjectDialog = ({ open, onClose, onSave, project, isLoading }) => {
           liveLink: '',
           role: '',
           teamSize: '',
-          achievements: []
+          achievements: [],
+          imageUrl: ''
         });
+        setImagePreview('');
       }
     }
   }, [open, project, reset]);
 
   const [techInput, setTechInput] = useState('');
   const [achievementInput, setAchievementInput] = useState('');
+  const [imagePreview, setImagePreview] = useState('');
 
   const techStack = watch('techStack') || [];
   const achievements = watch('achievements') || [];
@@ -208,6 +220,19 @@ const ProjectDialog = ({ open, onClose, onSave, project, isLoading }) => {
     setValue('achievements', achievements.filter((_, i) => i !== index));
   };
 
+  const handleImageSelect = (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      setImagePreview(dataUrl);
+      setValue('imageUrl', dataUrl, { shouldDirty: true });
+    };
+    reader.readAsDataURL(file);
+  };
+
   const onSubmit = (data) => {
     onSave(data);
     reset();
@@ -217,6 +242,7 @@ const ProjectDialog = ({ open, onClose, onSave, project, isLoading }) => {
     reset();
     setTechInput('');
     setAchievementInput('');
+    setImagePreview('');
     onClose();
   };
 
@@ -271,6 +297,25 @@ const ProjectDialog = ({ open, onClose, onSave, project, isLoading }) => {
                   />
                 )}
               />
+            </Grid>
+
+            <Grid size={12}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Avatar
+                  variant="rounded"
+                  src={imagePreview}
+                  sx={{ width: 72, height: 72, bgcolor: 'primary.main', fontWeight: 700 }}
+                >
+                  {watch('title')?.[0] || 'P'}
+                </Avatar>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Thumbnail Image</Typography>
+                  <Button component="label" variant="outlined" size="small" sx={{ mt: 0.75 }}>
+                    {imagePreview ? 'Change Image' : 'Add Image'}
+                    <input hidden type="file" accept="image/*" onChange={handleImageSelect} />
+                  </Button>
+                </Box>
+              </Box>
             </Grid>
 
             <Grid size={6}>
@@ -497,111 +542,17 @@ const ProjectsSection = ({ projects = [], onAdd, onUpdate, onDelete, isLoading }
           No projects added yet. Add your first project to showcase your work!
         </Alert>
       ) : (
-        <TableContainer sx={{ ...softInsetStyle(theme), maxHeight: 500, borderRadius: 2 }}>
-          <Table size="small" stickyHeader>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Project Name</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Role</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Tech Stack</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Duration</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5, width: 150 }} align="center">Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {uniqueProjects.map((project) => (
-                <TableRow 
-                  key={project.id || project.title}
-                  sx={{ 
-                    '&:hover': { bgcolor: 'action.hover' },
-                    '& td': { py: 2 }
-                  }}
-                >
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-                      {project.title}
-                    </Typography>
-                    {project.description && (
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                        {project.description.length > 80 ? project.description.substring(0, 80) + '...' : project.description}
-                      </Typography>
-                    )}
-                    {project.achievements && project.achievements.length > 0 && (
-                      <Typography variant="caption" color="success.main" sx={{ display: 'block', mt: 0.5, fontWeight: 600 }}>
-                        {project.achievements.length} achievement{project.achievements.length > 1 ? 's' : ''}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {project.role && (
-                      <Typography variant="body2">
-                        {project.role}
-                      </Typography>
-                    )}
-                    {project.teamSize && (
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        Team of {project.teamSize}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                      {project.techStack && project.techStack.slice(0, 4).map((tech, index) => (
-                        <Chip key={index} label={tech} size="small" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
-                      ))}
-                      {project.techStack && project.techStack.length > 4 && (
-                        <Chip label={`+${project.techStack.length - 4}`} size="small" sx={{ height: 20, fontSize: '0.7rem' }} />
-                      )}
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontSize: '0.875rem' }}>
-                      {project.startDate} - {project.endDate || 'Present'}
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="center">
-                    <Stack direction="row" spacing={0.5} justifyContent="center">
-                      {project.githubLink && (
-                        <Tooltip title="View Code">
-                          <IconButton 
-                            size="small" 
-                            href={project.githubLink} 
-                            target="_blank"
-                            sx={{ bgcolor: 'action.hover' }}
-                          >
-                            <GitHub fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                      {project.liveLink && (
-                        <Tooltip title="Live Demo">
-                          <IconButton 
-                            size="small" 
-                            href={project.liveLink} 
-                            target="_blank"
-                            sx={{ bgcolor: 'action.hover' }}
-                          >
-                            <Language fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                      <Tooltip title="Edit">
-                        <IconButton size="small" onClick={() => handleEdit(project)}>
-                          <Edit fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton size="small" color="error" onClick={() => onDelete(project.id)}>
-                          <Delete fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <Grid container spacing={2}>
+          {uniqueProjects.map((project) => (
+            <Grid key={project.id || project.title} size={{ xs: 12, md: 6 }}>
+              <ProjectCard
+                project={project}
+                onEdit={handleEdit}
+                onDelete={onDelete}
+              />
+            </Grid>
+          ))}
+        </Grid>
       )}
 
       <ProjectDialog

@@ -12,52 +12,49 @@ import {
   Grid,
   Chip,
   IconButton,
+  Avatar,
   Card,
   CardContent,
-  Divider,
   Alert,
   Tabs,
   Tab,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Tooltip,
-  Link,
   useTheme
 } from '@mui/material';
 import { Add, Delete, EmojiEvents, VerifiedUser, Edit } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
-import { elevatedSurfaceStyle, softInsetStyle } from '../../theme/designSystem';
+import { elevatedSurfaceStyle } from '../../theme/designSystem';
 
 const AchievementCard = ({ achievement, onEdit, onDelete }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), mb: 0, height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flexGrow: 1 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Box sx={{ flexGrow: 1 }}>
-            <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5, fontSize: '1rem' }}>
-              {achievement.title}
-            </Typography>
-            {achievement.organization && (
-              <Typography variant="body2" color="primary" gutterBottom sx={{ fontSize: '0.875rem' }}>
-                {achievement.organization}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, flexGrow: 1, minWidth: 0 }}>
+            <Avatar variant="rounded" src={achievement.imageUrl || ''} sx={{ width: 52, height: 52, bgcolor: 'warning.main', fontWeight: 700 }}>
+              {achievement.title?.[0] || 'A'}
+            </Avatar>
+            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5, fontSize: '1rem' }}>
+                {achievement.title}
               </Typography>
-            )}
-            <Typography variant="caption" color="text.secondary" display="block" gutterBottom sx={{ fontSize: '0.75rem' }}>
-              {achievement.date}
-            </Typography>
-            {achievement.description && (
-              <Typography variant="body2" sx={{ mt: 0.5, fontSize: '0.875rem' }}>
-                {achievement.description}
+              {achievement.organization && (
+                <Typography variant="body2" color="primary" gutterBottom sx={{ fontSize: '0.875rem' }}>
+                  {achievement.organization}
+                </Typography>
+              )}
+              <Typography variant="caption" color="text.secondary" display="block" gutterBottom sx={{ fontSize: '0.75rem' }}>
+                {achievement.date}
               </Typography>
-            )}
-            {achievement.category && (
-              <Chip label={achievement.category} size="small" sx={{ mt: 0.5, height: 20, fontSize: '0.75rem' }} />
-            )}
+              {achievement.description && (
+                <Typography variant="body2" sx={{ mt: 0.5, fontSize: '0.875rem' }}>
+                  {achievement.description}
+                </Typography>
+              )}
+              {achievement.category && (
+                <Chip label={achievement.category} size="small" sx={{ mt: 0.5, height: 20, fontSize: '0.75rem' }} />
+              )}
+            </Box>
           </Box>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             <IconButton size="small" onClick={() => onEdit(achievement)}>
@@ -77,40 +74,39 @@ const CertificationCard = ({ certification, onEdit, onDelete }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), mb: 0, height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flexGrow: 1 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Box sx={{ flexGrow: 1 }}>
-            <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5, fontSize: '1rem' }}>
-              {certification.name}
-            </Typography>
-            {certification.platform && (
-              <Typography variant="body2" color="primary" gutterBottom sx={{ fontSize: '0.875rem' }}>
-                {certification.platform}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25, flexGrow: 1, minWidth: 0 }}>
+            <Avatar variant="rounded" src={certification.imageUrl || ''} sx={{ width: 52, height: 52, bgcolor: 'success.main', fontWeight: 700 }}>
+              {certification.name?.[0] || 'C'}
+            </Avatar>
+            <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5, fontSize: '1rem' }}>
+                {certification.name}
               </Typography>
-            )}
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '0.75rem' }}>
-              Completed: {certification.completionDate}
-            </Typography>
-            {certification.expiryDate && (
+              {certification.platform && (
+                <Typography variant="body2" color="primary" gutterBottom sx={{ fontSize: '0.875rem' }}>
+                  {certification.platform}
+                </Typography>
+              )}
               <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '0.75rem' }}>
-                Expires: {certification.expiryDate}
+                Completed: {certification.completionDate}
               </Typography>
-            )}
-            <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-              {certification.credentialId && (
-                <Chip label={`ID: ${certification.credentialId}`} size="small" variant="outlined" sx={{ height: 20, fontSize: '0.75rem' }} />
+              {certification.expiryDate && (
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ fontSize: '0.75rem' }}>
+                  Expires: {certification.expiryDate}
+                </Typography>
               )}
-              {certification.credentialUrl && (
-                <Button 
-                  size="small" 
-                  href={certification.credentialUrl} 
-                  target="_blank"
-                  variant="text"
-                  sx={{ fontSize: '0.75rem', p: 0.5 }}
-                >
-                  View Credential
-                </Button>
-              )}
-            </Stack>
+              <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                {certification.credentialId && (
+                  <Chip label={`ID: ${certification.credentialId}`} size="small" variant="outlined" sx={{ height: 20, fontSize: '0.75rem' }} />
+                )}
+                {certification.credentialUrl && (
+                  <Button size="small" href={certification.credentialUrl} target="_blank" variant="text" sx={{ fontSize: '0.75rem', p: 0.5 }}>
+                    View Credential
+                  </Button>
+                )}
+              </Stack>
+            </Box>
           </Box>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             <IconButton size="small" onClick={() => onEdit(certification)}>
@@ -127,17 +123,18 @@ const CertificationCard = ({ certification, onEdit, onDelete }) => {
 };
 
 const AchievementDialog = ({ open, onClose, onSave, achievement, isLoading }) => {
-  const { control, handleSubmit, reset } = useForm({
+  const { control, handleSubmit, reset, watch, setValue } = useForm({
     defaultValues: {
       title: '',
       organization: '',
       date: '',
       description: '',
-      category: ''
+      category: '',
+      imageUrl: ''
     }
   });
+  const [imagePreview, setImagePreview] = useState('');
 
-  // Populate form when editing
   useEffect(() => {
     if (achievement && open) {
       reset({
@@ -145,18 +142,35 @@ const AchievementDialog = ({ open, onClose, onSave, achievement, isLoading }) =>
         organization: achievement.organization || '',
         date: achievement.date || '',
         description: achievement.description || '',
-        category: achievement.category || ''
+        category: achievement.category || '',
+        imageUrl: achievement.imageUrl || ''
       });
-    } else if (!achievement && open) {
+      setImagePreview(achievement.imageUrl || '');
+    } else if (open) {
       reset({
         title: '',
         organization: '',
         date: '',
         description: '',
-        category: ''
+        category: '',
+        imageUrl: ''
       });
+      setImagePreview('');
     }
   }, [achievement, open, reset]);
+
+  const handleImageSelect = (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      setImagePreview(dataUrl);
+      setValue('imageUrl', dataUrl, { shouldDirty: true });
+    };
+    reader.readAsDataURL(file);
+  };
 
   const onSubmit = (data) => {
     onSave(achievement ? { ...data, id: achievement.id } : data);
@@ -165,14 +179,15 @@ const AchievementDialog = ({ open, onClose, onSave, achievement, isLoading }) =>
 
   const handleClose = () => {
     reset();
+    setImagePreview('');
     onClose();
   };
 
   return (
-    <Dialog 
-      open={open} 
-      onClose={handleClose} 
-      maxWidth="sm" 
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth="sm"
       fullWidth
       disableEnforceFocus
       aria-labelledby="achievement-dialog-title"
@@ -206,13 +221,7 @@ const AchievementDialog = ({ open, onClose, onSave, achievement, isLoading }) =>
               <Controller
                 name="organization"
                 control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    label="Organization"
-                  />
-                )}
+                render={({ field }) => <TextField {...field} fullWidth label="Organization" />}
               />
             </Grid>
 
@@ -245,14 +254,7 @@ const AchievementDialog = ({ open, onClose, onSave, achievement, isLoading }) =>
                 name="category"
                 control={control}
                 render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    select
-                    label="Category"
-                    SelectProps={{ native: true }}
-                    InputLabelProps={{ shrink: true }}
-                  >
+                  <TextField {...field} fullWidth select label="Category" SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
                     <option value="">Select Category</option>
                     <option value="Academic">Academic</option>
                     <option value="Technical">Technical</option>
@@ -268,31 +270,31 @@ const AchievementDialog = ({ open, onClose, onSave, achievement, isLoading }) =>
               <Controller
                 name="description"
                 control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    multiline
-                    rows={3}
-                    label="Description"
-                  />
-                )}
+                render={({ field }) => <TextField {...field} fullWidth multiline rows={3} label="Description" />}
               />
+            </Grid>
+
+            <Grid size={12}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Avatar variant="rounded" src={imagePreview} sx={{ width: 72, height: 72, bgcolor: 'warning.main' }}>
+                  {watch('title')?.[0] || 'A'}
+                </Avatar>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Thumbnail Image</Typography>
+                  <Button component="label" variant="outlined" size="small" sx={{ mt: 0.75 }}>
+                    {imagePreview ? 'Change Image' : 'Add Image'}
+                    <input hidden type="file" accept="image/*" onChange={handleImageSelect} />
+                  </Button>
+                </Box>
+              </Box>
             </Grid>
           </Grid>
         </form>
       </DialogContent>
 
       <DialogActions>
-        <Button onClick={handleClose} disabled={isLoading}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          form="achievement-form"
-          variant="contained"
-          disabled={isLoading}
-        >
+        <Button onClick={handleClose} disabled={isLoading}>Cancel</Button>
+        <Button type="submit" form="achievement-form" variant="contained" disabled={isLoading}>
           {achievement ? 'Update Achievement' : 'Add Achievement'}
         </Button>
       </DialogActions>
@@ -301,18 +303,19 @@ const AchievementDialog = ({ open, onClose, onSave, achievement, isLoading }) =>
 };
 
 const CertificationDialog = ({ open, onClose, onSave, certification, isLoading }) => {
-  const { control, handleSubmit, reset } = useForm({
+  const { control, handleSubmit, reset, watch, setValue } = useForm({
     defaultValues: {
       name: '',
       platform: '',
       completionDate: '',
       expiryDate: '',
       credentialId: '',
-      credentialUrl: ''
+      credentialUrl: '',
+      imageUrl: ''
     }
   });
+  const [imagePreview, setImagePreview] = useState('');
 
-  // Populate form when editing
   useEffect(() => {
     if (certification && open) {
       reset({
@@ -321,19 +324,36 @@ const CertificationDialog = ({ open, onClose, onSave, certification, isLoading }
         completionDate: certification.completionDate || '',
         expiryDate: certification.expiryDate || '',
         credentialId: certification.credentialId || '',
-        credentialUrl: certification.credentialUrl || ''
+        credentialUrl: certification.credentialUrl || '',
+        imageUrl: certification.imageUrl || ''
       });
-    } else if (!certification && open) {
+      setImagePreview(certification.imageUrl || '');
+    } else if (open) {
       reset({
         name: '',
         platform: '',
         completionDate: '',
         expiryDate: '',
         credentialId: '',
-        credentialUrl: ''
+        credentialUrl: '',
+        imageUrl: ''
       });
+      setImagePreview('');
     }
   }, [certification, open, reset]);
+
+  const handleImageSelect = (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      setImagePreview(dataUrl);
+      setValue('imageUrl', dataUrl, { shouldDirty: true });
+    };
+    reader.readAsDataURL(file);
+  };
 
   const onSubmit = (data) => {
     onSave(certification ? { ...data, id: certification.id } : data);
@@ -342,14 +362,15 @@ const CertificationDialog = ({ open, onClose, onSave, certification, isLoading }
 
   const handleClose = () => {
     reset();
+    setImagePreview('');
     onClose();
   };
 
   return (
-    <Dialog 
-      open={open} 
-      onClose={handleClose} 
-      maxWidth="sm" 
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth="sm"
       fullWidth
       disableEnforceFocus
       aria-labelledby="certification-dialog-title"
@@ -383,14 +404,7 @@ const CertificationDialog = ({ open, onClose, onSave, certification, isLoading }
               <Controller
                 name="platform"
                 control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    label="Platform/Provider"
-                    placeholder="e.g., Coursera, AWS"
-                  />
-                )}
+                render={({ field }) => <TextField {...field} fullWidth label="Platform/Provider" placeholder="e.g., Coursera, AWS" />}
               />
             </Grid>
 
@@ -443,13 +457,7 @@ const CertificationDialog = ({ open, onClose, onSave, certification, isLoading }
               <Controller
                 name="credentialId"
                 control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    label="Credential ID"
-                  />
-                )}
+                render={({ field }) => <TextField {...field} fullWidth label="Credential ID" />}
               />
             </Grid>
 
@@ -458,29 +466,32 @@ const CertificationDialog = ({ open, onClose, onSave, certification, isLoading }
                 name="credentialUrl"
                 control={control}
                 render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    label="Credential URL"
-                    placeholder="https://..."
-                  />
+                  <TextField {...field} fullWidth label="Credential URL" placeholder="https://..." />
                 )}
               />
+            </Grid>
+
+            <Grid size={12}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Avatar variant="rounded" src={imagePreview} sx={{ width: 72, height: 72, bgcolor: 'success.main' }}>
+                  {watch('name')?.[0] || 'C'}
+                </Avatar>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Thumbnail Image</Typography>
+                  <Button component="label" variant="outlined" size="small" sx={{ mt: 0.75 }}>
+                    {imagePreview ? 'Change Image' : 'Add Image'}
+                    <input hidden type="file" accept="image/*" onChange={handleImageSelect} />
+                  </Button>
+                </Box>
+              </Box>
             </Grid>
           </Grid>
         </form>
       </DialogContent>
 
       <DialogActions>
-        <Button onClick={handleClose} disabled={isLoading}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          form="certification-form"
-          variant="contained"
-          disabled={isLoading}
-        >
+        <Button onClick={handleClose} disabled={isLoading}>Cancel</Button>
+        <Button type="submit" form="certification-form" variant="contained" disabled={isLoading}>
           {certification ? 'Update Certification' : 'Add Certification'}
         </Button>
       </DialogActions>
@@ -488,8 +499,8 @@ const CertificationDialog = ({ open, onClose, onSave, certification, isLoading }
   );
 };
 
-const AchievementsCertifications = ({ 
-  achievements = [], 
+const AchievementsCertifications = ({
+  achievements = [],
   certifications = [],
   onAddAchievement,
   onUpdateAchievement,
@@ -497,7 +508,7 @@ const AchievementsCertifications = ({
   onAddCertification,
   onUpdateCertification,
   onDeleteCertification,
-  isLoading 
+  isLoading
 }) => {
   const theme = useTheme();
   const [tabValue, setTabValue] = useState(0);
@@ -507,7 +518,7 @@ const AchievementsCertifications = ({
   const [editingCertification, setEditingCertification] = useState(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState(null);
-  const [deleteType, setDeleteType] = useState(''); // 'achievement' or 'certification'
+  const [deleteType, setDeleteType] = useState('');
 
   const handleEditAchievement = (achievement) => {
     setEditingAchievement(achievement);
@@ -564,227 +575,91 @@ const AchievementsCertifications = ({
     handleCloseCertificationDialog();
   };
 
-  // Remove duplicates based on title/name
-  const uniqueAchievements = achievements.filter((ach, index, self) => 
-    index === self.findIndex((a) => 
-      a.title === ach.title &&
-      (a.id === ach.id || (!a.id && !ach.id))
-    )
+  const uniqueAchievements = achievements.filter((ach, index, self) =>
+    index === self.findIndex((a) => a.title === ach.title && (a.id === ach.id || (!a.id && !ach.id)))
   );
 
-  const uniqueCertifications = certifications.filter((cert, index, self) => 
-    index === self.findIndex((c) => 
-      c.name === cert.name &&
-      (c.id === cert.id || (!c.id && !cert.id))
-    )
+  const uniqueCertifications = certifications.filter((cert, index, self) =>
+    index === self.findIndex((c) => c.name === cert.name && (c.id === cert.id || (!c.id && !cert.id)))
   );
 
   return (
     <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 2 }}>
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
         <Tabs value={tabValue} onChange={(e, newValue) => setTabValue(newValue)}>
-          <Tab 
-            label={`Achievements (${uniqueAchievements.length})`} 
-            icon={<EmojiEvents />} 
+          <Tab
+            label={`Achievements (${uniqueAchievements.length})`}
+            icon={<EmojiEvents />}
             iconPosition="start"
             sx={{ fontSize: '0.875rem', minHeight: 48 }}
           />
-          <Tab 
-            label={`Certifications (${uniqueCertifications.length})`} 
-            icon={<VerifiedUser />} 
+          <Tab
+            label={`Certifications (${uniqueCertifications.length})`}
+            icon={<VerifiedUser />}
             iconPosition="start"
             sx={{ fontSize: '0.875rem', minHeight: 48 }}
           />
         </Tabs>
       </Box>
 
-      {/* Achievements Tab */}
       {tabValue === 0 && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1.1rem' }}>
               Achievements
             </Typography>
-            <Button
-              variant="contained"
-              startIcon={<Add />}
-              onClick={() => setAchievementDialogOpen(true)}
-              size="small"
-            >
+            <Button variant="contained" startIcon={<Add />} onClick={() => setAchievementDialogOpen(true)} size="small">
               Add Achievement
             </Button>
           </Box>
 
           {uniqueAchievements.length === 0 ? (
-            <Alert severity="info">
-              No achievements added yet. Showcase your awards and accomplishments!
-            </Alert>
+            <Alert severity="info">No achievements added yet. Showcase your awards and accomplishments!</Alert>
           ) : (
-              <TableContainer sx={{ ...softInsetStyle(theme), maxHeight: 500, borderRadius: 2 }}>
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'warning.lighter', py: 1.5 }}>Title</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'warning.lighter', py: 1.5 }}>Organization</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'warning.lighter', py: 1.5 }}>Date</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'warning.lighter', py: 1.5 }}>Category</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'warning.lighter', py: 1.5, width: 120 }} align="center">Actions</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {uniqueAchievements.map((achievement) => (
-                    <TableRow 
-                      key={achievement.id || achievement.title}
-                      sx={{ 
-                        '&:hover': { bgcolor: 'action.hover' },
-                        '& td': { py: 2 }
-                      }}
-                    >
-                      <TableCell>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {achievement.title}
-                        </Typography>
-                        {achievement.description && (
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                            {achievement.description.length > 60 ? achievement.description.substring(0, 60) + '...' : achievement.description}
-                          </Typography>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" color="primary.main">
-                          {achievement.organization || '-'}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" sx={{ fontSize: '0.875rem' }}>
-                          {achievement.date}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        {achievement.category ? (
-                          <Chip label={achievement.category} size="small" color="warning" variant="outlined" sx={{ height: 22, fontSize: '0.7rem' }} />
-                        ) : '-'}
-                      </TableCell>
-                      <TableCell align="center">
-                        <Stack direction="row" spacing={0.5} justifyContent="center">
-                          <Tooltip title="Edit">
-                            <IconButton size="small" onClick={() => handleEditAchievement(achievement)}>
-                              <Edit fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Delete">
-                            <IconButton size="small" color="error" onClick={() => handleDeleteClick(achievement, 'achievement')}>
-                              <Delete fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <Grid container spacing={2}>
+              {uniqueAchievements.map((achievement) => (
+                <Grid key={achievement.id || achievement.title} size={{ xs: 12, md: 6 }}>
+                  <AchievementCard
+                    achievement={achievement}
+                    onEdit={handleEditAchievement}
+                    onDelete={() => handleDeleteClick(achievement, 'achievement')}
+                  />
+                </Grid>
+              ))}
+            </Grid>
           )}
         </Box>
       )}
 
-      {/* Certifications Tab */}
       {tabValue === 1 && (
         <Box>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1.1rem' }}>
               Certifications
             </Typography>
-            <Button
-              variant="contained"
-              startIcon={<Add />}
-              onClick={() => setCertificationDialogOpen(true)}
-              size="small"
-            >
+            <Button variant="contained" startIcon={<Add />} onClick={() => setCertificationDialogOpen(true)} size="small">
               Add Certification
             </Button>
           </Box>
 
           {uniqueCertifications.length === 0 ? (
-            <Alert severity="info">
-              No certifications added yet. Add professional certifications to boost your profile!
-            </Alert>
+            <Alert severity="info">No certifications added yet. Add professional certifications to boost your profile!</Alert>
           ) : (
-            <TableContainer sx={{ ...softInsetStyle(theme), maxHeight: 500, borderRadius: 2 }}>
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'success.lighter', py: 1.5 }}>Certification Name</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'success.lighter', py: 1.5 }}>Platform</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'success.lighter', py: 1.5 }}>Completed</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'success.lighter', py: 1.5 }}>Credential</TableCell>
-                    <TableCell sx={{ fontWeight: 600, bgcolor: 'success.lighter', py: 1.5, width: 120 }} align="center">Actions</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {uniqueCertifications.map((certification) => (
-                    <TableRow 
-                      key={certification.id || certification.name}
-                      sx={{ 
-                        '&:hover': { bgcolor: 'action.hover' },
-                        '& td': { py: 2 }
-                      }}
-                    >
-                      <TableCell>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {certification.name}
-                        </Typography>
-                        {certification.expiryDate && (
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            Expires: {certification.expiryDate}
-                          </Typography>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" color="primary.main">
-                          {certification.platform || '-'}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" sx={{ fontSize: '0.875rem' }}>
-                          {certification.completionDate}
-                        </Typography>
-                      </TableCell>
-                      <TableCell>
-                        {certification.credentialId && (
-                          <Chip label={`ID: ${certification.credentialId}`} size="small" variant="outlined" sx={{ height: 22, fontSize: '0.7rem', mb: 0.5, display: 'block', width: 'fit-content' }} />
-                        )}
-                        {certification.credentialUrl && (
-                          <Link href={certification.credentialUrl} target="_blank" variant="caption" sx={{ fontSize: '0.75rem' }}>
-                            View Credential
-                          </Link>
-                        )}
-                        {!certification.credentialId && !certification.credentialUrl && '-'}
-                      </TableCell>
-                      <TableCell align="center">
-                        <Stack direction="row" spacing={0.5} justifyContent="center">
-                          <Tooltip title="Edit">
-                            <IconButton size="small" onClick={() => handleEditCertification(certification)}>
-                              <Edit fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                          <Tooltip title="Delete">
-                            <IconButton size="small" color="error" onClick={() => handleDeleteClick(certification, 'certification')}>
-                              <Delete fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <Grid container spacing={2}>
+              {uniqueCertifications.map((certification) => (
+                <Grid key={certification.id || certification.name} size={{ xs: 12, md: 6 }}>
+                  <CertificationCard
+                    certification={certification}
+                    onEdit={handleEditCertification}
+                    onDelete={() => handleDeleteClick(certification, 'certification')}
+                  />
+                </Grid>
+              ))}
+            </Grid>
           )}
         </Box>
       )}
 
-      {/* Dialogs */}
       <AchievementDialog
         open={achievementDialogOpen}
         onClose={handleCloseAchievementDialog}
@@ -801,13 +676,7 @@ const AchievementsCertifications = ({
         isLoading={isLoading}
       />
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={deleteConfirmOpen}
-        onClose={() => setDeleteConfirmOpen(false)}
-        maxWidth="xs"
-        fullWidth
-      >
+      <Dialog open={deleteConfirmOpen} onClose={() => setDeleteConfirmOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Confirm Deletion</DialogTitle>
         <DialogContent>
           <Typography>

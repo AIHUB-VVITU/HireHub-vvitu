@@ -46,6 +46,7 @@ async def get_alumni_dashboard(current_user: dict = Depends(require_alumni)):
             "_id": None,
             "totalViews": {"$sum": {"$ifNull": ["$views", 0]}},
             "totalLikes": {"$sum": {"$ifNull": ["$reactions.likes", 0]}},
+            "totalShares": {"$sum": {"$ifNull": ["$shares", 0]}},
             "totalComments": {"$sum": {
                 "$cond": [
                     {"$isArray": "$comments"},
@@ -59,6 +60,7 @@ async def get_alumni_dashboard(current_user: dict = Depends(require_alumni)):
     engagement = list(alumni_posts.aggregate(pipeline))
     total_views = engagement[0]["totalViews"] if engagement else 0
     total_likes = engagement[0]["totalLikes"] if engagement else 0
+    total_shares = engagement[0]["totalShares"] if engagement else 0
     total_comments = engagement[0]["totalComments"] if engagement else 0
     
     # Post performance by type
@@ -99,8 +101,9 @@ async def get_alumni_dashboard(current_user: dict = Depends(require_alumni)):
             "postsThisMonth": posts_this_month,
             "totalViews": total_views,
             "totalLikes": total_likes,
+            "totalShares": total_shares,
             "totalComments": total_comments,
-            "avgEngagementRate": round((total_likes + total_comments) / total_views * 100, 1) if total_views > 0 else 0
+            "avgEngagementRate": round((total_likes + total_comments + total_shares) / total_views * 100, 1) if total_views > 0 else 0
         },
         "postTypeStats": post_type_stats,
         "recentPosts": recent_posts,

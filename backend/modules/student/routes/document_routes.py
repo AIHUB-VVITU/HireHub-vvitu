@@ -138,6 +138,39 @@ def upload_document(
     result = documents.insert_one(doc)
     doc["_id"] = result.inserted_id
 
+    # If uploaded for a drive and there is no reusable profile document of this type,
+    # create a profile-level copy so students can reuse it in future drives.
+    if driveId:
+        existing_profile_doc = documents.find_one({
+            "rollNumber": roll,
+            "documentType": documentType,
+            "$or": [
+                {"driveId": {"$exists": False}},
+                {"driveId": None},
+                {"driveId": ""}
+            ]
+        })
+
+        if not existing_profile_doc:
+            profile_stored_filename = f"{roll}_profile_{int(datetime.utcnow().timestamp())}_{file.filename}"
+            profile_file_path = os.path.join(UPLOAD_DIR, profile_stored_filename)
+            shutil.copyfile(file_path, profile_file_path)
+
+            profile_doc = {
+                "rollNumber": roll,
+                "documentType": documentType,
+                "fileName": file.filename,
+                "storedName": profile_stored_filename,
+                "filePath": profile_file_path,
+                "contentType": file.content_type,
+                "size": os.path.getsize(profile_file_path),
+                "verificationStatus": "Uploaded",
+                "uploadedAt": datetime.utcnow(),
+                "source": "profile-copy",
+                "sourceDriveId": driveId
+            }
+            documents.insert_one(profile_doc)
+
     return serialize_document(doc)
 
 

@@ -28,6 +28,7 @@ class TenthEducationSchema(BaseModel):
     school: Optional[str] = None
     year: Optional[int] = None
     percentage: Optional[float] = None
+    imageUrl: Optional[str] = None
 
 class TwelfthEducationSchema(BaseModel):
     board: Optional[str] = None
@@ -35,6 +36,7 @@ class TwelfthEducationSchema(BaseModel):
     year: Optional[int] = None
     percentage: Optional[float] = None
     stream: Optional[str] = None
+    imageUrl: Optional[str] = None
 
 class GraduationEducationSchema(BaseModel):
     college: Optional[str] = None
@@ -46,6 +48,7 @@ class GraduationEducationSchema(BaseModel):
     totalBacklogs: Optional[int] = None
     clearedBacklogs: Optional[int] = None
     activeBacklogs: Optional[int] = None
+    imageUrl: Optional[str] = None
 
 class EducationSchema(BaseModel):
     tenth: Optional[TenthEducationSchema] = None
@@ -66,6 +69,7 @@ class ProjectSchema(BaseModel):
     teamSize: Optional[int] = None
     achievements: Optional[List[str]] = None
     order: Optional[int] = None
+    imageUrl: Optional[str] = None
 
 # Experience Schema
 class ExperienceSchema(BaseModel):
@@ -80,6 +84,7 @@ class ExperienceSchema(BaseModel):
     skills: Optional[List[str]] = None
     achievements: Optional[List[str]] = None
     offerLetter: Optional[str] = None
+    imageUrl: Optional[str] = None
 
 # Achievement Schema
 class AchievementSchema(BaseModel):
@@ -90,6 +95,7 @@ class AchievementSchema(BaseModel):
     description: Optional[str] = None
     category: Optional[str] = None
     certificate: Optional[str] = None
+    imageUrl: Optional[str] = None
 
 # Certification Schema
 class CertificationSchema(BaseModel):
@@ -100,6 +106,7 @@ class CertificationSchema(BaseModel):
     expiryDate: Optional[str] = None
     credentialId: Optional[str] = None
     credentialUrl: Optional[str] = None
+    imageUrl: Optional[str] = None
 
 # Settings Schema
 class ProfileSettingsSchema(BaseModel):

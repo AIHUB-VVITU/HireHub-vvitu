@@ -17,11 +17,8 @@ import {
   Business as BusinessIcon,
   Assignment as AssignmentIcon,
   Person as PersonIcon,
-  Description as DescriptionIcon,
   CalendarToday as CalendarIcon,
   Campaign as CampaignIcon,
-  Notifications as NotificationsIcon,
-  SupportAgent as SupportAgentIcon,
   Assessment as AssessmentIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
@@ -70,13 +67,6 @@ const STUDENT_NAVIGATION_ITEMS = [
     icon: <PersonIcon />,
     section: 'main'
   },
-  {
-    title: 'Notifications',
-    path: '/student/notifications',
-    icon: <NotificationsIcon />,
-    section: 'main',
-    badge: true
-  },
   // Additional Section
   {
     title: 'Analytics',
@@ -88,18 +78,6 @@ const STUDENT_NAVIGATION_ITEMS = [
     title: 'Calendar',
     path: '/student/calendar',
     icon: <CalendarIcon />,
-    section: 'additional'
-  },
-  {
-    title: 'Documents',
-    path: '/student/documents',
-    icon: <DescriptionIcon />,
-    section: 'additional'
-  },
-  {
-    title: 'Support',
-    path: '/student/support',
-    icon: <SupportAgentIcon />,
     section: 'additional'
   },
   {
@@ -278,12 +256,6 @@ const PARENT_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
-    title: 'Notifications',
-    path: '/parent/notifications',
-    icon: <NotificationsIcon />,
-    section: 'main'
-  },
-  {
     title: 'Calendar',
     path: '/parent/calendar',
     icon: <CalendarIcon />,
@@ -329,6 +301,18 @@ const ALUMNI_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'All'
+  },
+  {
+    title: 'Analytics',
+    path: '/alumni/analytics',
+    icon: <AssessmentIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Profile',
+    path: '/alumni/profile',
+    icon: <PersonIcon />,
+    section: 'main'
   }
 ];
 

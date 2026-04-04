@@ -1,50 +1,55 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '@mui/material/styles';
 import {
+  Alert,
+  Avatar,
   Box,
-  Typography,
-  Grid,
+  Button,
   Card,
   CardContent,
-  Button,
-  TextField,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Chip,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  Select,
-  Alert,
   CircularProgress,
-  Stack,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormControl,
+  Grid,
   IconButton,
-  Divider
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+  useMediaQuery
 } from '@mui/material';
 import {
   Add as AddIcon,
   AddCircle as AddCircleIcon,
-  Edit as EditIcon,
+  Article as ArticleIcon,
   Delete as DeleteIcon,
-  Work as WorkIcon,
+  Edit as EditIcon,
+  Event as EventIcon,
+  FormatBold as FormatBoldIcon,
+  FormatItalic as FormatItalicIcon,
+  FormatListBulleted as FormatListBulletedIcon,
   Lightbulb as LightbulbIcon,
   Business as BusinessIcon,
-  Event as EventIcon,
-  Article as ArticleIcon
+  Work as WorkIcon,
+  CloudUpload as CloudUploadIcon
 } from '@mui/icons-material';
+import { useLocation, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { format } from 'date-fns';
 import {
-  getAllPosts,
   getMyPosts,
   createPost,
   updatePost,
   deletePost
 } from '../../services/alumniService';
-import { format } from 'date-fns';
-import toast from 'react-hot-toast';
-import { useLocation } from 'react-router-dom';
-import { heroSectionStyle } from '../../theme/designSystem';
+import { elevatedSurfaceStyle, heroSectionStyle, interactiveLiftStyle, pageBackgroundStyle } from '../../theme/designSystem';
 
 const POST_TYPE_OPTIONS = [
   { value: 'career_advice', label: 'Career Advice', icon: <LightbulbIcon />, color: 'info' },
@@ -53,9 +58,62 @@ const POST_TYPE_OPTIONS = [
   { value: 'q_and_a', label: 'Q&A', icon: <EventIcon />, color: 'error' }
 ];
 
+const createInitialFormData = () => ({
+  title: '',
+  postType: '',
+  topic: '',
+  advice: '',
+  currentCompany: '',
+  currentPosition: '',
+  salary: '',
+  story: '',
+  keyLearnings: '',
+  industry: '',
+  trends: '',
+  skills: '',
+  insights: '',
+  futureOutlook: '',
+  question: '',
+  answer: '',
+  tags: '',
+  content: '',
+  mentions: '',
+  uploadedImages: [],
+  referenceLink: ''
+});
+
+const DRAFT_STORAGE_KEY = 'alumni_create_post_draft_v1';
+const DRAFT_POST_ID_KEY = 'alumni_create_post_draft_id_v1';
+
+const normalizePostToForm = (post) => ({
+  title: post.topic || post.question || post.industry || '',
+  postType: post.postType || '',
+  topic: post.topic || '',
+  advice: post.advice || '',
+  currentCompany: post.currentCompany || '',
+  currentPosition: post.currentPosition || '',
+  salary: post.salary || '',
+  story: post.story || '',
+  keyLearnings: Array.isArray(post.keyLearnings) ? post.keyLearnings.join(', ') : '',
+  industry: post.industry || '',
+  trends: Array.isArray(post.trends) ? post.trends.join(', ') : '',
+  skills: Array.isArray(post.skills) ? post.skills.join(', ') : '',
+  insights: post.insights || '',
+  futureOutlook: post.futureOutlook || '',
+  question: post.question || '',
+  answer: post.answer || '',
+  tags: Array.isArray(post.tags) ? post.tags.join(', ') : '',
+  content: post.content || '',
+  mentions: Array.isArray(post.mentions) ? post.mentions.join(', ') : '',
+  uploadedImages: Array.isArray(post.mediaLinks) ? post.mediaLinks : [],
+  referenceLink: post.referenceLink || ''
+});
+
 const AlumniPosts = () => {
   const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const location = useLocation();
+  const navigate = useNavigate();
   const isMyPosts = location.pathname.includes('my-posts');
 
   const [posts, setPosts] = useState([]);
@@ -64,168 +122,252 @@ const AlumniPosts = () => {
   const [editingPost, setEditingPost] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [postToDelete, setPostToDelete] = useState(null);
+  const [formData, setFormData] = useState(createInitialFormData());
+  const [imageUploadError, setImageUploadError] = useState('');
+  const [validationTouched, setValidationTouched] = useState(false);
+  const [lastDraftSavedAt, setLastDraftSavedAt] = useState('');
+  const [restoredDraft, setRestoredDraft] = useState(false);
+  const [submittedDraftPostId, setSubmittedDraftPostId] = useState('');
 
-  // Form state
-  const [formData, setFormData] = useState({
-    postType: '',
-    // career_advice fields
-    topic: '',
-    advice: '',
-    targetAudience: [],
-    // success_story fields
-    currentCompany: '',
-    currentPosition: '',
-    salary: '',
-    story: '',
-    keyLearnings: '',
-    // industry_insights fields
-    industry: '',
-    trends: '',
-    skills: '',
-    insights: '',
-    futureOutlook: '',
-    // q_and_a fields
-    question: '',
-    answer: '',
-    // common fields
-    tags: []
-  });
+  const stats = useMemo(() => {
+    const totalPosts = Array.isArray(posts) ? posts.length : 0;
+    const totalViews = Array.isArray(posts)
+      ? posts.reduce((sum, post) => {
+          const views = parseInt(post?.views, 10) || 0;
+          return sum + Math.max(0, views);
+        }, 0)
+      : 0;
+    const totalLikes = Array.isArray(posts)
+      ? posts.reduce((sum, post) => {
+          const likes = parseInt(post?.likes, 10) || 0;
+          return sum + Math.max(0, likes);
+        }, 0)
+      : 0;
+    return { totalPosts, totalViews, totalLikes };
+  }, [posts]);
 
   useEffect(() => {
-    fetchPosts();
+    fetchMyPosts();
   }, [isMyPosts]);
 
-  const fetchPosts = async () => {
+  // Do not auto-restore old drafts when opening Create Post.
+  // Draft loading is only triggered by explicit edit navigation from My Posts.
+
+  useEffect(() => {
+    if (isMyPosts) return;
+    const editPostFromState = location.state?.editPost;
+    if (!editPostFromState?._id) return;
+
+    const normalized = normalizePostToForm(editPostFromState);
+    setFormData(normalized);
+    setSubmittedDraftPostId(editPostFromState._id);
+    setRestoredDraft(true);
+    setValidationTouched(false);
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(normalized));
+    localStorage.setItem(DRAFT_POST_ID_KEY, editPostFromState._id);
+
+    navigate(location.pathname, { replace: true, state: {} });
+  }, [isMyPosts, location.pathname, location.state, navigate]);
+
+  useEffect(() => {
+    if (isMyPosts) return;
+    const hasContent = Object.values(formData).some((value) => {
+      if (Array.isArray(value)) return value.length > 0;
+      return String(value || '').trim().length > 0;
+    });
+    if (!hasContent) return;
+
+    const timer = setTimeout(() => {
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(formData));
+      if (submittedDraftPostId) {
+        localStorage.setItem(DRAFT_POST_ID_KEY, submittedDraftPostId);
+      }
+      setLastDraftSavedAt(new Date().toISOString());
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [formData, isMyPosts, submittedDraftPostId]);
+
+  const getValidationIssues = () => {
+    const issues = [];
+    if (!formData.postType) issues.push('Post type is required');
+    if (!formData.title && formData.postType !== 'success_story') issues.push('Post title is required');
+    if (formData.postType === 'career_advice' && !(formData.topic || formData.title)) issues.push('Career advice topic is required');
+    if (formData.postType === 'career_advice' && !(formData.advice || formData.content)) issues.push('Career advice content is required');
+    if (formData.postType === 'success_story' && !formData.currentCompany) issues.push('Current company is required');
+    if (formData.postType === 'success_story' && !(formData.story || formData.content)) issues.push('Success story content is required');
+    if (formData.postType === 'industry_insights' && !formData.industry) issues.push('Industry is required');
+    if (formData.postType === 'industry_insights' && !(formData.insights || formData.content)) issues.push('Insights content is required');
+    if (formData.postType === 'q_and_a' && !(formData.question || formData.title)) issues.push('Question is required');
+    if (formData.postType === 'q_and_a' && !(formData.answer || formData.content)) issues.push('Answer content is required');
+    return issues;
+  };
+
+  const fetchMyPosts = async () => {
     try {
       setLoading(true);
-      const data = isMyPosts ? await getMyPosts() : await getAllPosts();
+      const data = await getMyPosts();
       setPosts(data.posts || []);
     } catch (err) {
       console.error('Failed to fetch posts:', err);
-      toast.error('Failed to load posts');
+      toast.error('Failed to load your posts');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleOpenDialog = (post = null) => {
-    if (post) {
-      setEditingPost(post);
-      setFormData({
-        postType: post.postType,
-        topic: post.topic || '',
-        advice: post.advice || '',
-        targetAudience: post.targetAudience || [],
-        currentCompany: post.currentCompany || '',
-        currentPosition: post.currentPosition || '',
-        salary: post.salary || '',
-        story: post.story || '',
-        keyLearnings: Array.isArray(post.keyLearnings) ? post.keyLearnings.join(', ') : '',
-        industry: post.industry || '',
-        trends: Array.isArray(post.trends) ? post.trends.join(', ') : '',
-        skills: Array.isArray(post.skills) ? post.skills.join(', ') : '',
-        insights: post.insights || '',
-        futureOutlook: post.futureOutlook || '',
-        question: post.question || '',
-        answer: post.answer || '',
-        tags: post.tags || []
-      });
-    } else {
-      setEditingPost(null);
-      setFormData({
-        postType: '',
-        topic: '',
-        advice: '',
-        targetAudience: [],
-        currentCompany: '',
-        currentPosition: '',
-        salary: '',
-        story: '',
-        keyLearnings: '',
-        industry: '',
-        trends: '',
-        skills: '',
-        insights: '',
-        futureOutlook: '',
-        question: '',
-        answer: '',
-        tags: []
-      });
+  const getAvatarFallback = (name) => {
+    const value = String(name || 'Alumni').trim();
+    const parts = value.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'A';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0] || 'A'}${parts[parts.length - 1][0] || ''}`.toUpperCase();
+  };
+
+  const updateField = (field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const appendRichToken = (token) => {
+    setFormData((prev) => ({
+      ...prev,
+      content: `${prev.content || ''}${prev.content ? '\n' : ''}${token}`
+    }));
+  };
+
+  const buildPayload = () => {
+    const tags = formData.tags.split(',').map((item) => item.trim()).filter(Boolean);
+    const mentions = formData.mentions.split(',').map((item) => item.trim()).filter(Boolean);
+
+    const payload = {
+      postType: formData.postType,
+      tags,
+      content: formData.content,
+      mentions,
+      mediaLinks: Array.isArray(formData.uploadedImages) ? formData.uploadedImages : [],
+      referenceLink: formData.referenceLink || null,
+      topic: formData.topic || formData.title || undefined
+    };
+
+    if (formData.postType === 'career_advice') {
+      payload.topic = formData.topic || formData.title;
+      payload.advice = formData.advice || formData.content;
+    } else if (formData.postType === 'success_story') {
+      payload.currentCompany = formData.currentCompany;
+      payload.currentPosition = formData.currentPosition;
+      payload.salary = formData.salary;
+      payload.story = formData.story || formData.content;
+      payload.keyLearnings = formData.keyLearnings.split(',').map((s) => s.trim()).filter(Boolean);
+    } else if (formData.postType === 'industry_insights') {
+      payload.industry = formData.industry;
+      payload.trends = formData.trends.split(',').map((s) => s.trim()).filter(Boolean);
+      payload.skills = formData.skills.split(',').map((s) => s.trim()).filter(Boolean);
+      payload.insights = formData.insights || formData.content;
+      payload.futureOutlook = formData.futureOutlook;
+    } else if (formData.postType === 'q_and_a') {
+      payload.question = formData.question || formData.title;
+      payload.answer = formData.answer || formData.content;
     }
+
+    return payload;
+  };
+
+  const validateForm = () => {
+    setValidationTouched(true);
+    if (!formData.postType) {
+      toast.error('Select a post type');
+      return false;
+    }
+    if (!formData.title && formData.postType !== 'success_story') {
+      toast.error('Add a post title');
+      return false;
+    }
+
+    if (formData.postType === 'career_advice' && (!(formData.topic || formData.title) || !(formData.advice || formData.content))) {
+      toast.error('Career advice needs a topic and content');
+      return false;
+    }
+    if (formData.postType === 'success_story' && (!formData.currentCompany || !(formData.story || formData.content))) {
+      toast.error('Success story needs current company and story');
+      return false;
+    }
+    if (formData.postType === 'industry_insights' && (!formData.industry || !(formData.insights || formData.content))) {
+      toast.error('Industry insights need industry and insights');
+      return false;
+    }
+    if (formData.postType === 'q_and_a' && (!(formData.question || formData.title) || !(formData.answer || formData.content))) {
+      toast.error('Q&A needs question and answer');
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleCreateSubmit = async () => {
+    if (!validateForm()) return;
+
+    try {
+      await createPost(buildPayload());
+      toast.success('Post published successfully');
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      localStorage.removeItem(DRAFT_POST_ID_KEY);
+      setSubmittedDraftPostId('');
+      setFormData(createInitialFormData());
+      setValidationTouched(false);
+      setRestoredDraft(false);
+      setLastDraftSavedAt('');
+      fetchMyPosts();
+      navigate('/alumni/my-posts');
+    } catch (err) {
+      console.error('Failed to create post:', err);
+      toast.error(err.message || 'Failed to create post');
+    }
+  };
+
+  const handleUpdateSubmittedDraft = async () => {
+    if (!submittedDraftPostId) {
+      toast.error('No submitted draft available to update');
+      return;
+    }
+    if (!validateForm()) return;
+
+    try {
+      await updatePost(submittedDraftPostId, buildPayload());
+      toast.success('Post updated successfully');
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      localStorage.removeItem(DRAFT_POST_ID_KEY);
+      setSubmittedDraftPostId('');
+      setFormData(createInitialFormData());
+      setRestoredDraft(false);
+      setValidationTouched(false);
+      fetchMyPosts();
+      navigate('/alumni/my-posts');
+    } catch (err) {
+      console.error('Failed to update submitted draft:', err);
+      toast.error(err.message || 'Failed to update post');
+    }
+  };
+
+  const handleOpenEdit = (post) => {
+    setEditingPost(post);
+    setFormData(normalizePostToForm(post));
     setOpenDialog(true);
   };
 
-  const handleCloseDialog = () => {
-    setOpenDialog(false);
-    setEditingPost(null);
-  };
+  const handleUpdateSubmit = async () => {
+    if (!editingPost?._id) return;
+    if (!validateForm()) return;
 
-  const handleSubmit = async () => {
     try {
-      if (!formData.postType) {
-        toast.error('Please select a post type');
-        return;
-      }
-
-      // Validate based on post type
-      if (formData.postType === 'career_advice' && (!formData.topic || !formData.advice)) {
-        toast.error('Please fill in topic and advice');
-        return;
-      }
-      if (formData.postType === 'success_story' && (!formData.story || !formData.currentCompany)) {
-        toast.error('Please fill in your story and current company');
-        return;
-      }
-      if (formData.postType === 'industry_insights' && (!formData.industry || !formData.insights)) {
-        toast.error('Please fill in industry and insights');
-        return;
-      }
-      if (formData.postType === 'q_and_a' && (!formData.question || !formData.answer)) {
-        toast.error('Please fill in question and answer');
-        return;
-      }
-
-      // Prepare payload based on post type
-      const payload = {
-        postType: formData.postType,
-        tags: formData.tags
-      };
-
-      // Add type-specific fields
-      if (formData.postType === 'career_advice') {
-        payload.topic = formData.topic;
-        payload.advice = formData.advice;
-        payload.targetAudience = formData.targetAudience;
-      } else if (formData.postType === 'success_story') {
-        payload.currentCompany = formData.currentCompany;
-        payload.currentPosition = formData.currentPosition;
-        payload.salary = formData.salary;
-        payload.story = formData.story;
-        payload.keyLearnings = formData.keyLearnings.split(',').map(s => s.trim()).filter(Boolean);
-      } else if (formData.postType === 'industry_insights') {
-        payload.industry = formData.industry;
-        payload.trends = formData.trends.split(',').map(s => s.trim()).filter(Boolean);
-        payload.skills = formData.skills.split(',').map(s => s.trim()).filter(Boolean);
-        payload.insights = formData.insights;
-        payload.futureOutlook = formData.futureOutlook;
-      } else if (formData.postType === 'q_and_a') {
-        payload.question = formData.question;
-        payload.answer = formData.answer;
-      }
-
-      if (editingPost) {
-        await updatePost(editingPost._id, payload);
-        toast.success('Post updated successfully');
-      } else {
-        await createPost(payload);
-        toast.success('Post created successfully');
-      }
-
-      handleCloseDialog();
-      fetchPosts();
+      await updatePost(editingPost._id, buildPayload());
+      toast.success('Post updated');
+      setOpenDialog(false);
+      setEditingPost(null);
+      setFormData(createInitialFormData());
+      fetchMyPosts();
     } catch (err) {
-      console.error('Failed to save post:', err);
-      toast.error(err.message || 'Failed to save post');
+      console.error('Failed to update post:', err);
+      toast.error(err.message || 'Failed to update post');
     }
   };
 
@@ -235,19 +377,358 @@ const AlumniPosts = () => {
   };
 
   const handleDeleteConfirm = async () => {
+    if (!postToDelete?._id) {
+      setDeleteDialogOpen(false);
+      return;
+    }
+
     try {
       await deletePost(postToDelete._id);
-      toast.success('Post deleted successfully');
+      toast.success('Post deleted');
       setDeleteDialogOpen(false);
-      fetchPosts();
+      setPostToDelete(null);
+      fetchMyPosts();
     } catch (err) {
       console.error('Failed to delete post:', err);
       toast.error('Failed to delete post');
     }
   };
 
+  const handleImageUpload = (event) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    setImageUploadError('');
+    const newImages = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+
+      // Validate file type
+      if (!file.type.startsWith('image/')) {
+        setImageUploadError('Only image files are allowed');
+        continue;
+      }
+
+      // Validate file size (5MB max)
+      if (file.size > 5 * 1024 * 1024) {
+        setImageUploadError('Image size must be less than 5MB');
+        continue;
+      }
+
+      // Convert to data URL for preview/storage
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setFormData((prev) => ({
+          ...prev,
+          uploadedImages: [...(prev.uploadedImages || []), e.target.result]
+        }));
+        toast.success(`Image "${file.name}" uploaded`);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const removeImage = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      uploadedImages: prev.uploadedImages.filter((_, i) => i !== index)
+    }));
+    toast.success('Image removed');
+  };
+
+  const renderTypeSpecificFields = () => (
+    <>
+      {formData.postType === 'career_advice' && (
+        <>
+          <TextField
+            label="Topic"
+            fullWidth
+            value={formData.topic}
+            onChange={(e) => updateField('topic', e.target.value)}
+            placeholder="e.g., Transitioning to Product Management"
+          />
+          <TextField
+            label="Advice Notes"
+            fullWidth
+            multiline
+            rows={4}
+            value={formData.advice}
+            onChange={(e) => updateField('advice', e.target.value)}
+            placeholder="Write specific guidance, outcomes, and practical steps"
+          />
+        </>
+      )}
+
+      {formData.postType === 'success_story' && (
+        <>
+          <Grid container spacing={2}>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                label="Current Company"
+                fullWidth
+                value={formData.currentCompany}
+                onChange={(e) => updateField('currentCompany', e.target.value)}
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                label="Current Position"
+                fullWidth
+                value={formData.currentPosition}
+                onChange={(e) => updateField('currentPosition', e.target.value)}
+              />
+            </Grid>
+          </Grid>
+          <TextField
+            label="Compensation (optional)"
+            fullWidth
+            value={formData.salary}
+            onChange={(e) => updateField('salary', e.target.value)}
+            placeholder="e.g., ₹35 LPA"
+          />
+          <TextField
+            label="Story Notes"
+            fullWidth
+            multiline
+            rows={4}
+            value={formData.story}
+            onChange={(e) => updateField('story', e.target.value)}
+            placeholder="Describe your path, key decisions, and outcomes"
+          />
+          <TextField
+            label="Key Learnings (comma-separated)"
+            fullWidth
+            value={formData.keyLearnings}
+            onChange={(e) => updateField('keyLearnings', e.target.value)}
+          />
+        </>
+      )}
+
+      {formData.postType === 'industry_insights' && (
+        <>
+          <TextField
+            label="Industry"
+            fullWidth
+            value={formData.industry}
+            onChange={(e) => updateField('industry', e.target.value)}
+            placeholder="e.g., AI, Cloud, Product"
+          />
+          <TextField
+            label="Insights Notes"
+            fullWidth
+            multiline
+            rows={4}
+            value={formData.insights}
+            onChange={(e) => updateField('insights', e.target.value)}
+          />
+          <TextField
+            label="Trends (comma-separated)"
+            fullWidth
+            value={formData.trends}
+            onChange={(e) => updateField('trends', e.target.value)}
+          />
+          <TextField
+            label="Skills (comma-separated)"
+            fullWidth
+            value={formData.skills}
+            onChange={(e) => updateField('skills', e.target.value)}
+          />
+          <TextField
+            label="Future Outlook"
+            fullWidth
+            multiline
+            rows={3}
+            value={formData.futureOutlook}
+            onChange={(e) => updateField('futureOutlook', e.target.value)}
+          />
+        </>
+      )}
+
+      {formData.postType === 'q_and_a' && (
+        <>
+          <TextField
+            label="Question"
+            fullWidth
+            value={formData.question}
+            onChange={(e) => updateField('question', e.target.value)}
+            placeholder="What should students know about this topic?"
+          />
+          <TextField
+            label="Answer Notes"
+            fullWidth
+            multiline
+            rows={4}
+            value={formData.answer}
+            onChange={(e) => updateField('answer', e.target.value)}
+          />
+        </>
+      )}
+    </>
+  );
+
+  const renderAdvancedFields = () => (
+    <>
+      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
+        <Chip icon={<FormatBoldIcon />} label="Bold" size="small" onClick={() => appendRichToken('**bold text**')} />
+        <Chip icon={<FormatItalicIcon />} label="Italic" size="small" onClick={() => appendRichToken('*italic text*')} />
+        <Chip icon={<FormatListBulletedIcon />} label="Bullet" size="small" onClick={() => appendRichToken('- bullet point')} />
+      </Stack>
+      <TextField
+        label="Rich Content"
+        fullWidth
+        multiline
+        rows={6}
+        value={formData.content}
+        onChange={(e) => updateField('content', e.target.value)}
+        placeholder="Write your post in detail. You can use simple markdown-style formatting."
+      />
+      <TextField
+        label="Mentions (comma-separated)"
+        fullWidth
+        value={formData.mentions}
+        onChange={(e) => updateField('mentions', e.target.value)}
+        placeholder="@mentor1, @hiring_manager"
+      />
+      
+      {/* Image Upload Section */}
+      <Box>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>Upload Images</Typography>
+        <input
+          accept="image/*"
+          style={{ display: 'none' }}
+          id="image-upload-input"
+          multiple
+          type="file"
+          onChange={handleImageUpload}
+        />
+        <label htmlFor="image-upload-input" style={{ display: 'block' }}>
+          <Button
+            variant="outlined"
+            component="span"
+            startIcon={<CloudUploadIcon />}
+            fullWidth
+            sx={{ mb: 1.5 }}
+          >
+            Click to Upload Images
+          </Button>
+        </label>
+        {imageUploadError && (
+          <Alert severity="error" sx={{ mb: 1.5 }}>
+            {imageUploadError}
+          </Alert>
+        )}
+        {Array.isArray(formData.uploadedImages) && formData.uploadedImages.length > 0 && (
+          <Stack spacing={1} sx={{ mb: 2 }}>
+            <Typography variant="caption" color="text.secondary">
+              {formData.uploadedImages.length} image(s) added
+            </Typography>
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              {formData.uploadedImages.map((img, idx) => (
+                <Box
+                  key={idx}
+                  sx={{
+                    position: 'relative',
+                    width: 80,
+                    height: 80,
+                    borderRadius: 1,
+                    overflow: 'hidden',
+                    border: '1px solid',
+                    borderColor: 'divider'
+                  }}
+                >
+                  <img
+                    src={img}
+                    alt={`preview-${idx}`}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover'
+                    }}
+                  />
+                  <IconButton
+                    size="small"
+                    onClick={() => removeImage(idx)}
+                    sx={{
+                      position: 'absolute',
+                      top: -8,
+                      right: -8,
+                      bgcolor: 'rgba(0,0,0,0.6)',
+                      color: 'white',
+                      '&:hover': { bgcolor: 'rgba(0,0,0,0.8)' }
+                    }}
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Box>
+              ))}
+            </Stack>
+          </Stack>
+        )}
+      </Box>
+
+      <TextField
+        label="Reference Link"
+        fullWidth
+        value={formData.referenceLink}
+        onChange={(e) => updateField('referenceLink', e.target.value)}
+        placeholder="https://example.com"
+      />
+    </>
+  );
+
+  const renderPostForm = () => (
+    <Stack spacing={2.25}>
+      <TextField
+        label="Post Title"
+        fullWidth
+        required={formData.postType !== 'success_story'}
+        value={formData.title}
+        onChange={(e) => updateField('title', e.target.value)}
+        placeholder="Give your post a clear, scannable title"
+        error={validationTouched && !formData.title && formData.postType !== 'success_story'}
+        helperText={validationTouched && !formData.title && formData.postType !== 'success_story' ? 'Post title is required' : ''}
+      />
+
+      <FormControl fullWidth required error={validationTouched && !formData.postType}>
+        <InputLabel>Post Type</InputLabel>
+        <Select
+          value={formData.postType}
+          label="Post Type"
+          onChange={(e) => updateField('postType', e.target.value)}
+        >
+          {POST_TYPE_OPTIONS.map((opt) => (
+            <MenuItem key={opt.value} value={opt.value}>
+              <Stack direction="row" spacing={1} alignItems="center">
+                {opt.icon}
+                <span>{opt.label}</span>
+              </Stack>
+            </MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      {validationTouched && getValidationIssues().length > 0 && (
+        <Alert severity="warning">
+          {getValidationIssues()[0]}
+        </Alert>
+      )}
+
+      {renderTypeSpecificFields()}
+      {renderAdvancedFields()}
+
+      <TextField
+        label="Tags (comma-separated)"
+        fullWidth
+        value={formData.tags}
+        onChange={(e) => updateField('tags', e.target.value)}
+        placeholder="career, placements, interview, mentorship"
+      />
+    </Stack>
+  );
+
   const getPostTypeConfig = (type) => {
-    return POST_TYPE_OPTIONS.find(opt => opt.value === type) || POST_TYPE_OPTIONS[0];
+    return POST_TYPE_OPTIONS.find((opt) => opt.value === type) || POST_TYPE_OPTIONS[0];
   };
 
   if (loading) {
@@ -259,345 +740,254 @@ const AlumniPosts = () => {
   }
 
   return (
-    <Box>
-      {/* Hero Section */}
-      <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-          <Box
-            sx={{
-              width: { xs: 64, md: 80 },
-              height: { xs: 64, md: 80 },
-              borderRadius: '50%',
-              background: theme.palette.mode === 'dark'
-                ? 'rgba(96, 165, 250, 0.2)'
-                : 'rgba(255, 255, 255, 0.25)',
-              backdropFilter: 'blur(10px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: theme.palette.mode === 'dark'
-                ? '2px solid rgba(96, 165, 250, 0.3)'
-                : '2px solid rgba(255, 255, 255, 0.3)',
-              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)'
-            }}
-          >
-            {isMyPosts ? (
-              <ArticleIcon sx={{ fontSize: 40, color: '#fff' }} />
-            ) : (
-              <AddCircleIcon sx={{ fontSize: 40, color: '#fff' }} />
-            )}
-          </Box>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#fff' }}>
-              {isMyPosts ? 'My Posts' : 'Create Post'}
-            </Typography>
-            <Typography variant="body1" sx={{ opacity: 0.9, color: '#fff' }}>
-              {isMyPosts ? 'Manage and share your expertise with the community' : 'Share job opportunities, insights, and career wisdom'}
-            </Typography>
+    <Box sx={{ ...pageBackgroundStyle(theme), py: { xs: 1, md: 1.75 } }}>
+      <Box sx={{ maxWidth: 1280, mx: 'auto', px: { xs: 1.5, md: 2.5 } }}>
+        <Box sx={heroSectionStyle(theme)}>
+          <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
+            <Box
+              sx={{
+                width: { xs: 64, md: 80 },
+                height: { xs: 64, md: 80 },
+                borderRadius: '50%',
+                background: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.2)' : 'rgba(255, 255, 255, 0.25)',
+                backdropFilter: 'blur(10px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: theme.palette.mode === 'dark' ? '2px solid rgba(96, 165, 250, 0.3)' : '2px solid rgba(255, 255, 255, 0.3)'
+              }}
+            >
+              {isMyPosts ? <ArticleIcon sx={{ fontSize: 40, color: '#fff' }} /> : <AddCircleIcon sx={{ fontSize: 40, color: '#fff' }} />}
+            </Box>
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#fff' }}>
+                {isMyPosts ? 'My Posts' : 'Create Post'}
+              </Typography>
+              <Typography variant="body1" sx={{ opacity: 0.9, color: '#fff' }}>
+                {isMyPosts
+                  ? 'Review and manage your posts in a feed-style layout'
+                  : 'Compose and publish a rich alumni post with media and references'}
+              </Typography>
+              <Stack direction="row" spacing={1} sx={{ mt: 1.25 }} useFlexGap flexWrap="wrap">
+                <Chip size="small" label={`Posts: ${stats.totalPosts}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+                <Chip size="small" label={`Views: ${stats.totalViews}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+                <Chip size="small" label={`Likes: ${stats.totalLikes}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+              </Stack>
+            </Box>
           </Box>
         </Box>
-      </Box>
 
-      {/* Header */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
-        <Box />
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenDialog()}
-          size="large"
-        >
-          Create New Post
-        </Button>
-      </Box>
+        {!isMyPosts && (
+          <Card sx={{ ...elevatedSurfaceStyle(theme), mb: 2 }}>
+            <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
+              <Typography variant="h6" fontWeight={700} sx={{ mb: 1.5 }}>
+                Post Creation Form
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                Complete required fields and use advanced sections for richer posts.
+              </Typography>
 
-      {/* Posts Grid */}
-      <Grid container spacing={3}>
-        {posts.length === 0 ? (
-          <Grid item xs={12}>
-            <Alert severity="info">
-              {isMyPosts ? 'You haven\'t created any posts yet.' : 'No posts available.'}
-            </Alert>
-          </Grid>
-        ) : (
-          posts.map((post) => {
-            const typeConfig = getPostTypeConfig(post.postType);
-            return (
-              <Grid item xs={12} md={6} lg={4} key={post._id}>
-                <Card>
-                  <CardContent>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-                      <Chip
-                        label={typeConfig.label}
-                        color={typeConfig.color}
-                        size="small"
-                        icon={typeConfig.icon}
-                      />
-                      {isMyPosts && (
-                        <Box>
-                          <IconButton size="small" onClick={() => handleOpenDialog(post)}>
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                          <IconButton size="small" onClick={() => handleDeleteClick(post)} color="error">
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Box>
-                      )}
-                    </Box>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 1.5 }}>
+                {restoredDraft && <Chip size="small" color="info" label="Draft restored" />}
+                {lastDraftSavedAt && (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={`Last saved ${format(new Date(lastDraftSavedAt), 'hh:mm a')}`}
+                  />
+                )}
+              </Stack>
 
-                    <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>
-                      {post.topic || post.question || post.industry || 'Alumni Post'}
-                    </Typography>
+              {renderPostForm()}
 
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      {(post.advice || post.story || post.insights || post.answer || '').substring(0, 150)}
-                      {(post.advice || post.story || post.insights || post.answer || '').length > 150 && '...'}
-                    </Typography>
-
-                    {post.currentCompany && (
-                      <Chip label={post.currentCompany} size="small" sx={{ mb: 1 }} />
-                    )}
-                    {post.salary && (
-                      <Chip label={post.salary} size="small" sx={{ mb: 1, ml: 1 }} color="success" />
-                    )}
-
-                    <Divider sx={{ my: 2 }} />
-
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <Typography variant="caption" color="text.secondary">
-                        {post.views || 0} views
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {format(new Date(post.createdAt), 'MMM dd, yyyy')}
-                      </Typography>
-                    </Box>
-                  </CardContent>
-                </Card>
-              </Grid>
-            );
-          })
-        )}
-      </Grid>
-
-      {/* Create/Edit Post Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth>
-        <DialogTitle>
-          {editingPost ? 'Edit Post' : 'Create New Post'}
-        </DialogTitle>
-        <DialogContent>
-          <Stack spacing={3} sx={{ mt: 2 }}>
-            <FormControl fullWidth required>
-              <InputLabel>Post Type</InputLabel>
-              <Select
-                value={formData.postType}
-                label="Post Type"
-                onChange={(e) => setFormData({ ...formData, postType: e.target.value })}
-              >
-                {POST_TYPE_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      {opt.icon}
-                      {opt.label}
-                    </Box>
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            {/* Career Advice Fields */}
-            {formData.postType === 'career_advice' && (
-              <>
-                <TextField
-                  label="Topic"
-                  fullWidth
-                  required
-                  value={formData.topic}
-                  onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
-                  placeholder="e.g., Transitioning to Product Management"
-                />
-                <TextField
-                  label="Advice"
-                  fullWidth
-                  required
-                  multiline
-                  rows={4}
-                  value={formData.advice}
-                  onChange={(e) => setFormData({ ...formData, advice: e.target.value })}
-                  placeholder="Share your career advice..."
-                />
-                <FormControl fullWidth>
-                  <InputLabel>Target Audience</InputLabel>
-                  <Select
-                    multiple
-                    value={formData.targetAudience}
-                    label="Target Audience"
-                    onChange={(e) => setFormData({ ...formData, targetAudience: e.target.value })}
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} sx={{ mt: 2.5 }}>
+                <Button
+                  variant="contained"
+                  startIcon={<AddIcon />}
+                  onClick={submittedDraftPostId ? handleUpdateSubmittedDraft : handleCreateSubmit}
+                >
+                  {submittedDraftPostId ? 'Update Submitted Post' : 'Publish Post'}
+                </Button>
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    setFormData(createInitialFormData());
+                    setValidationTouched(false);
+                    setRestoredDraft(false);
+                    setLastDraftSavedAt('');
+                    setSubmittedDraftPostId('');
+                    localStorage.removeItem(DRAFT_STORAGE_KEY);
+                    localStorage.removeItem(DRAFT_POST_ID_KEY);
+                  }}
+                >
+                  Reset Form
+                </Button>
+                {submittedDraftPostId && (
+                  <Button
+                    variant="text"
+                    onClick={() => {
+                      setSubmittedDraftPostId('');
+                      localStorage.removeItem(DRAFT_POST_ID_KEY);
+                      toast.success('Now creating a new post draft');
+                    }}
                   >
-                    <MenuItem value="All Students">All Students</MenuItem>
-                    <MenuItem value="Aspiring PMs">Aspiring PMs</MenuItem>
-                    <MenuItem value="Developers">Developers</MenuItem>
-                    <MenuItem value="Final Year">Final Year</MenuItem>
-                    <MenuItem value="Pre-Final Year">Pre-Final Year</MenuItem>
-                  </Select>
-                </FormControl>
-              </>
-            )}
+                    Start New Post
+                  </Button>
+                )}
+                <Button variant="text" onClick={() => navigate('/alumni/my-posts')}>
+                  Go to My Posts
+                </Button>
+              </Stack>
+            </CardContent>
+          </Card>
+        )}
 
-            {/* Success Story Fields */}
-            {formData.postType === 'success_story' && (
-              <>
-                <Grid container spacing={2}>
-                  <Grid item xs={6}>
-                    <TextField
-                      label="Current Company"
-                      fullWidth
-                      required
-                      value={formData.currentCompany}
-                      onChange={(e) => setFormData({ ...formData, currentCompany: e.target.value })}
-                    />
-                  </Grid>
-                  <Grid item xs={6}>
-                    <TextField
-                      label="Current Position"
-                      fullWidth
-                      value={formData.currentPosition}
-                      onChange={(e) => setFormData({ ...formData, currentPosition: e.target.value })}
-                    />
-                  </Grid>
-                </Grid>
-                <TextField
-                  label="Salary (Optional)"
-                  fullWidth
-                  value={formData.salary}
-                  onChange={(e) => setFormData({ ...formData, salary: e.target.value })}
-                  placeholder="e.g., ₹35 LPA"
-                />
-                <TextField
-                  label="Your Story"
-                  fullWidth
-                  required
-                  multiline
-                  rows={5}
-                  value={formData.story}
-                  onChange={(e) => setFormData({ ...formData, story: e.target.value })}
-                  placeholder="Share your journey from VVIT to your current role..."
-                />
-                <TextField
-                  label="Key Learnings (comma-separated)"
-                  fullWidth
-                  value={formData.keyLearnings}
-                  onChange={(e) => setFormData({ ...formData, keyLearnings: e.target.value })}
-                  placeholder="Never stop learning, Build strong network, etc."
-                />
-              </>
-            )}
+        {isMyPosts && (
+          <>
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1.25 }}>
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/alumni/posts')}>
+                Create New Post
+              </Button>
+            </Box>
 
-            {/* Industry Insights Fields */}
-            {formData.postType === 'industry_insights' && (
-              <>
-                <TextField
-                  label="Industry"
-                  fullWidth
-                  required
-                  value={formData.industry}
-                  onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-                  placeholder="e.g., Cloud Computing, AI/ML, Product Management"
-                />
-                <TextField
-                  label="Key Insights"
-                  fullWidth
-                  required
-                  multiline
-                  rows={4}
-                  value={formData.insights}
-                  onChange={(e) => setFormData({ ...formData, insights: e.target.value })}
-                  placeholder="Share your industry insights..."
-                />
-                <TextField
-                  label="Current Trends (comma-separated)"
-                  fullWidth
-                  value={formData.trends}
-                  onChange={(e) => setFormData({ ...formData, trends: e.target.value })}
-                  placeholder="AI integration, Serverless architecture, etc."
-                />
-                <TextField
-                  label="Required Skills (comma-separated)"
-                  fullWidth
-                  value={formData.skills}
-                  onChange={(e) => setFormData({ ...formData, skills: e.target.value })}
-                  placeholder="Docker, Kubernetes, Python, etc."
-                />
-                <TextField
-                  label="Future Outlook (Optional)"
-                  fullWidth
-                  multiline
-                  rows={2}
-                  value={formData.futureOutlook}
-                  onChange={(e) => setFormData({ ...formData, futureOutlook: e.target.value })}
-                  placeholder="What does the future hold for this industry?"
-                />
-              </>
-            )}
+            {posts.length === 0 ? (
+              <Alert severity="info">You have not created any posts yet.</Alert>
+            ) : (
+              <Stack spacing={1.35}>
+                {posts.map((post) => {
+                  const typeConfig = getPostTypeConfig(post.postType);
+                  const body = post.content || post.advice || post.story || post.insights || post.answer || '';
 
-            {/* Q&A Fields */}
-            {formData.postType === 'q_and_a' && (
-              <>
-                <TextField
-                  label="Question"
-                  fullWidth
-                  required
-                  multiline
-                  rows={2}
-                  value={formData.question}
-                  onChange={(e) => setFormData({ ...formData, question: e.target.value })}
-                  placeholder="e.g., Should I focus on competitive programming or projects?"
-                />
-                <TextField
-                  label="Answer"
-                  fullWidth
-                  required
-                  multiline
-                  rows={4}
-                  value={formData.answer}
-                  onChange={(e) => setFormData({ ...formData, answer: e.target.value })}
-                  placeholder="Share your detailed answer..."
-                />
-              </>
-            )}
+                  return (
+                    <Card key={post._id} sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme) }}>
+                      <CardContent>
+                        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+                          <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
+                            <Avatar src={post.authorPhoto || undefined} sx={{ width: 42, height: 42, bgcolor: 'primary.main' }}>
+                              {getAvatarFallback(post.authorName)}
+                            </Avatar>
+                            <Box sx={{ minWidth: 0, flex: 1 }}>
+                              <Typography variant="subtitle1" fontWeight={700} noWrap>
+                                {post.authorName || 'Alumni'}
+                              </Typography>
+                              <Typography variant="body2" color="text.secondary" noWrap>
+                                {[post.authorPosition, post.authorCompany].filter(Boolean).join(' • ') || 'Alumni'}
+                              </Typography>
+                            </Box>
+                          </Stack>
 
-            {/* Common Tags Field */}
-            {formData.postType && (
-              <TextField
-                label="Tags (comma-separated)"
-                fullWidth
-                value={Array.isArray(formData.tags) ? formData.tags.join(', ') : formData.tags}
-                onChange={(e) => setFormData({ ...formData, tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })}
-                placeholder="e.g., Career Advice, Placements, Google"
-              />
-            )}
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseDialog}>Cancel</Button>
-          <Button onClick={handleSubmit} variant="contained">
-            {editingPost ? 'Update Post' : 'Create Post'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+                          <Stack direction="row" spacing={0.25}>
+                            <IconButton size="small" onClick={() => handleOpenEdit(post)}>
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                            <IconButton size="small" color="error" onClick={() => handleDeleteClick(post)}>
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Stack>
+                        </Stack>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)}>
-        <DialogTitle>Delete Post</DialogTitle>
-        <DialogContent>
-          <Typography>Are you sure you want to delete this post? This action cannot be undone.</Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>
-          <Button onClick={handleDeleteConfirm} color="error" variant="contained">
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+                        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25, mb: 1.1 }}>
+                          <Chip size="small" color={typeConfig.color} icon={typeConfig.icon} label={typeConfig.label} />
+                          {post.topic && <Chip size="small" variant="outlined" label={post.topic} />}
+                          {post.industry && <Chip size="small" variant="outlined" label={post.industry} />}
+                        </Stack>
+
+                        <Typography variant="body1" sx={{ whiteSpace: 'pre-line' }}>
+                          {String(body).slice(0, 320)}{String(body).length > 320 ? '...' : ''}
+                        </Typography>
+
+                        {Array.isArray(post.mediaLinks) && post.mediaLinks.length > 0 && (
+                          <Stack spacing={1} sx={{ mt: 2 }}>
+                            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                              {post.mediaLinks.slice(0, 4).map((link, idx) => {
+                                const isDataUrl = link.startsWith('data:');
+                                const isImageUrl = link.match(/\.(jpg|jpeg|png|gif|webp)$/i);
+                                const isImage = isDataUrl || isImageUrl;
+
+                                return isImage ? (
+                                  <Box
+                                    key={`${post._id}-media-${idx}`}
+                                    component="img"
+                                    src={link}
+                                    alt={`Post image ${idx + 1}`}
+                                    sx={{
+                                      maxWidth: { xs: '100%', sm: '200px' },
+                                      maxHeight: 240,
+                                      borderRadius: 1.5,
+                                      objectFit: 'cover',
+                                      border: '1px solid',
+                                      borderColor: 'divider',
+                                      cursor: 'pointer',
+                                      transition: 'transform 0.2s, box-shadow 0.2s',
+                                      '&:hover': {
+                                        transform: 'scale(1.02)',
+                                        boxShadow: 2
+                                      }
+                                    }}
+                                    onClick={() => window.open(link, '_blank')}
+                                  />
+                                ) : (
+                                  <Chip
+                                    key={`${post._id}-media-${idx}`}
+                                    size="small"
+                                    variant="outlined"
+                                    label={`File ${idx + 1}`}
+                                    component="a"
+                                    href={link}
+                                    target="_blank"
+                                    clickable
+                                  />
+                                );
+                              })}
+                            </Stack>
+                          </Stack>
+                        )}
+
+                        {!!post.referenceLink && (
+                          <Typography variant="body2" sx={{ mt: 1 }}>
+                            Reference: <a href={post.referenceLink} target="_blank" rel="noreferrer">{post.referenceLink}</a>
+                          </Typography>
+                        )}
+
+                        <Divider sx={{ my: 1.25 }} />
+                        <Stack direction="row" spacing={2}>
+                          <Typography variant="caption" color="text.secondary">{post.views || 0} views</Typography>
+                          <Typography variant="caption" color="text.secondary">{post.likes || 0} likes</Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {post.createdAt ? format(new Date(post.createdAt), 'MMM dd, yyyy') : ''}
+                          </Typography>
+                        </Stack>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </Stack>
+            )}
+          </>
+        )}
+
+        <Dialog open={openDialog} onClose={() => setOpenDialog(false)} maxWidth="md" fullWidth fullScreen={isMobile}>
+          <DialogTitle>Edit Post</DialogTitle>
+          <DialogContent>
+            <Box sx={{ mt: 1 }}>{renderPostForm()}</Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setOpenDialog(false)}>Cancel</Button>
+            <Button variant="contained" onClick={handleUpdateSubmit}>Save Changes</Button>
+          </DialogActions>
+        </Dialog>
+
+        <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)}>
+          <DialogTitle>Delete Post</DialogTitle>
+          <DialogContent>
+            <Typography>Are you sure you want to delete this post? This action cannot be undone.</Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>
+            <Button variant="contained" color="error" onClick={handleDeleteConfirm}>Delete</Button>
+          </DialogActions>
+        </Dialog>
+      </Box>
     </Box>
   );
 };

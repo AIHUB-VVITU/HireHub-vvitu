@@ -13,38 +13,74 @@ import {
   Chip,
   Stack,
   IconButton,
+  Avatar,
   Card,
   CardContent,
   Divider,
   Alert,
   Checkbox,
   FormControlLabel,
+  Autocomplete,
+  Tooltip,
+  ToggleButton,
+  ToggleButtonGroup,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Tooltip,
   useTheme
 } from '@mui/material';
 import { Add, Edit, Delete, Work, CalendarToday } from '@mui/icons-material';
 import { useForm, Controller } from 'react-hook-form';
-import { elevatedSurfaceStyle, softInsetStyle, interactiveLiftStyle } from '../../theme/designSystem';
+import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
+
+const COMMON_SKILLS = [
+  'JavaScript',
+  'TypeScript',
+  'React',
+  'Node.js',
+  'Python',
+  'Java',
+  'HTML',
+  'CSS',
+  'SQL',
+  'MongoDB',
+  'Express.js',
+  'Git',
+  'Docker',
+  'AWS',
+  'C++',
+  'Data Analysis',
+  'Communication',
+  'Teamwork',
+];
 
 const ExperienceCard = ({ experience, onEdit, onDelete }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), mb: 0, height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flexGrow: 1 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Box sx={{ flexGrow: 1 }}>
+        <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
+          <Avatar
+            variant="rounded"
+            src={experience.imageUrl || ''}
+            alt={experience.company}
+            sx={{ width: 56, height: 56, bgcolor: 'primary.main', fontWeight: 700, flexShrink: 0 }}
+          >
+            {experience.company?.[0]}
+          </Avatar>
+
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1rem' }}>
               {experience.role}
             </Typography>
             <Typography variant="body2" color="primary" gutterBottom>
               {experience.company}
             </Typography>
-            
+
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
               <CalendarToday fontSize="small" color="action" sx={{ fontSize: '0.9rem' }} />
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.85rem' }}>
@@ -68,15 +104,17 @@ const ExperienceCard = ({ experience, onEdit, onDelete }) => {
                 ))}
               </Stack>
             )}
-          </Box>
+              </Box>
 
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
-            <IconButton size="small" onClick={() => onEdit(experience)}>
-              <Edit fontSize="small" />
-            </IconButton>
-            <IconButton size="small" color="error" onClick={() => onDelete(experience.id)}>
-              <Delete fontSize="small" />
-            </IconButton>
+              <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+                <IconButton size="small" onClick={() => onEdit(experience)}>
+                  <Edit fontSize="small" />
+                </IconButton>
+                <IconButton size="small" color="error" onClick={() => onDelete(experience.id)}>
+                  <Delete fontSize="small" />
+                </IconButton>
+              </Box>
+            </Box>
           </Box>
         </Box>
       </CardContent>
@@ -85,7 +123,7 @@ const ExperienceCard = ({ experience, onEdit, onDelete }) => {
 };
 
 const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
-  const { control, handleSubmit, reset, watch } = useForm({
+  const { control, handleSubmit, reset, watch, setValue } = useForm({
     defaultValues: {
       company: '',
       role: '',
@@ -93,11 +131,14 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
       endDate: '',
       current: false,
       location: '',
-      description: ''
+      description: '',
+      skills: [],
+      imageUrl: ''
     }
   });
 
   const isCurrent = watch('current');
+  const [imagePreview, setImagePreview] = useState('');
 
   // Reset form when experience changes (for editing)
   useEffect(() => {
@@ -131,8 +172,11 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
           endDate: formatDateForInput(experience.endDate),
           current: experience.current || false,
           location: experience.location || '',
-          description: experience.description || ''
+          description: experience.description || '',
+          skills: Array.isArray(experience.skills) ? experience.skills : [],
+          imageUrl: experience.imageUrl || ''
         });
+        setImagePreview(experience.imageUrl || '');
       } else {
         // Reset to empty form for new experience
         reset({
@@ -142,8 +186,11 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
           endDate: '',
           current: false,
           location: '',
-          description: ''
+          description: '',
+          skills: [],
+          imageUrl: ''
         });
+        setImagePreview('');
       }
     }
   }, [open, experience, reset]);
@@ -155,7 +202,25 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
 
   const handleClose = () => {
     reset();
+    setImagePreview('');
     onClose();
+  };
+
+  const handleImageSelect = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      setImagePreview(dataUrl);
+      setValue('imageUrl', dataUrl, { shouldDirty: true });
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -313,6 +378,53 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
                 )}
               />
             </Grid>
+
+            <Grid size={12}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Avatar
+                  variant="rounded"
+                  src={imagePreview}
+                  alt="Experience thumbnail"
+                  sx={{ width: 72, height: 72, bgcolor: 'primary.main', fontWeight: 700 }}
+                >
+                  {watch('company')?.[0] || 'E'}
+                </Avatar>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                    Thumbnail Image
+                  </Typography>
+                  <Button component="label" variant="outlined" size="small" sx={{ mt: 0.75 }}>
+                    {imagePreview ? 'Change Image' : 'Add Image'}
+                    <input hidden type="file" accept="image/*" onChange={handleImageSelect} />
+                  </Button>
+                </Box>
+              </Box>
+            </Grid>
+
+            <Grid size={12}>
+              <Controller
+                name="skills"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    multiple
+                    freeSolo
+                    options={COMMON_SKILLS}
+                    value={Array.isArray(field.value) ? field.value : []}
+                    onChange={(_, value) => field.onChange(value.map((item) => String(item).trim()).filter(Boolean))}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        fullWidth
+                        label="Skills"
+                        placeholder="Add skills and press Enter"
+                        helperText="Add the technologies and skills used in this role"
+                      />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
           </Grid>
         </form>
       </DialogContent>
@@ -338,6 +450,7 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
   const theme = useTheme();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingExperience, setEditingExperience] = useState(null);
+  const [viewMode, setViewMode] = useState('cards');
 
   // Remove duplicates based on company + role + startDate
   const uniqueExperiences = experience.filter((exp, index, self) => 
@@ -378,14 +491,25 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
             Experience & Internships
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          startIcon={<Add />}
-          onClick={() => setDialogOpen(true)}
-          size="small"
-        >
-          Add Experience
-        </Button>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <ToggleButtonGroup
+            value={viewMode}
+            exclusive
+            size="small"
+            onChange={(_, nextValue) => nextValue && setViewMode(nextValue)}
+          >
+            <ToggleButton value="cards">Cards</ToggleButton>
+            <ToggleButton value="table">Table</ToggleButton>
+          </ToggleButtonGroup>
+          <Button
+            variant="contained"
+            startIcon={<Add />}
+            onClick={() => setDialogOpen(true)}
+            size="small"
+          >
+            Add Experience
+          </Button>
+        </Stack>
       </Box>
 
       <Divider sx={{ mb: 2 }} />
@@ -395,83 +519,83 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
           No experience added yet. Add internships or work experience to strengthen your profile!
         </Alert>
       ) : (
-        <TableContainer sx={{ ...softInsetStyle(theme), maxHeight: 500, borderRadius: 2 }}>
-          <Table size="small" stickyHeader>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Company</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Role</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Duration</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5 }}>Skills</TableCell>
-                <TableCell sx={{ fontWeight: 600, bgcolor: 'primary.lighter', py: 1.5, width: 120 }} align="center">Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {uniqueExperiences.map((exp) => (
-                <TableRow 
-                  key={exp.id || `${exp.company}-${exp.role}-${exp.startDate}`}
-                  sx={{ 
-                    '&:hover': { bgcolor: 'action.hover' },
-                    '& td': { py: 2 }
-                  }}
-                >
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 600, color: 'primary.main' }}>
-                      {exp.company}
-                    </Typography>
-                    {exp.location && (
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        📍 {exp.location}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {exp.role}
-                    </Typography>
-                    {exp.description && (
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                        {exp.description.length > 60 ? exp.description.substring(0, 60) + '...' : exp.description}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontSize: '0.875rem' }}>
-                      {exp.startDate} - {exp.current ? 'Present' : exp.endDate}
-                    </Typography>
-                    {exp.current && (
-                      <Chip label="Current" size="small" color="success" sx={{ height: 18, fontSize: '0.7rem', mt: 0.5 }} />
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                      {exp.skills && exp.skills.slice(0, 3).map((skill, index) => (
-                        <Chip key={index} label={skill} size="small" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
-                      ))}
-                      {exp.skills && exp.skills.length > 3 && (
-                        <Chip label={`+${exp.skills.length - 3}`} size="small" sx={{ height: 20, fontSize: '0.7rem' }} />
-                      )}
-                    </Stack>
-                  </TableCell>
-                  <TableCell align="center">
-                    <Stack direction="row" spacing={0.5} justifyContent="center">
-                      <Tooltip title="Edit">
-                        <IconButton size="small" onClick={() => handleEdit(exp)}>
-                          <Edit fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="Delete">
-                        <IconButton size="small" color="error" onClick={() => onDelete(exp.id)}>
-                          <Delete fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </Stack>
-                  </TableCell>
+        viewMode === 'cards' ? (
+          <Grid container spacing={2}>
+            {uniqueExperiences.map((exp) => (
+              <Grid key={exp.id || `${exp.company}-${exp.role}-${exp.startDate}`} size={{ xs: 12, md: 6 }}>
+                <ExperienceCard experience={exp} onEdit={handleEdit} onDelete={onDelete} />
+              </Grid>
+            ))}
+          </Grid>
+        ) : (
+          <TableContainer sx={{ borderRadius: 2, ...elevatedSurfaceStyle(theme) }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ fontWeight: 600 }}>Experience</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>Duration</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>Skills</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }} align="center">Actions</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+              </TableHead>
+              <TableBody>
+                {uniqueExperiences.map((exp) => (
+                  <TableRow key={exp.id || `${exp.company}-${exp.role}-${exp.startDate}`} hover>
+                    <TableCell>
+                      <Stack direction="row" spacing={1.5} alignItems="center">
+                        <Avatar variant="rounded" src={exp.imageUrl || ''} sx={{ width: 44, height: 44, bgcolor: 'primary.main' }}>
+                          {exp.company?.[0]}
+                        </Avatar>
+                        <Box>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {exp.role}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {exp.company}
+                          </Typography>
+                          {exp.location && (
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {exp.location}
+                            </Typography>
+                          )}
+                        </Box>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2">
+                        {exp.startDate} - {exp.current ? 'Present' : exp.endDate}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                        {(exp.skills || []).slice(0, 4).map((skill, index) => (
+                          <Chip key={index} label={skill} size="small" variant="outlined" />
+                        ))}
+                        {(exp.skills || []).length > 4 && (
+                          <Chip label={`+${exp.skills.length - 4}`} size="small" />
+                        )}
+                      </Stack>
+                    </TableCell>
+                    <TableCell align="center">
+                      <Stack direction="row" spacing={0.5} justifyContent="center">
+                        <Tooltip title="Edit">
+                          <IconButton size="small" onClick={() => handleEdit(exp)}>
+                            <Edit fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Delete">
+                          <IconButton size="small" color="error" onClick={() => onDelete(exp.id)}>
+                            <Delete fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )
       )}
 
       <ExperienceDialog

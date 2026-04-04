@@ -116,8 +116,6 @@ const MainLayout = () => {
               if (isStudent) navigate('/student/calendar');
               else if (isParent) navigate('/parent/child-profile');
               else if (isAlumni) navigate('/alumni/posts');
-            } else if (secondKey === 'n' && isStudent) {
-              navigate('/student/notifications');
             } else if (secondKey === 'j' && isCDC) {
               navigate('/cdc/jobs');
             } else if (secondKey === 'n' && isCDC) {

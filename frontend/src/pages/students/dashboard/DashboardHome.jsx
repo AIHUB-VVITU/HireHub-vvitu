@@ -1,11 +1,12 @@
-import { useState, useMemo } from 'react';
-import { Grid, Card, CardContent, Typography, Box, Paper, useMediaQuery, Button, Chip, LinearProgress, Alert, Divider, Collapse, IconButton, Stack, Tooltip } from '@mui/material';
+import { useState } from 'react';
+import { Card, CardContent, Typography, Box, Paper, useMediaQuery, Button, Chip, LinearProgress, Alert, Divider, Collapse, IconButton, Stack, Tooltip } from '@mui/material';
 import {
   Assignment as AssignmentIcon,
   Event as EventIcon,
   CheckCircle as CheckCircleIcon,
   Business as BusinessIcon,
   TrendingUp as TrendingUpIcon,
+  Forum as ForumIcon,
   Notifications as NotificationsIcon,
   Warning as WarningIcon,
   Person as PersonIcon,
@@ -23,6 +24,8 @@ import { applicationService } from '../../../services/applicationService';
 import { driveService } from '../../../services/driveService';
 import { calendarService } from '../../../services/calendarService';
 import { studentService } from '../../../services/studentService';
+import { notificationService } from '../../../services/notificationService';
+import { getAllPosts } from '../../../services/alumniService';
 import { checkEligibility } from '../../../utils/eligibilityChecker';
 import { QUERY_KEYS } from '../../../utils/constants';
 import { Loading } from '../../../components/common/Loading';
@@ -30,7 +33,6 @@ import EmptyState from '../../../components/common/EmptyState';
 import { formatDate } from '../../../utils/dateFormatter';
 import UrgentNotificationBanner from '../../../components/dashboard/UrgentNotificationBanner';
 import QuickActionsWidget from '../../../components/dashboard/QuickActionsWidget';
-import DashboardSearchBar from '../../../components/common/DashboardSearchBar';
 import DeadlineProgressBar from '../../../components/common/DeadlineProgressBar';
 import SimilarStudentsChip from '../../../components/common/SimilarStudentsChip';
 import ApplyConfirmationModal from '../../../components/drives/ApplyConfirmationModal';
@@ -128,17 +130,35 @@ const DashboardHome = () => {
   // Fetch data
   const { data: applications, isLoading: appsLoading } = useQuery({
     queryKey: [QUERY_KEYS.APPLICATIONS],
-    queryFn: applicationService.getMyApplications
+    queryFn: applicationService.getMyApplications,
+    refetchInterval: 60 * 1000,
+    refetchIntervalInBackground: true
   });
 
   const { data: drives, isLoading: drivesLoading } = useQuery({
     queryKey: [QUERY_KEYS.ACTIVE_DRIVES],
-    queryFn: driveService.getActiveDrives
+    queryFn: driveService.getActiveDrives,
+    refetchInterval: 45 * 1000,
+    refetchIntervalInBackground: true
   });
 
   const { data: profile, isLoading: profileLoading } = useQuery({
     queryKey: ['profile'],
     queryFn: studentService.getProfile
+  });
+
+  const { data: notificationsData = [] } = useQuery({
+    queryKey: ['student-dashboard-notifications'],
+    queryFn: notificationService.getNotifications,
+    staleTime: 30 * 1000,
+    refetchInterval: 45 * 1000,
+    refetchIntervalInBackground: true,
+  });
+
+  const { data: alumniPostsData } = useQuery({
+    queryKey: ['student-dashboard-alumni-posts'],
+    queryFn: () => getAllPosts({ limit: 8 }),
+    staleTime: 60 * 1000,
   });
 
   // Normalize data in case backend returns objects or different shapes (must be before early return)
@@ -259,6 +279,103 @@ const DashboardHome = () => {
     upcomingInterviews: 0 // Removed events dependency
   };
 
+  const notifications = Array.isArray(notificationsData)
+    ? notificationsData
+    : (Array.isArray(notificationsData?.notifications) ? notificationsData.notifications : []);
+  const alumniPosts = Array.isArray(alumniPostsData?.posts) ? alumniPostsData.posts : [];
+
+  const normalizeStudentUrl = (url) => {
+    if (!url || typeof url !== 'string') return '';
+    if (url.startsWith('/student/')) return url;
+    if (url.startsWith('/drives/') || url.startsWith('/applications/') || url.startsWith('/calendar/') || url.startsWith('/profile')) {
+      return `/student${url}`;
+    }
+    return url;
+  };
+
+  const latestUpdates = (() => {
+    const items = [];
+
+    notifications.slice(0, 8).forEach((n, index) => {
+      items.push({
+        id: `notif-${n.id || index}`,
+        title: n.title || 'New update',
+        subtitle: n.message || 'You have a new update',
+        createdAt: n.createdAt || n.timestamp || new Date().toISOString(),
+        route: normalizeStudentUrl(n.actionUrl || n.link || ''),
+      });
+    });
+
+    activeDrs.slice(0, 8).forEach((drive) => {
+      const createdAt = drive.postedDate || drive.createdAt;
+      const updatedAt = drive.updatedAt;
+
+      if (createdAt) {
+        items.push({
+          id: `drive-new-${drive.id}`,
+          title: `New Drive: ${drive.company}`,
+          subtitle: `${drive.role || 'Role update'} posted`,
+          createdAt,
+          route: `/student/drives?openDrive=${drive.id}`,
+        });
+      }
+
+      if (updatedAt && updatedAt !== createdAt) {
+        items.push({
+          id: `drive-update-${drive.id}`,
+          title: `Drive Updated: ${drive.company}`,
+          subtitle: `${drive.role || 'Drive details'} changed`,
+          createdAt: updatedAt,
+          route: `/student/drives?openDrive=${drive.id}`,
+        });
+      }
+    });
+
+    alumniPosts.slice(0, 8).forEach((post, index) => {
+      items.push({
+        id: `alumni-${post._id || index}`,
+        title: `Alumni Post: ${post.authorName || 'Alumni'}`,
+        subtitle: post.topic || post.industry || post.question || 'New insight posted',
+        createdAt: post.createdAt || new Date().toISOString(),
+        route: '/student/alumni-talks',
+      });
+    });
+
+    return items
+      .filter((item) => item.createdAt)
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .slice(0, 10);
+  })();
+
+  const focusActionItems = [
+    {
+      id: 'profile',
+      label: `Complete profile (${profileCompletion}%)`,
+      route: '/student/profile',
+      pending: profileCompletion < 100,
+    },
+    {
+      id: 'resume',
+      label: profile?.resume ? 'Resume uploaded' : 'Upload your resume',
+      route: '/student/profile',
+      pending: !profile?.resume,
+    },
+    {
+      id: 'matches',
+      label: `${recommendedDrives.length} strong matches available`,
+      route: '/student/drives',
+      pending: recommendedDrives.length > 0,
+    },
+    {
+      id: 'tracking',
+      label: `${appStatusBreakdown.shortlisted + appStatusBreakdown.interview} apps need tracking`,
+      route: '/student/applications',
+      pending: (appStatusBreakdown.shortlisted + appStatusBreakdown.interview) > 0,
+    },
+  ];
+
+  const pendingFocusCount = focusActionItems.filter((item) => item.pending).length;
+
   // Get dynamic greeting
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -353,11 +470,11 @@ const DashboardHome = () => {
               {getGreeting()}
             </Typography>
             <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={`Active Drives: ${stats.activeDrives}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Applied: ${stats.totalApplications}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Selected: ${stats.selected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Eligible: ${stats.eligibleDrives}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Urgent: ${urgentDrives.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Applied: ${appStatusBreakdown.applied}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Shortlisted: ${appStatusBreakdown.shortlisted}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Interview: ${appStatusBreakdown.interview}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Selected: ${appStatusBreakdown.selected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Rejected: ${appStatusBreakdown.rejected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
             </Box>
           </Box>
           {profileCompletion < 50 && (
@@ -452,6 +569,237 @@ const DashboardHome = () => {
         </Box>
       </Box>
 
+      {/* Quick Actions - Primary Priority (Action-First) */}
+      <Box sx={{ mb: SPACING.cardGrid }} data-onboarding="quick-actions">
+        <QuickActionsWidget
+          onApplyClick={handleViewAllDrives}
+          onUploadClick={handleUploadClick}
+          onScheduleClick={handleScheduleClick}
+          onTrackClick={handleViewApplications}
+        />
+      </Box>
+
+      {/* Latest Updates + Top Matches + Alumni Talks */}
+      <Box
+        sx={{
+          mb: SPACING.cardGrid,
+          display: 'grid',
+          gap: SPACING.cardGrid,
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            lg: 'repeat(3, minmax(0, 1fr))'
+          }
+        }}
+      >
+        <Box>
+          <Paper
+            sx={{
+              ...elevatedSurfaceStyle(muiTheme),
+              p: SPACING.card.p,
+              height: { xs: 340, md: 380 },
+              display: 'flex',
+              flexDirection: 'column'
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+              <NotificationsIcon color="primary" fontSize="small" />
+              <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, fontSize: '1.1rem' }}>
+                Latest Updates
+              </Typography>
+            </Box>
+
+            {latestUpdates.length === 0 ? (
+              <Box sx={{ textAlign: 'center', py: 3 }}>
+                <NotificationsIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
+                <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                  No updates at this time
+                </Typography>
+              </Box>
+            ) : (
+              <Box
+                sx={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  pr: 0.5,
+                  '&::-webkit-scrollbar': { width: 8 },
+                  '&::-webkit-scrollbar-thumb': { bgcolor: 'divider', borderRadius: 1 }
+                }}
+              >
+                <Stack spacing={1}>
+                  {latestUpdates.map((update) => (
+                    <Box
+                      key={update.id}
+                      onClick={() => update.route && (window.location.href = update.route)}
+                      sx={{
+                        p: 1.2,
+                        borderRadius: 1,
+                        border: 1,
+                        borderColor: 'divider',
+                        cursor: update.route ? 'pointer' : 'default',
+                        '&:hover': {
+                          bgcolor: update.route ? 'action.hover' : 'transparent'
+                        }
+                      }}
+                    >
+                      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                        {update.title}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {update.subtitle}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {formatDate(update.createdAt)}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              </Box>
+            )}
+          </Paper>
+        </Box>
+
+        <Box>
+          <Paper
+            sx={{
+              ...elevatedSurfaceStyle(muiTheme),
+              p: SPACING.card.p,
+              height: { xs: 340, md: 380 },
+              display: 'flex',
+              flexDirection: 'column'
+            }}
+            data-onboarding="recommended"
+          >
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, gap: 1, flexWrap: 'wrap' }}>
+              <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, fontSize: '1.1rem' }}>
+                Top Matches for You
+                <Chip label={recommendedDrives.length} size="small" color="primary" />
+              </Typography>
+              <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => window.location.href = '/student/drives'} aria-label="View all recommended drives">
+                View All
+              </Button>
+            </Box>
+
+            {recommendedDrives.length === 0 ? (
+              <Box sx={{ textAlign: 'center', py: 3 }}>
+                <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                  No recommended drives right now.
+                </Typography>
+              </Box>
+            ) : (
+              <Box
+                sx={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  pr: 0.5,
+                  '&::-webkit-scrollbar': { width: 8 },
+                  '&::-webkit-scrollbar-thumb': { bgcolor: 'divider', borderRadius: 1 }
+                }}
+              >
+                <Stack spacing={1.2}>
+                  {recommendedDrives.map((drive) => {
+                    const daysLeft = Math.ceil((new Date(drive.deadline) - new Date()) / (1000 * 60 * 60 * 24));
+                    const reasons = [];
+                    if (drive.ctc >= 10) reasons.push('High CTC');
+                    if (daysLeft <= 7) reasons.push('Ending Soon');
+                    const hasSkillMatch = profile?.skills?.some(skill =>
+                      drive.role?.toLowerCase().includes(skill.toLowerCase())
+                    );
+                    if (hasSkillMatch) reasons.push('Skills Match');
+                    if (student.cgpa >= (drive.eligibilityCriteria?.minCGPA || 0) + 1) reasons.push('Strong Profile');
+
+                    return (
+                      <Box
+                        key={drive.id}
+                        sx={{
+                          p: 1.2,
+                          borderRadius: 1,
+                          border: 1,
+                          borderColor: 'divider'
+                        }}
+                      >
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.75 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                            {drive.company}
+                          </Typography>
+                          <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 700 }}>
+                            ₹{drive.ctc}L
+                          </Typography>
+                        </Box>
+
+                        <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+                          {drive.role}
+                        </Typography>
+
+                        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mb: 1 }}>
+                          {reasons.slice(0, 2).map((reason) => (
+                            <Chip key={`${drive.id}-${reason}`} label={reason} size="small" />
+                          ))}
+                        </Box>
+
+                        <Box sx={{ mb: 1 }}>
+                          <DeadlineProgressBar deadline={drive.deadline} compact />
+                        </Box>
+
+                        <Button
+                          variant="contained"
+                          size="small"
+                          fullWidth
+                          onClick={() => handleApplyClick(drive)}
+                          aria-label={`Apply to ${drive.company}`}
+                        >
+                          Apply Now
+                        </Button>
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              </Box>
+            )}
+          </Paper>
+        </Box>
+
+        <Box sx={{ gridColumn: { xs: '1 / -1', sm: '1 / -1', lg: 'auto' } }}>
+          <Paper
+            sx={{
+              ...elevatedSurfaceStyle(muiTheme),
+              p: SPACING.card.p,
+              height: { xs: 220, md: 220, xl: 380 },
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between'
+            }}
+          >
+            <Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.2 }}>
+                <ForumIcon color="primary" fontSize="small" />
+                <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, fontSize: '1.05rem' }}>
+                  Alumni Talks
+                </Typography>
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                Read real experiences, interview tips, and career advice from alumni.
+              </Typography>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                <Chip size="small" label="Advice" />
+                <Chip size="small" label="Stories" />
+                <Chip size="small" label="Q&A" />
+              </Stack>
+            </Box>
+            <Button
+              variant="contained"
+              onClick={() => window.location.href = '/student/alumni-talks'}
+              startIcon={<ForumIcon />}
+              aria-label="Open alumni talks page"
+              sx={{ mt: 2 }}
+            >
+              Open Alumni Talks
+            </Button>
+          </Paper>
+        </Box>
+
+      </Box>
+
       {/* Urgent Drives Alert */}
       {urgentDrives.length > 0 && (
         <Alert severity="error" icon={<WarningIcon />} sx={{ mb: SPACING.section }} role="alert">
@@ -471,163 +819,7 @@ const DashboardHome = () => {
         </Alert>
       )}
 
-      {/* Quick Search */}
-      <Box sx={{ mb: SPACING.cardGrid }}>
-        <DashboardSearchBar />
-      </Box>
 
-      {/* Quick Actions - Secondary Priority */}
-      <Box sx={{ mb: SPACING.cardGrid }} data-onboarding="quick-actions">
-        <QuickActionsWidget
-          onApplyClick={handleViewAllDrives}
-          onUploadClick={handleUploadClick}
-          onScheduleClick={handleScheduleClick}
-          onTrackClick={handleViewApplications}
-        />
-      </Box>
-
-      {/* Recommended Drives - Horizontal Scroll */}
-      {recommendedDrives.length > 0 && (
-        <Paper sx={{ ...elevatedSurfaceStyle(muiTheme), p: SPACING.card.p, mb: SPACING.cardGrid }} data-onboarding="recommended">
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-            <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, fontSize: '1.1rem' }}>
-              Top Matches for You
-              <Chip label={recommendedDrives.length} size="small" color="primary" />
-            </Typography>
-            <Button size="small" endIcon={<ArrowForwardIcon />} onClick={() => window.location.href = '/student/drives'} aria-label="View all recommended drives">
-              View All
-            </Button>
-          </Box>
-          <Box sx={{ display: 'flex', gap: SPACING.cardGrid, overflowX: 'auto', pb: 1, '&::-webkit-scrollbar': { height: 8 }, '&::-webkit-scrollbar-thumb': { bgcolor: 'divider', borderRadius: 1 } }}>
-            {recommendedDrives.map(drive => {
-              const daysLeft = Math.ceil((new Date(drive.deadline) - new Date()) / (1000 * 60 * 60 * 24));
-              // Generate recommendation reasons
-              const reasons = [];
-              if (drive.ctc >= 10) reasons.push('High CTC');
-              if (daysLeft <= 7) reasons.push('Ending Soon');
-              const hasSkillMatch = profile?.skills?.some(skill =>
-                drive.role?.toLowerCase().includes(skill.toLowerCase())
-              );
-              if (hasSkillMatch) reasons.push('Skills Match');
-              if (student.cgpa >= (drive.eligibilityCriteria?.minCGPA || 0) + 1) reasons.push('Strong Profile');
-
-              // Simulate similar students count (in real app, fetch from backend)
-              const similarStudents = Math.floor(Math.random() * 150) + 20;
-
-              return (
-                <Card key={drive.id} sx={{ ...elevatedSurfaceStyle(muiTheme), ...interactiveLiftStyle(muiTheme), minWidth: 300, maxWidth: 300, border: '2px solid', borderColor: muiTheme.palette.primary.light }}>
-                  <CardContent sx={{ p: SPACING.card.p }}>
-                    {/* Recommendation reason badge */}
-                    {reasons.length > 0 && (
-                      <Chip
-                        label={reasons[0]}
-                        size="small"
-                        color="primary"
-                        sx={{
-                          fontSize: '0.65rem',
-                          height: 20,
-                          mb: 1,
-                          fontWeight: 600
-                        }}
-                      />
-                    )}
-
-                    <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, fontSize: '1rem', mb: 0.5 }}>
-                      {drive.company}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ ...TYPOGRAPHY_SCALE.body2, fontSize: '0.875rem', mb: 1 }}>
-                      {drive.role}
-                    </Typography>
-
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                      <Typography variant="h6" color="primary" sx={{ fontWeight: 700, fontSize: '1.1rem' }}>
-                        ₹{drive.ctc}L
-                      </Typography>
-                      <SimilarStudentsChip count={similarStudents} compact />
-                    </Box>
-
-                    {/* Deadline progress bar */}
-                    <Box sx={{ mb: 1.5 }}>
-                      <DeadlineProgressBar deadline={drive.deadline} compact />
-                    </Box>
-
-                    <Button
-                      variant="contained"
-                      size="small"
-                      fullWidth
-                      onClick={() => handleApplyClick(drive)}
-                      sx={{ fontSize: '0.875rem' }}
-                      aria-label={`Apply to ${drive.company}`}
-                    >
-                      Apply Now
-                    </Button>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </Box>
-        </Paper>
-      )}
-
-      {/* Application Status & Announcements - Side by Side */}
-      <Grid container spacing={SPACING.cardGrid} sx={{ mb: SPACING.cardGrid }}>
-        <Grid size={{ xs: 12, md: 6 }} data-onboarding="applications">
-          <Paper sx={{ ...elevatedSurfaceStyle(muiTheme), p: SPACING.card.p, height: '100%' }}>
-            <Box
-              sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', mb: appStatusExpanded ? 1.5 : 0 }}
-              onClick={() => setAppStatusExpanded(!appStatusExpanded)}
-            >
-              <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, fontSize: '1.1rem' }}>
-                <AssessmentIcon color="primary" fontSize="small" /> My Applications
-              </Typography>
-              <IconButton size="small" aria-label={appStatusExpanded ? "Collapse applications" : "Expand applications"}>
-                {appStatusExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-              </IconButton>
-            </Box>
-            <Collapse in={appStatusExpanded}>
-              <Stack spacing={1}>
-              {[
-                { label: 'Applied', count: appStatusBreakdown.applied, icon: AssignmentIcon, color: 'info' },
-                { label: 'Shortlisted', count: appStatusBreakdown.shortlisted, icon: CheckCircleIcon, color: 'warning' },
-                { label: 'Interview', count: appStatusBreakdown.interview, icon: EventIcon, color: 'primary' },
-                { label: 'Selected', count: appStatusBreakdown.selected, icon: TrendingUpIcon, color: 'success' },
-                { label: 'Rejected', count: appStatusBreakdown.rejected, icon: WarningIcon, color: 'error' }
-              ].map((status, index) => {
-                const StatusIcon = status.icon;
-                return (
-                  <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1 }}>
-                    <StatusIcon color={status.color} fontSize="small" />
-                    <Typography variant="body2" sx={{ ...TYPOGRAPHY_SCALE.body2, flex: 1, fontSize: '0.875rem' }}>
-                      {status.label}
-                    </Typography>
-                    <Chip label={status.count} size="small" color={status.color} sx={{ minWidth: 40, fontWeight: 600 }} />
-                  </Box>
-                );
-              })}
-            </Stack>
-                  <Button size="small" fullWidth sx={{ mt: 1.5 }} variant="outlined" onClick={() => window.location.href = '/student/applications'} aria-label="View all applications">
-              View All Applications
-            </Button>
-            </Collapse>
-          </Paper>
-        </Grid>
-        <Grid size={{ xs: 12, md: 6 }}>
-          <Paper sx={{ ...elevatedSurfaceStyle(muiTheme), p: SPACING.card.p, height: '100%' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-              <NotificationsIcon color="primary" fontSize="small" />
-              <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, fontSize: '1.1rem' }}>
-                Latest Updates
-              </Typography>
-            </Box>
-            <Box sx={{ textAlign: 'center', py: 3 }}>
-              <NotificationsIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
-              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
-                No updates at this time
-              </Typography>
-            </Box>
-          </Paper>
-        </Grid>
-      </Grid>
 
       {/* Apply Confirmation Modal */}
       <ApplyConfirmationModal

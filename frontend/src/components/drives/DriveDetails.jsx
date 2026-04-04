@@ -98,7 +98,7 @@ const OverviewTab = ({ drive }) => {
       // Redirect to application detail page if ID is returned
       if (data?.applicationId) {
         setTimeout(() => {
-          window.location.href = `/student/applications/${data.applicationId}`;
+            window.location.href = `/student/applications?openApplication=${data.applicationId}&openDrive=${drive.id}`;
         }, 1000);
       }
     }

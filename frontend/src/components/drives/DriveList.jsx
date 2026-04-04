@@ -6,22 +6,14 @@ import {
   InputLabel,
   Select,
   MenuItem,
-  ToggleButtonGroup,
-  ToggleButton,
   Typography,
   Pagination,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Paper,
   Chip,
   Button,
   Tooltip
 } from '@mui/material';
-import { ViewModule, ViewList, TableChart, CheckCircle, School, TrendingUp, ExpandMore, ExpandLess, FilterList } from '@mui/icons-material';
+import { ViewList, CheckCircle, ExpandMore, ExpandLess, FilterList } from '@mui/icons-material';
 import DriveCard from './DriveCard';
 import DriveDetailsPanel from './DriveDetailsPanel';
 import AdvancedSortPopover from './AdvancedSortPopover';
@@ -29,11 +21,10 @@ import { Loading } from '../common/Loading';
 import EmptyState from '../common/EmptyState';
 
 const DriveList = ({ drives, appliedDrives, applications = [], isLoading, filters, onFilterChange, initialExpandedDriveId, searchTerm, showFilters = true, onToggleFilters }) => {
-  const [viewMode, setViewMode] = useState('list');
   const [page, setPage] = useState(1);
   const [expandedDriveId, setExpandedDriveId] = useState(null);
   const [autoExpandedIds, setAutoExpandedIds] = useState([]);
-  const itemsPerPage = viewMode === 'table' ? 15 : 9;
+  const itemsPerPage = 9;
 
   // Auto-expand drives matching search term
   useEffect(() => {
@@ -156,212 +147,31 @@ const DriveList = ({ drives, appliedDrives, applications = [], isLoading, filter
             />
           )}
 
-          {/* View Mode Toggle - Simplified to List and Table only */}
-          <ToggleButtonGroup
-            value={viewMode}
-            exclusive
-            onChange={(e, newMode) => newMode && setViewMode(newMode)}
-            size="small"
-          >
-            <ToggleButton value="list">
-              <Tooltip title="Card View">
-                <ViewList />
-              </Tooltip>
-            </ToggleButton>
-            <ToggleButton value="table">
-              <Tooltip title="Table View">
-                <TableChart />
-              </Tooltip>
-            </ToggleButton>
-          </ToggleButtonGroup>
+          <Tooltip title="Card View">
+            <ViewList color="action" />
+          </Tooltip>
         </Box>
       </Box>
 
-      {/* Table View */}
-      {viewMode === 'table' ? (
-        <TableContainer component={Paper} sx={{ maxHeight: 600 }}>
-          <Table stickyHeader>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Company</TableCell>
-                <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Role</TableCell>
-                <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>CTC</TableCell>
-                <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Eligibility</TableCell>
-                <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Competition</TableCell>
-                <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Deadline</TableCell>
-                <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Status</TableCell>
-                <TableCell align="right" sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {paginatedDrives.map((drive) => {
-                const isApplied = appliedDrives?.includes(drive.id);
-                const deadline = new Date(drive.deadline);
-                const daysLeft = Math.ceil((deadline - new Date()) / (1000 * 60 * 60 * 24));
-                let deadlineColor = 'success.main';
-                if (daysLeft < 3) deadlineColor = 'error.main';
-                else if (daysLeft < 7) deadlineColor = 'warning.main';
-
-                return (
-                  <>
-                    <TableRow 
-                      key={drive.id} 
-                      hover
-                      sx={{ 
-                        bgcolor: isApplied ? 'success.lighter' : drive.isExpired ? 'action.hover' : 'inherit',
-                        opacity: drive.isExpired ? 0.6 : 1,
-                        '& td': { py: 1.5 },
-                        cursor: 'pointer',
-                        borderLeft: expandedDriveId === drive.id ? 3 : 0,
-                        borderLeftColor: 'primary.main',
-                        '&:hover': { 
-                          bgcolor: 'action.hover',
-                          boxShadow: 1
-                        },
-                        '&:nth-of-type(even)': {
-                          bgcolor: drive.isExpired ? 'action.hover' : isApplied ? 'success.lighter' : 'action.selected'
-                        }
-                      }}
-                      onClick={() => handleToggleDrive(drive.id)}
-                    >
-                    {/* Company */}
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {drive.company}
-                        </Typography>
-                        {isApplied && (
-                          <Chip label="Applied" size="small" color="success" icon={<CheckCircle />} />
-                        )}
-                      </Box>
-                    </TableCell>
-
-                    {/* Role */}
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {drive.role}
-                      </Typography>
-                    </TableCell>
-
-                    {/* CTC */}
-                    <TableCell>
-                      <Typography variant="body2" color="primary" sx={{ fontWeight: 600 }}>
-                        ₹{drive.ctc}L
-                      </Typography>
-                    </TableCell>
-
-                    {/* Eligibility - Simplified Display */}
-                    <TableCell>
-                      {drive.eligibilityCriteria ? (
-                        <Chip 
-                          label="View Criteria" 
-                          size="small" 
-                          variant="outlined"
-                          color="info"
-                          sx={{ fontSize: '0.7rem' }}
-                        />
-                      ) : (
-                        <Typography variant="caption" color="text.secondary">
-                          All Eligible
-                        </Typography>
-                      )}
-                    </TableCell>
-
-                    {/* Competition Metrics */}
-                    <TableCell>
-                      {drive.transparencyMetrics && (
-                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.3 }}>
-                          <Typography variant="caption" color="text.secondary">
-                            👥 {drive.transparencyMetrics.eligibleCount}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            📤 {drive.transparencyMetrics.appliedCount}
-                          </Typography>
-                          {(() => {
-                            const { eligibleCount, appliedCount } = drive.transparencyMetrics;
-                            if (eligibleCount === 0) return null;
-                            const percentage = (appliedCount / eligibleCount) * 100;
-                            let level, color;
-                            if (percentage < 10) { level = 'LOW'; color = 'success.main'; }
-                            else if (percentage < 30) { level = 'MED'; color = 'warning.main'; }
-                            else { level = 'HIGH'; color = 'error.main'; }
-                            return (
-                              <Typography variant="caption" sx={{ color, fontWeight: 600 }}>
-                                {level}
-                              </Typography>
-                            );
-                          })()}
-                        </Box>
-                      )}
-                    </TableCell>
-
-                    {/* Deadline */}
-                    <TableCell>
-                      <Typography variant="caption" sx={{ color: deadlineColor, fontWeight: 600 }}>
-                        {drive.isExpired ? 'Expired' : `${daysLeft} days`}
-                      </Typography>
-                    </TableCell>
-
-                    {/* Status */}
-                    <TableCell>
-                      {isApplied ? (
-                        <Chip label="Applied" size="small" color="success" />
-                      ) : drive.isExpired ? (
-                        <Chip label="Completed" size="small" color="default" />
-                      ) : (
-                        <Chip label="Ongoing" size="small" color="primary" />
-                      )}
-                    </TableCell>
-
-                    {/* Actions */}
-                    <TableCell align="right">
-                      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-                        <Button 
-                          size="small" 
-                          variant="outlined"
-                          onClick={() => handleToggleDrive(drive.id)}
-                          endIcon={expandedDriveId === drive.id ? <ExpandLess /> : <ExpandMore />}
-                        >
-                          {expandedDriveId === drive.id ? 'Hide' : 'View'}
-                        </Button>
-                      </Box>
-                    </TableCell>
-                  </TableRow>
-                  {/* Expandable Details Row */}
-                  {expandedDriveId === drive.id && (
-                    <TableRow>
-                      <TableCell colSpan={8} sx={{ p: 0, borderBottom: 'none' }}>
-                        <DriveDetailsPanel drive={drive} isExpanded={true} />
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  </>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      ) : (
-        /* Drive Cards Grid */
-        <Grid container spacing={2}>
-          {paginatedDrives.map(drive => (
-            <Grid 
-              key={drive.id} 
-              size={{ xs: 12 }}
-              id={`drive-${drive.id}`}
-            >
-              <DriveCard 
-                drive={drive} 
-                appliedDrives={appliedDrives}
-                applications={applications}
-                viewMode={viewMode}
-                isExpanded={viewMode !== 'grid' && expandedDriveId === drive.id}
-                onToggle={viewMode !== 'grid' ? handleToggleDrive : null}
-              />
-            </Grid>
-          ))}
-        </Grid>
-      )}
+      {/* Drive Cards Grid */}
+      <Grid container spacing={2}>
+        {paginatedDrives.map(drive => (
+          <Grid 
+            key={drive.id} 
+            size={{ xs: 12 }}
+            id={`drive-${drive.id}`}
+          >
+            <DriveCard 
+              drive={drive} 
+              appliedDrives={appliedDrives}
+              applications={applications}
+              viewMode="list"
+              isExpanded={expandedDriveId === drive.id}
+              onToggle={handleToggleDrive}
+            />
+          </Grid>
+        ))}
+      </Grid>
 
       {/* Pagination */}
       {totalPages > 1 && (

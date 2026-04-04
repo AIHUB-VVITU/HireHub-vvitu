@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Typography,
@@ -33,10 +33,11 @@ import {
   Tooltip,
   RadioGroup,
   FormControlLabel,
-  Radio
+  Radio,
+  Alert
 } from '@mui/material';
-import { ExpandMore, ExpandLess, CheckCircle, RadioButtonUnchecked, OpenInNew, Download, Close } from '@mui/icons-material';
-import { useNavigate } from 'react-router-dom';
+import { ExpandMore, ExpandLess, CheckCircle, RadioButtonUnchecked, OpenInNew, Download, Close, WarningAmber } from '@mui/icons-material';
+import { useLocation, useNavigate } from 'react-router-dom';
 import AdvancedApplicationsSortPopover from './AdvancedApplicationsSortPopover';
 import { Loading } from '../common/Loading';
 import EmptyState from '../common/EmptyState';
@@ -53,6 +54,7 @@ import toast from 'react-hot-toast';
 
 const ApplicationsList = ({ applications, isLoading }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { density, animationsEnabled } = useUIPreferences();
@@ -70,10 +72,13 @@ const ApplicationsList = ({ applications, isLoading }) => {
   const [resumeBusyByApp, setResumeBusyByApp] = useState({});
   const [exportDialogByApp, setExportDialogByApp] = useState({});
   const [exportFormatByApp, setExportFormatByApp] = useState({});
+  const [pendingScrollId, setPendingScrollId] = useState('');
+  const appCardRefs = useRef({});
   
   // State for round-wise data
   const [roundsDataByDrive, setRoundsDataByDrive] = useState({});
   const [loadingRoundsByDrive, setLoadingRoundsByDrive] = useState({});
+  const [autoOpenHandled, setAutoOpenHandled] = useState(false);
   
   const itemsPerPage = density === 'compact' ? 15 : density === 'comfortable' ? 8 : 10;
 
@@ -100,8 +105,28 @@ const ApplicationsList = ({ applications, isLoading }) => {
 
   let filtered = applications || [];
 
+  const normalizeAppStatus = (status) =>
+    String(status || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[-\s]+/g, '_');
+
+  const matchesStatusFilter = (status, filter) => {
+    const normalizedStatus = normalizeAppStatus(status);
+    const normalizedFilter = normalizeAppStatus(filter);
+
+    if (normalizedFilter === 'all') return true;
+    if (normalizedFilter === 'interview') {
+      return normalizedStatus === 'interview' || normalizedStatus === 'interview_scheduled';
+    }
+    if (normalizedFilter === 'applied') {
+      return normalizedStatus === 'applied' || normalizedStatus === 'pending' || normalizedStatus === 'in_review';
+    }
+    return normalizedStatus === normalizedFilter;
+  };
+
   if (statusFilter !== 'all') {
-    filtered = filtered.filter(app => app.status === statusFilter);
+    filtered = filtered.filter((app) => matchesStatusFilter(app.status, statusFilter));
   }
 
   if (debouncedSearchQuery) {
@@ -141,6 +166,60 @@ const ApplicationsList = ({ applications, isLoading }) => {
     });
   }, [paginatedData]);
 
+  useEffect(() => {
+    if (autoOpenHandled || !Array.isArray(sorted) || sorted.length === 0) {
+      return;
+    }
+
+    const params = new URLSearchParams(location.search);
+    const openDrive = params.get('openDrive');
+    const openApplication = params.get('openApplication');
+    if (!openDrive && !openApplication) {
+      return;
+    }
+
+    const target = sorted.find((app) => {
+      if (openApplication && String(app.id) === String(openApplication)) return true;
+      if (openDrive && String(app.driveId) === String(openDrive)) return true;
+      return false;
+    });
+
+    if (!target) {
+      setAutoOpenHandled(true);
+      return;
+    }
+
+    const targetIndex = sorted.findIndex((app) => app.id === target.id);
+    if (targetIndex >= 0) {
+      const targetPage = Math.floor(targetIndex / itemsPerPage) + 1;
+      setPage(targetPage);
+    }
+
+    setExpandedId(target.id);
+    setPendingScrollId(target.id);
+    if (target.driveId) {
+      fetchRoundData(target.driveId);
+    }
+    setAutoOpenHandled(true);
+  }, [autoOpenHandled, sorted, location.search, itemsPerPage]);
+
+  useEffect(() => {
+    if (!pendingScrollId) return;
+
+    const targetOnCurrentPage = paginatedData.some((app) => String(app.id) === String(pendingScrollId));
+    if (!targetOnCurrentPage) return;
+
+    const timer = setTimeout(() => {
+      const node = appCardRefs.current[pendingScrollId];
+      if (node && typeof node.scrollIntoView === 'function') {
+        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      setPendingScrollId('');
+    }, 120);
+
+    return () => clearTimeout(timer);
+  }, [pendingScrollId, paginatedData, page]);
+
   if (isLoading) return <Loading />;
 
   const handleFilterChange = (setter) => (value) => {
@@ -150,11 +229,11 @@ const ApplicationsList = ({ applications, isLoading }) => {
 
   const counts = {
     all: applications.length,
-    applied: applications.filter(a => a.status === 'applied').length,
-    shortlisted: applications.filter(a => a.status === 'shortlisted').length,
-    interview: applications.filter(a => a.status === 'interview' || a.status === 'interview_scheduled').length,
-    selected: applications.filter(a => a.status === 'selected').length,
-    rejected: applications.filter(a => a.status === 'rejected').length
+    applied: applications.filter(a => ['applied', 'pending', 'in_review'].includes(normalizeAppStatus(a.status))).length,
+    shortlisted: applications.filter(a => normalizeAppStatus(a.status) === 'shortlisted').length,
+    interview: applications.filter(a => ['interview', 'interview_scheduled'].includes(normalizeAppStatus(a.status))).length,
+    selected: applications.filter(a => normalizeAppStatus(a.status) === 'selected').length,
+    rejected: applications.filter(a => normalizeAppStatus(a.status) === 'rejected').length
   };
 
   const baseRounds = [
@@ -169,11 +248,22 @@ const ApplicationsList = ({ applications, isLoading }) => {
   }
 
   const getCompletedSteps = (status) => {
-    const normalized = String(status || '').toLowerCase();
+    const normalized = normalizeAppStatus(status);
     if (normalized === 'selected') return 4;
     if (normalized === 'interview' || normalized === 'interview_scheduled') return 3;
     if (normalized === 'shortlisted') return 2;
     return 1;
+  };
+
+  const getRoundStatusLabel = (status) => {
+    const value = String(status || '').toLowerCase();
+    if (value === 'appeared') return 'Participated';
+    if (value === 'cleared') return 'Passed';
+    if (value === 'rejected') return 'Not Selected';
+    if (value === 'selected') return 'Selected';
+    if (value === 'withdrawn') return 'Withdrawn';
+    if (value === 'not applied') return 'Not Applied';
+    return status || 'Unknown';
   };
 
   // Get real rounds from backend data or fall back to defaults
@@ -210,6 +300,10 @@ const ApplicationsList = ({ applications, isLoading }) => {
     });
 
     return rows.map((row, idx) => ({ ...row, sNo: idx + 1 }));
+  };
+
+  const getRoundMeta = (app, roundIndex) => {
+    return roundsDataByDrive[app.driveId]?.rounds?.[roundIndex] || {};
   };
 
   const getFinalSelectedRows = (app) => {
@@ -439,7 +533,7 @@ const ApplicationsList = ({ applications, isLoading }) => {
         <Tab label={`All (${counts.all})`} value="all" />
         <Tab label={`Applied (${counts.applied})`} value="applied" />
         <Tab label={`Shortlisted (${counts.shortlisted})`} value="shortlisted" />
-        <Tab label={`Interview (${counts.interview})`} value="interview_scheduled" />
+        <Tab label={`Interview (${counts.interview})`} value="interview" />
         <Tab label={`Selected (${counts.selected})`} value="selected" />
         <Tab label={`Rejected (${counts.rejected})`} value="rejected" />
       </Tabs>
@@ -512,6 +606,12 @@ const ApplicationsList = ({ applications, isLoading }) => {
           return (
             <Paper
               key={app.id}
+              id={`application-${app.id}`}
+              ref={(node) => {
+                if (node) {
+                  appCardRefs.current[app.id] = node;
+                }
+              }}
               sx={{
                 borderRadius: 2,
                 border: `1px solid ${theme.palette.divider}`,
@@ -526,14 +626,14 @@ const ApplicationsList = ({ applications, isLoading }) => {
               <Box
                 sx={{
                   display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', lg: '0.95fr 1.5fr 1.85fr auto' },
+                  gridTemplateColumns: { xs: '1fr', lg: '0.95fr 1.3fr 2.05fr auto' },
                   gap: 0,
                   alignItems: 'stretch'
                 }}
               >
                 <Box
                   sx={(themeRef) => ({
-                    px: 1.5,
+                    px: 1.1,
                     py: 1.2,
                     borderRight: { lg: 1 },
                     borderColor: 'divider',
@@ -614,18 +714,18 @@ const ApplicationsList = ({ applications, isLoading }) => {
                   })}
                 >
                   <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto' }}>
-                    <Table size="small" sx={{ minWidth: 360, width: '100%', tableLayout: 'fixed' }}>
+                    <Table size="small" sx={{ minWidth: 320, width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                       <TableHead>
                         <TableRow>
-                          <TableCell sx={{ px: 0.5, py: 0.4, width: 74, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
+                          <TableCell sx={{ px: 0.35, py: 0.35, width: 66, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
                             Metrics
                           </TableCell>
                           {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
-                            <TableCell key={branch} title={branch} align="center" sx={{ px: 0.4, py: 0.4, minWidth: 56, fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <TableCell key={branch} title={branch} align="center" sx={{ px: 0.2, py: 0.35, minWidth: 38, fontWeight: 600, fontSize: '0.62rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {branch}
                             </TableCell>
                           ))}
-                          <TableCell sx={{ px: 0.4, py: 0.4, width: 54, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                          <TableCell sx={{ px: 0.25, py: 0.35, width: 44, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
                             Total
                           </TableCell>
                         </TableRow>
@@ -640,15 +740,15 @@ const ApplicationsList = ({ applications, isLoading }) => {
                         ) : (
                           metrics.rows.map((row) => (
                             <TableRow key={`${app.id}-${row.label}`}>
-                              <TableCell title={row.label} sx={{ px: 0.5, py: 0.35, fontWeight: 600, fontSize: '0.65rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              <TableCell title={row.label} sx={{ px: 0.35, py: 0.35, fontWeight: 600, fontSize: '0.62rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {row.label}
                               </TableCell>
                               {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
-                                <TableCell key={`${row.label}-${branch}`} align="center" sx={{ px: 0.4, py: 0.35, fontWeight: 600, fontSize: '0.7rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                                <TableCell key={`${row.label}-${branch}`} align="center" sx={{ px: 0.2, py: 0.35, fontWeight: 600, fontSize: '0.66rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
                                   {row.data[branch] || 0}
                                 </TableCell>
                               ))}
-                              <TableCell align="center" sx={{ px: 0.4, py: 0.35, fontWeight: 700, fontSize: '0.7rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                              <TableCell align="center" sx={{ px: 0.25, py: 0.35, fontWeight: 700, fontSize: '0.66rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
                                 {row.total}
                               </TableCell>
                             </TableRow>
@@ -723,6 +823,10 @@ const ApplicationsList = ({ applications, isLoading }) => {
                       <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Application Process</Typography>
                       <Chip size="small" label={`Applied: ${formatDate(app.appliedAt || app.appliedDate)}`} />
                     </Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ px: 1.2, pt: 1, display: 'block' }}>
+                      Green tick means you have reached that step. Hollow circle means not reached yet.
+                      Tick is based on your presence in that round list, not eligibility only.
+                    </Typography>
                     <Stack spacing={0.6} sx={{ p: 1.2 }}>
                       {loadingRoundsByDrive[app.driveId] ? (
                         <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
@@ -730,7 +834,9 @@ const ApplicationsList = ({ applications, isLoading }) => {
                         </Box>
                       ) : (
                         getRoundsForDrive(app.driveId).map((round, index) => {
-                          const isDone = index < completedSteps;
+                          const roundMeta = getRoundMeta(app, index);
+                          const listed = Boolean(roundMeta?.currentStudent?.isListed);
+                          const reachedByOverallStatus = Boolean(roundMeta?.currentStudent?.reachedByOverallStatus);
                         return (
                           <Button
                             key={`${app.id}-${round}`}
@@ -740,7 +846,19 @@ const ApplicationsList = ({ applications, isLoading }) => {
                             sx={{ justifyContent: 'space-between', textTransform: 'none', borderRadius: 1.5 }}
                           >
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{`Step ${index + 1}: ${round.replace(' Results', '')}`}</span>
-                            {isDone ? <CheckCircle color="success" sx={{ fontSize: 18 }} /> : <RadioButtonUnchecked sx={{ fontSize: 18 }} />}
+                            {listed ? (
+                              <Tooltip title="You are listed in this round">
+                                <CheckCircle color="success" sx={{ fontSize: 18 }} />
+                              </Tooltip>
+                            ) : reachedByOverallStatus ? (
+                              <Tooltip title="Your overall status suggests this step, but this round list does not include you yet.">
+                                <WarningAmber color="warning" sx={{ fontSize: 18 }} />
+                              </Tooltip>
+                            ) : (
+                              <Tooltip title="You have not reached this step yet">
+                                <RadioButtonUnchecked sx={{ fontSize: 18 }} />
+                              </Tooltip>
+                            )}
                           </Button>
                         );
                       })
@@ -771,9 +889,9 @@ const ApplicationsList = ({ applications, isLoading }) => {
                       </Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                         <FormControl size="small" sx={{ minWidth: 140 }}>
-                          <InputLabel>Progress</InputLabel>
+                          <InputLabel>My Status</InputLabel>
                           <Select
-                            label="Progress"
+                            label="My Status"
                             value={progressValue}
                             onChange={(event) => {
                               setProgressByApp((prev) => ({ ...prev, [app.id]: event.target.value }));
@@ -788,9 +906,9 @@ const ApplicationsList = ({ applications, isLoading }) => {
                         </FormControl>
 
                         <FormControl size="small" sx={{ minWidth: 130 }}>
-                          <InputLabel>Filter</InputLabel>
+                          <InputLabel>Round Result</InputLabel>
                           <Select
-                            label="Filter"
+                            label="Round Result"
                             value={roundStatusFilterByApp[app.id] || 'all'}
                             onChange={(event) => {
                               setRoundStatusFilterByApp((prev) => ({ ...prev, [app.id]: event.target.value }));
@@ -798,22 +916,22 @@ const ApplicationsList = ({ applications, isLoading }) => {
                           >
                             <MenuItem value="all">All</MenuItem>
                             <MenuItem value="selected">Selected</MenuItem>
-                            <MenuItem value="rejected">Rejected</MenuItem>
-                            <MenuItem value="appeared">Appeared</MenuItem>
-                            <MenuItem value="cleared">Cleared</MenuItem>
+                            <MenuItem value="rejected">Not Selected</MenuItem>
+                            <MenuItem value="appeared">Participated</MenuItem>
+                            <MenuItem value="cleared">Passed</MenuItem>
                           </Select>
                         </FormControl>
 
                         <FormControl size="small" sx={{ minWidth: 130 }}>
-                          <InputLabel>Sort</InputLabel>
+                          <InputLabel>Sort By</InputLabel>
                           <Select
-                            label="Sort"
+                            label="Sort By"
                             value={roundSortByApp[app.id] || 'regd'}
                             onChange={(event) => {
                               setRoundSortByApp((prev) => ({ ...prev, [app.id]: event.target.value }));
                             }}
                           >
-                            <MenuItem value="regd">Regd No</MenuItem>
+                            <MenuItem value="regd">Registration No</MenuItem>
                             <MenuItem value="name">Name</MenuItem>
                             <MenuItem value="status">Status</MenuItem>
                           </Select>
@@ -823,15 +941,27 @@ const ApplicationsList = ({ applications, isLoading }) => {
                       </Box>
                     </Box>
 
+                    {(() => {
+                      const selectedMeta = getRoundMeta(app, selectedRound);
+                      const hasMismatch = Boolean(selectedMeta?.currentStudent?.reachedByOverallStatus) && !Boolean(selectedMeta?.currentStudent?.isListed);
+                      if (!hasMismatch) return null;
+
+                      return (
+                        <Alert severity="warning" sx={{ m: 1.2, mb: 0 }}>
+                          Your overall application status indicates this step is reached, but the published candidate list for this round does not include your row yet.
+                        </Alert>
+                      );
+                    })()}
+
                     <TableContainer sx={{ flex: 1 }}>
                       <Table size="small" stickyHeader>
                         <TableHead>
                           <TableRow>
-                            <TableCell>S.No</TableCell>
-                            <TableCell>Regd No</TableCell>
+                            <TableCell>No.</TableCell>
+                            <TableCell>Registration No</TableCell>
                             <TableCell>Name</TableCell>
                             <TableCell>Branch</TableCell>
-                            <TableCell>Status</TableCell>
+                            <TableCell>Round Result</TableCell>
                           </TableRow>
                         </TableHead>
                         <TableBody>
@@ -857,7 +987,7 @@ const ApplicationsList = ({ applications, isLoading }) => {
                                 <TableCell>
                                   <Chip
                                     size="small"
-                                    label={row.status}
+                                    label={getRoundStatusLabel(row.status)}
                                     color={row.status === 'Selected' ? 'success' : row.status === 'Rejected' ? 'error' : row.status === 'Appeared' ? 'primary' : 'default'}
                                     variant={row.status === 'Not Applied' || row.status === 'Withdrawn' ? 'outlined' : 'filled'}
                                   />

@@ -506,6 +506,34 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
     if applications.find_one({"email": email, "driveId": drive_db_id}):
         raise HTTPException(status_code=400, detail="Already applied")
 
+    education_snapshot = data.get("educationSnapshot") or (student_profile.get("education") if student_profile else {}) or {}
+
+    def has_value(value):
+        return str(value if value is not None else "").strip() != ""
+
+    required_education = [
+        education_snapshot.get("tenth", {}).get("board"),
+        education_snapshot.get("tenth", {}).get("school"),
+        education_snapshot.get("tenth", {}).get("year"),
+        education_snapshot.get("tenth", {}).get("percentage"),
+        education_snapshot.get("twelfth", {}).get("board"),
+        education_snapshot.get("twelfth", {}).get("school"),
+        education_snapshot.get("twelfth", {}).get("year"),
+        education_snapshot.get("twelfth", {}).get("percentage"),
+        education_snapshot.get("twelfth", {}).get("stream"),
+        education_snapshot.get("graduation", {}).get("college"),
+        education_snapshot.get("graduation", {}).get("branch"),
+        education_snapshot.get("graduation", {}).get("startYear"),
+        education_snapshot.get("graduation", {}).get("expectedGraduation"),
+        education_snapshot.get("graduation", {}).get("currentCgpa"),
+    ]
+
+    if not all(has_value(item) for item in required_education):
+        raise HTTPException(
+            status_code=400,
+            detail="Please complete SSC, Intermediate/Diploma and Graduation details before applying"
+        )
+
     # Save application with student details
     app_doc = {
         "email": email,
@@ -519,7 +547,12 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
         "status": "applied",
         "currentRound": "Applied",  # Track application progress
         "appliedAt": datetime.utcnow().isoformat(),
-        "appliedDate": datetime.utcnow()  # Add datetime object for sorting
+        "appliedDate": datetime.utcnow(),  # Add datetime object for sorting
+        "educationSnapshot": education_snapshot,
+        "documents": data.get("documents", []),
+        "agreedToTerms": bool(data.get("agreedToTerms", False)),
+        "selectedDocumentSources": data.get("selectedDocumentSources", {}),
+        "applicationSource": "student_portal"
     }
     
     # DEBUG: Log application data being saved

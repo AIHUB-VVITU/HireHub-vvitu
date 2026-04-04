@@ -406,10 +406,10 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
       queryClient.invalidateQueries(['eligible-students', drive.id]);
 
       // Redirect to application detail page if ID is returned
-      // Increased timeout to ensure database write completes
-      if (data?.applicationId) {
+      // Redirect to My Applications and auto-open the matching drive card
+      if (data?.driveId || drive?.id) {
         setTimeout(() => {
-          window.location.href = `/student/applications/${data.applicationId}`;
+          window.location.href = `/student/applications?openDrive=${data?.driveId || drive.id}`;
         }, 1000);
       }
     },
@@ -823,14 +823,14 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           borderBottom: expanded ? 0 : 1,
           borderColor: 'divider',
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '1.05fr 1.6fr 1.95fr auto' },
+          gridTemplateColumns: { xs: '1fr', lg: '1.05fr 1.35fr 2.15fr auto' },
           minHeight: { xs: 'auto', lg: 92 }
         })}
       >
         {/* COLUMN 1: Timeline Info (Inline Format) */}
         <Box
           sx={(theme) => ({
-            px: 1.5,
+            px: 1.15,
             py: 1.2,
             borderRight: { lg: 1 },
             borderColor: 'divider',
@@ -991,22 +991,22 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           })}
         >
           <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto' }}>
-            <Table size="small" sx={{ minWidth: 340, width: '100%', tableLayout: 'fixed' }}>
+            <Table size="small" sx={{ minWidth: 310, width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ px: 0.5, py: 0.4, width: 74, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
+                  <TableCell sx={{ px: 0.35, py: 0.35, width: 66, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
                     Metrics
                   </TableCell>
                   {allDepartments.map((dept) => (
                     <TableCell
                       key={dept}
                       align="center"
-                      sx={{ px: 0.4, py: 0.4, minWidth: 44, fontWeight: 600, fontSize: '0.65rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}
+                      sx={{ px: 0.2, py: 0.35, minWidth: 34, fontWeight: 600, fontSize: '0.62rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}
                     >
                       {dept}
                     </TableCell>
                   ))}
-                  <TableCell sx={{ px: 0.4, py: 0.4, width: 54, fontWeight: 700, fontSize: '0.6rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                  <TableCell sx={{ px: 0.25, py: 0.35, width: 44, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
                     Total
                   </TableCell>
                 </TableRow>
@@ -1027,10 +1027,10 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                     <TableRow key={metricKey}>
                       <TableCell
                         sx={(theme) => ({
-                          px: 0.5,
+                          px: 0.35,
                           py: 0.35,
                           fontWeight: 600,
-                          fontSize: '0.65rem',
+                          fontSize: '0.62rem',
                           color: `${color}.main`,
                           bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
                           borderColor: 'divider',
@@ -1044,10 +1044,10 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                           key={`${metricKey}-${dept}`}
                           align="center"
                           sx={(theme) => ({
-                            px: 0.4,
+                            px: 0.2,
                             py: 0.35,
                             fontWeight: 600,
-                            fontSize: '0.7rem',
+                            fontSize: '0.66rem',
                             color: `${color}.main`,
                             bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
                             borderColor: 'divider'
@@ -1059,10 +1059,10 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                       <TableCell
                         align="center"
                         sx={(theme) => ({
-                          px: 0.4,
+                          px: 0.25,
                           py: 0.35,
                           fontWeight: 700,
-                          fontSize: '0.7rem',
+                          fontSize: '0.66rem',
                           color: `${color}.main`,
                           bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
                           borderColor: 'divider'
@@ -1468,7 +1468,9 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                           size="small"
                           onClick={() => {
                             const application = applications?.find(app => app.driveId === drive.id);
-                            window.location.href = application ? `/student/applications/${application.id}` : '/student/applications';
+                            window.location.href = application
+                              ? `/student/applications?openApplication=${application.id}&openDrive=${drive.id}`
+                              : `/student/applications?openDrive=${drive.id}`;
                           }}
                         >
                           View Application
@@ -1643,7 +1645,9 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
               variant="outlined"
               onClick={() => {
                 const application = applications?.find(app => app.driveId === drive.id);
-                window.location.href = application ? `/student/applications/${application.id}` : '/student/applications';
+                window.location.href = application
+                  ? `/student/applications?openApplication=${application.id}&openDrive=${drive.id}`
+                  : `/student/applications?openDrive=${drive.id}`;
               }}
               sx={{ flex: 1 }}
             >

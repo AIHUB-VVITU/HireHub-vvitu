@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -21,14 +21,15 @@ import {
   Paper,
   Chip,
   CircularProgress,
-  Stack
+  Stack,
+  TextField,
+  Tooltip
 } from '@mui/material';
-import { CheckCircle, Warning, Upload as UploadIcon, OpenInNew, Description } from '@mui/icons-material';
+import Grid from '@mui/material/Grid';
+import { CheckCircle, Warning, Upload as UploadIcon, Description } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
 import { documentService } from '../../services/documentService';
-import { useNavigate } from 'react-router-dom';
-import ResumeUploadDialog from '../applications/ResumeUploadDialog';
+import { studentService } from '../../services/studentService';
 import toast from 'react-hot-toast';
 
 const normalizeList = (value) => {
@@ -49,14 +50,11 @@ const normalizeList = (value) => {
 };
 
 const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const fileInputsRef = useRef({});
   const [showTermsModal, setShowTermsModal] = useState(false);
-  const [resumeDialogOpen, setResumeDialogOpen] = useState(false);
-  const [selectedResume, setSelectedResume] = useState(null);
   const [uploadingDocs, setUploadingDocs] = useState({});
-  const [hasAutoSelectedResume, setHasAutoSelectedResume] = useState(false); // Track uploading state per document
+  const [selectedSourceByDoc, setSelectedSourceByDoc] = useState({});
   
   // Handle inert attribute properly when dialog opens/closes
   useEffect(() => {
@@ -73,6 +71,22 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
     };
   }, [open]);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [educationForm, setEducationForm] = useState({
+    tenthBoard: '',
+    tenthSchool: '',
+    tenthYear: '',
+    tenthPercentage: '',
+    twelfthBoard: '',
+    twelfthSchool: '',
+    twelfthYear: '',
+    twelfthPercentage: '',
+    twelfthStream: '',
+    graduationCollege: '',
+    graduationBranch: '',
+    graduationStartYear: '',
+    graduationExpectedYear: '',
+    graduationCgpa: ''
+  });
 
   const roleLabel = drive?.role || drive?.jobRole || 'Role Not Specified';
   const salaryLabel = drive?.salaryRange || (drive?.ctc ? `Rs.${drive.ctc} LPA` : 'Not specified');
@@ -84,19 +98,58 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
   );
   const descriptionLabel = drive?.description || drive?.jobDescription || 'No description provided.';
 
-  // ✅ NEW: Query drive-specific documents instead of all documents
-  const { data: documents = [], isLoading: documentsLoading } = useQuery({
+  const { data: profile } = useQuery({
+    queryKey: ['student-profile-for-apply-modal'],
+    queryFn: studentService.getProfile,
+    enabled: open,
+  });
+
+  useEffect(() => {
+    if (!open || !profile) return;
+
+    setEducationForm({
+      tenthBoard: profile?.education?.tenth?.board || '',
+      tenthSchool: profile?.education?.tenth?.school || '',
+      tenthYear: profile?.education?.tenth?.year || '',
+      tenthPercentage: profile?.education?.tenth?.percentage || '',
+      twelfthBoard: profile?.education?.twelfth?.board || '',
+      twelfthSchool: profile?.education?.twelfth?.school || '',
+      twelfthYear: profile?.education?.twelfth?.year || '',
+      twelfthPercentage: profile?.education?.twelfth?.percentage || '',
+      twelfthStream: profile?.education?.twelfth?.stream || '',
+      graduationCollege: profile?.education?.graduation?.college || '',
+      graduationBranch: profile?.education?.graduation?.branch || '',
+      graduationStartYear: profile?.education?.graduation?.startYear || '',
+      graduationExpectedYear: profile?.education?.graduation?.expectedGraduation || '',
+      graduationCgpa: profile?.education?.graduation?.currentCgpa || ''
+    });
+  }, [open, profile]);
+
+  // Drive-specific documents
+  const { data: driveDocuments = [] } = useQuery({
     queryKey: ['driveDocuments', drive?.id],
     queryFn: () => drive?.id ? documentService.getDocumentsForDrive(drive.id) : Promise.resolve([]),
     enabled: open && !!drive?.id
   });
 
-  // ✅ NEW: Mutation for uploading documents with driveId
+  // Profile-level reusable documents
+  const { data: allMyDocuments = [] } = useQuery({
+    queryKey: ['documents'],
+    queryFn: documentService.getMyDocuments,
+    enabled: open
+  });
+
+  const profileDocuments = Array.isArray(allMyDocuments)
+    ? allMyDocuments.filter((doc) => !doc.driveId)
+    : [];
+
   const uploadMutation = useMutation({
     mutationFn: ({ file, documentType, driveId }) => 
       documentService.uploadDocumentForDrive(file, documentType, driveId),
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries(['driveDocuments', drive?.id]);
+      queryClient.invalidateQueries(['documents']);
+      setSelectedSourceByDoc((prev) => ({ ...prev, [variables.documentType]: 'drive' }));
       toast.success(`${variables.documentType} uploaded successfully`);
       setUploadingDocs(prev => ({ ...prev, [variables.documentType]: false }));
     },
@@ -107,21 +160,43 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
     }
   });
 
-  // ✅ IMPROVED: Match documents by exact type for this drive
-  const documentStatus = normalizedRequiredDocuments.map(requiredDoc => {
-    const uploaded = documents.find(doc => {
-      const docType = (doc.documentType || '').toLowerCase().trim();
-      const reqDoc = requiredDoc.toLowerCase().trim();
+  const matchDocument = (list, requiredDoc) => {
+    if (!Array.isArray(list)) return null;
+    const reqDoc = String(requiredDoc || '').toLowerCase().trim();
+    return list.find((doc) => {
+      const docType = String(doc.documentType || '').toLowerCase().trim();
       return docType === reqDoc || docType.includes(reqDoc) || reqDoc.includes(docType);
-    });
+    }) || null;
+  };
+
+  const documentStatus = normalizedRequiredDocuments.map((requiredDoc) => {
+    const driveDoc = matchDocument(driveDocuments, requiredDoc);
+    const profileDoc = matchDocument(profileDocuments, requiredDoc);
 
     return {
       name: requiredDoc,
-      uploaded: !!uploaded,
-      verified: uploaded?.verificationStatus === 'Verified',
-      document: uploaded
+      driveDoc,
+      profileDoc,
+      hasDriveDoc: !!driveDoc,
+      hasProfileDoc: !!profileDoc
     };
-  }) || [];
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    setSelectedSourceByDoc((prev) => {
+      const next = { ...prev };
+      documentStatus.forEach((doc) => {
+        if (next[doc.name]) return;
+        if (doc.hasDriveDoc) {
+          next[doc.name] = 'drive';
+        } else if (doc.hasProfileDoc) {
+          next[doc.name] = 'profile';
+        }
+      });
+      return next;
+    });
+  }, [open, JSON.stringify(documentStatus.map((d) => ({ n: d.name, d: d.hasDriveDoc, p: d.hasProfileDoc }))) ]);
 
   // ✅ NEW: Handle file selection and upload
   const handleFileSelect = async (documentType, event) => {
@@ -137,72 +212,73 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
     });
   };
 
-  // Check if resume is required
-  const resumeRequired = normalizedRequiredDocuments.some(doc => 
-    ['resume', 'cv'].some(type => doc.toLowerCase().includes(type))
-  );
-
-  // Calculate if all documents are ready (uploaded OR selected for resume)
-  const allDocumentsReady = documentStatus.every(doc => {
-    const isResume = ['resume', 'cv'].some(type => 
-      doc.name.toLowerCase().includes(type.toLowerCase())
-    );
-    return isResume ? !!selectedResume : doc.uploaded;
+  const allDocumentsReady = documentStatus.every((doc) => {
+    const source = selectedSourceByDoc[doc.name];
+    if (source === 'drive') return doc.hasDriveDoc;
+    if (source === 'profile') return doc.hasProfileDoc;
+    return false;
   });
 
-  const missingDocuments = documentStatus.filter(doc => {
-    const isResume = ['resume', 'cv'].some(type => 
-      doc.name.toLowerCase().includes(type.toLowerCase())
-    );
-    return isResume ? !selectedResume : !doc.uploaded;
+  const missingDocuments = documentStatus.filter((doc) => {
+    const source = selectedSourceByDoc[doc.name];
+    if (source === 'drive') return !doc.hasDriveDoc;
+    if (source === 'profile') return !doc.hasProfileDoc;
+    return true;
   });
 
-  // Find profile resume
-  const profileResume = documents.find(doc => 
-    ['resume', 'cv'].some(type => 
-      (doc.documentType || '').toLowerCase().includes(type.toLowerCase())
-    )
-  );
+  const isNonEmpty = (value) => String(value ?? '').trim().length > 0;
+  const educationFields = [
+    'tenthBoard',
+    'tenthSchool',
+    'tenthYear',
+    'tenthPercentage',
+    'twelfthBoard',
+    'twelfthSchool',
+    'twelfthYear',
+    'twelfthPercentage',
+    'twelfthStream',
+    'graduationCollege',
+    'graduationBranch',
+    'graduationStartYear',
+    'graduationExpectedYear',
+    'graduationCgpa',
+  ];
+  const missingEducationFields = educationFields.filter((field) => !isNonEmpty(educationForm[field]));
+  const isEducationReady = missingEducationFields.length === 0;
 
-  // Auto-select existing resume when modal opens (only once)
-  useEffect(() => {
-    if (open && !hasAutoSelectedResume && profileResume) {
-      setSelectedResume({
-        option: 'drive-specific',
-        document: profileResume,
-        driveId: drive?.id
-      });
-      setHasAutoSelectedResume(true);
-    }
-  }, [open, profileResume, drive?.id, hasAutoSelectedResume]);
-
-  // Reset auto-selection flag when modal closes
-  useEffect(() => {
-    if (!open) {
-      setHasAutoSelectedResume(false);
-    }
-  }, [open]);
-
-  // Handle resume selection
-  const handleResumeSubmit = (resumeData) => {
-    setSelectedResume(resumeData);
-    setResumeDialogOpen(false);
-    toast.success('Resume selected successfully');
+  const educationSnapshot = {
+    tenth: {
+      board: educationForm.tenthBoard,
+      school: educationForm.tenthSchool,
+      year: educationForm.tenthYear,
+      percentage: educationForm.tenthPercentage,
+    },
+    twelfth: {
+      board: educationForm.twelfthBoard,
+      school: educationForm.twelfthSchool,
+      year: educationForm.twelfthYear,
+      percentage: educationForm.twelfthPercentage,
+      stream: educationForm.twelfthStream,
+    },
+    graduation: {
+      college: educationForm.graduationCollege,
+      branch: educationForm.graduationBranch,
+      startYear: educationForm.graduationStartYear,
+      expectedGraduation: educationForm.graduationExpectedYear,
+      currentCgpa: educationForm.graduationCgpa,
+    },
   };
 
   const handleApply = () => {
-    // Validate resume selection if required
-    if (resumeRequired && !selectedResume) {
-      toast.error('Please select a resume to continue');
-      setResumeDialogOpen(true);
-      return;
-    }
-
     onApply({
       driveId: drive?.id,
-      documents: documentStatus.filter(d => d.uploaded).map(d => d.name),
+      documents: documentStatus.map((d) => ({
+        name: d.name,
+        source: selectedSourceByDoc[d.name] || null
+      })),
       agreedToTerms,
-      resume: selectedResume // Include resume data
+      selectedDocumentSources: selectedSourceByDoc,
+      educationSnapshot
     });
   };
 
@@ -301,7 +377,7 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
 
         {!allDocumentsReady && (
           <Alert severity="warning" sx={{ my: 2 }}>
-            {missingDocuments.length} document{missingDocuments.length > 1 ? 's' : ''} missing. {resumeRequired ? 'Upload or select' : 'Upload'} them below to apply.
+            {missingDocuments.length} document{missingDocuments.length > 1 ? 's' : ''} pending. For each required document choose Profile or Drive-specific and ensure it is available.
           </Alert>
         )}
 
@@ -313,111 +389,71 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
 
         <List dense>
           {documentStatus.map((doc, index) => {
-            // Check if this is a Resume document
-            const isResume = ['resume', 'cv'].some(type => 
-              doc.name.toLowerCase().includes(type.toLowerCase())
-            );
+            const source = selectedSourceByDoc[doc.name] || '';
+            const currentDoc = source === 'drive' ? doc.driveDoc : source === 'profile' ? doc.profileDoc : null;
+            const isVerified = currentDoc?.verificationStatus === 'Verified';
 
             return (
               <ListItem 
                 key={`doc-status-${doc.name}`}
                 sx={{ py: 1.5 }}
                 secondaryAction={
-                  isResume ? (
-                    // Resume: Show Select button instead of Upload
-                    selectedResume ? (
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Chip 
-                          label="Selected" 
-                          color="success"
-                          size="small"
-                        />
-                        <Button
-                          variant="outlined"
-                          size="small"
-                          onClick={() => setResumeDialogOpen(true)}
-                          sx={{ textTransform: 'none' }}
-                        >
-                          Change
-                        </Button>
-                      </Stack>
-                    ) : (
+                  <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+                    <Tooltip title={doc.hasProfileDoc ? 'Use reusable profile document' : 'No profile document found for this type'}>
                       <Button
-                        variant="contained"
+                        variant={source === 'profile' ? 'contained' : 'outlined'}
                         size="small"
-                        startIcon={<Description />}
-                        onClick={() => setResumeDialogOpen(true)}
+                        onClick={() => setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'profile' }))}
+                        disabled={!doc.hasProfileDoc}
                         sx={{ textTransform: 'none' }}
                       >
-                        Select
+                        Use Profile
                       </Button>
-                    )
-                  ) : (
-                    // Other documents: Show Upload button
-                    !doc.uploaded ? (
-                      <>
-                        <input
-                          ref={el => fileInputsRef.current[doc.name] = el}
-                          type="file"
-                          hidden
-                          accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                          onChange={(e) => handleFileSelect(doc.name, e)}
-                        />
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={uploadingDocs[doc.name] ? <CircularProgress size={16} color="inherit" /> : <UploadIcon />}
-                          onClick={() => fileInputsRef.current[doc.name]?.click()}
-                          disabled={uploadingDocs[doc.name]}
-                          sx={{ textTransform: 'none' }}
-                        >
-                          {uploadingDocs[doc.name] ? 'Uploading...' : 'Upload'}
-                        </Button>
-                      </>
-                    ) : (
-                      <Chip 
-                        label={doc.verified ? 'Verified' : 'Uploaded'} 
-                        color={doc.verified ? 'success' : 'warning'}
+                    </Tooltip>
+
+                    <input
+                      ref={el => fileInputsRef.current[doc.name] = el}
+                      type="file"
+                      hidden
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                      onChange={(e) => handleFileSelect(doc.name, e)}
+                    />
+                    <Button
+                      variant={source === 'drive' ? 'contained' : 'outlined'}
+                      size="small"
+                      startIcon={uploadingDocs[doc.name] ? <CircularProgress size={16} color="inherit" /> : <UploadIcon />}
+                      onClick={() => {
+                        setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'drive' }));
+                        fileInputsRef.current[doc.name]?.click();
+                      }}
+                      disabled={uploadingDocs[doc.name]}
+                      sx={{ textTransform: 'none' }}
+                    >
+                      {uploadingDocs[doc.name] ? 'Uploading...' : doc.hasDriveDoc ? 'Replace Drive Doc' : 'Upload Drive Doc'}
+                    </Button>
+
+                    {source && currentDoc && (
+                      <Chip
+                        label={isVerified ? 'Verified' : 'Uploaded'}
+                        color={isVerified ? 'success' : 'warning'}
                         size="small"
                       />
-                    )
-                  )
+                    )}
+                  </Stack>
                 }
               >
                 <ListItemIcon>
-                  {isResume ? (
-                    selectedResume ? (
-                      <CheckCircle color="success" />
-                    ) : (
-                      <Warning color="error" />
-                    )
+                  {source && currentDoc ? (
+                    <CheckCircle color={isVerified ? 'success' : 'warning'} />
                   ) : (
-                    doc.uploaded ? (
-                      <CheckCircle color={doc.verified ? 'success' : 'warning'} />
-                    ) : (
-                      <Warning color="error" />
-                    )
+                    <Warning color="error" />
                   )}
                 </ListItemIcon>
                 <ListItemText
                   primary={doc.name}
-                  secondary={
-                    isResume ? (
-                      selectedResume ? (
-                        selectedResume.option === 'profile' ? 'Profile Resume Selected' : 
-                        selectedResume.option === 'drive-specific' ? 'Existing Resume Selected' : 
-                        `Selected: ${selectedResume.file?.name || 'Resume'}`
-                      ) : (
-                        'Not Uploaded - Click Select button'
-                      )
-                    ) : (
-                      doc.uploaded
-                        ? doc.verified
-                          ? 'Uploaded and Verified'
-                          : 'Uploaded (Pending Verification)'
-                        : 'Not Uploaded - Click Upload button'
-                    )
-                  }
+                  secondary={source && currentDoc
+                    ? `${source === 'profile' ? 'Using profile document' : 'Using drive-specific document'}${isVerified ? ' (Verified)' : ' (Pending Verification)'}`
+                    : 'Choose Profile or upload Drive-specific document'}
                 />
               </ListItem>
             );
@@ -425,6 +461,76 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
         </List>
 
         <Divider sx={{ my: 2 }} />
+
+        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+          Education Details (Mandatory)
+        </Typography>
+
+        {!isEducationReady && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Please complete SSC, Intermediate/Diploma, and Graduation details to continue.
+          </Alert>
+        )}
+
+        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>10th / SSC</Typography>
+          <Grid container spacing={1.5}>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="Board" value={educationForm.tenthBoard} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthBoard: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="School Name" value={educationForm.tenthSchool} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthSchool: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="Passing Year" type="number" value={educationForm.tenthYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthYear: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="Percentage / CGPA" value={educationForm.tenthPercentage} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthPercentage: e.target.value }))} />
+            </Grid>
+          </Grid>
+
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 2, mb: 1 }}>12th / Intermediate / Diploma</Typography>
+          <Grid container spacing={1.5}>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="Board" value={educationForm.twelfthBoard} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthBoard: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="School / College" value={educationForm.twelfthSchool} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthSchool: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField fullWidth label="Passing Year" type="number" value={educationForm.twelfthYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthYear: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField fullWidth label="Percentage / CGPA" value={educationForm.twelfthPercentage} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthPercentage: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField fullWidth label="Stream" value={educationForm.twelfthStream} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthStream: e.target.value }))} />
+            </Grid>
+          </Grid>
+
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 2, mb: 1 }}>Graduation</Typography>
+          <Grid container spacing={1.5}>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="College / University" value={educationForm.graduationCollege} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationCollege: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TextField fullWidth label="Branch / Specialization" value={educationForm.graduationBranch} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationBranch: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField fullWidth label="Start Year" type="number" value={educationForm.graduationStartYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationStartYear: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField fullWidth label="Expected Graduation" type="number" value={educationForm.graduationExpectedYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationExpectedYear: e.target.value }))} />
+            </Grid>
+            <Grid size={{ xs: 12, md: 4 }}>
+              <TextField fullWidth label="Current CGPA" value={educationForm.graduationCgpa} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationCgpa: e.target.value }))} />
+            </Grid>
+          </Grid>
+
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
+            This education snapshot is saved with this application, similar to real internship/placement portals.
+          </Typography>
+        </Paper>
 
         <ListItem sx={{ px: 0 }}>
           <Checkbox
@@ -463,6 +569,7 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
           disabled={
             !agreedToTerms || 
             !allDocumentsReady ||
+            !isEducationReady ||
             isLoading
           }
         >
@@ -520,15 +627,6 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
         </DialogActions>
       </Dialog>
 
-      {/* Resume Upload Dialog */}
-      <ResumeUploadDialog
-        open={resumeDialogOpen}
-        onClose={() => setResumeDialogOpen(false)}
-        onSubmit={handleResumeSubmit}
-        drive={drive}
-        isLoading={false}
-        allowUpdate={true}
-      />
     </Dialog>
   );
 };

@@ -11,7 +11,6 @@ import {
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  Notifications as NotificationsIcon,
   Search as SearchIcon,
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
@@ -23,7 +22,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeContext } from '../../context/ThemeContext';
 import { studentService } from '../../services/studentService';
-import NotificationDropdown from '../notifications/NotificationDropdown';
 
 const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
   const navigate = useNavigate();
@@ -60,8 +58,6 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
   const handleSignIn = () => {
     navigate('/select-role');
   };
-
-  // Notifications are handled via NotificationDropdown
 
   return (
     <AppBar
@@ -121,9 +117,6 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
             </Tooltip>
           )}
 
-          {/* Notifications dropdown - only for logged-in users */}
-          {user && <NotificationDropdown />}
-
           {/* User Actions */}
           {user ? (
             <>
@@ -163,15 +156,16 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
               <Tooltip title="Logout">
                 <Button
                   variant="outlined"
-                  color="inherit"
+                  color="error"
                   onClick={handleLogout}
                   startIcon={<LogoutIcon />}
                   sx={{
                     ml: 1,
-                    borderColor: 'rgba(255, 255, 255, 0.3)',
+                    borderColor: 'error.main',
+                    color: 'error.light',
                     '&:hover': {
-                      borderColor: 'rgba(255, 255, 255, 0.5)',
-                      bgcolor: 'rgba(255, 255, 255, 0.1)'
+                      borderColor: 'error.light',
+                      bgcolor: 'rgba(244, 67, 54, 0.16)'
                     }
                   }}
                 >

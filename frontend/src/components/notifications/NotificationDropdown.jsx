@@ -17,8 +17,7 @@ import {
   Assignment,
   Announcement,
   Event,
-  CheckCircle,
-  Settings
+  CheckCircle
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -134,15 +133,7 @@ const NotificationDropdown = () => {
         }}
       >
         <Typography variant="h6">Notifications</Typography>
-        <IconButton
-          size="small"
-          onClick={() => {
-            navigate('/student/notifications');
-            setAnchorEl(null);
-          }}
-        >
-        <Settings fontSize="small" />
-        </IconButton>
+        <Box sx={{ width: 24 }} />
     </Box>
 
     <Divider />
@@ -206,21 +197,7 @@ const NotificationDropdown = () => {
       )),
 
       // 🔹 Divider
-      <Divider key="divider" />,
-
-      // 🔹 Footer button
-      <Box key="footer" sx={{ p: 1 }}>
-        <Button
-          fullWidth
-          size="small"
-          onClick={() => {
-            navigate('/student/notifications');
-            setAnchorEl(null);
-          }}
-        >
-          View All Notifications
-        </Button>
-      </Box>
+      <Divider key="divider" />
     ]
   )}
 </Menu>
