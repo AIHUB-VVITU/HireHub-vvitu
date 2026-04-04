@@ -10,7 +10,7 @@ import {
 } from '@mui/material';
 import { Add, Close } from '@mui/icons-material';
 
-const SkillsManager = ({ skills = [], onSkillsChange }) => {
+const SkillsManager = ({ skills = [], onSkillsChange, readOnly = false }) => {
   const [newSkill, setNewSkill] = useState('');
 
   const handleAddSkill = () => {
@@ -45,24 +45,25 @@ const SkillsManager = ({ skills = [], onSkillsChange }) => {
         Skills
       </Typography>
 
-      {/* Add Skill Input */}
-      <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
-        <TextField
-          fullWidth
-          size="small"
-          placeholder="Add a skill (e.g., React, Python)"
-          value={newSkill}
-          onChange={(e) => setNewSkill(e.target.value)}
-          onKeyPress={handleKeyPress}
-        />
-        <IconButton
-          color="primary"
-          onClick={handleAddSkill}
-          disabled={!newSkill.trim()}
-        >
-          <Add />
-        </IconButton>
-      </Box>
+      {!readOnly && (
+        <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
+          <TextField
+            fullWidth
+            size="small"
+            placeholder="Add a skill (e.g., React, Python)"
+            value={newSkill}
+            onChange={(e) => setNewSkill(e.target.value)}
+            onKeyPress={handleKeyPress}
+          />
+          <IconButton
+            color="primary"
+            onClick={handleAddSkill}
+            disabled={!newSkill.trim()}
+          >
+            <Add />
+          </IconButton>
+        </Box>
+      )}
 
       {/* Current Skills */}
       {skills.length > 0 && (
@@ -75,8 +76,8 @@ const SkillsManager = ({ skills = [], onSkillsChange }) => {
               <Chip
                 key={`skill-${skill}`}
                 label={skill}
-                onDelete={() => handleDeleteSkill(skill)}
-                deleteIcon={<Close />}
+                onDelete={readOnly ? undefined : () => handleDeleteSkill(skill)}
+                deleteIcon={readOnly ? undefined : <Close />}
                 color="primary"
                 variant="filled"
                 sx={{ mb: 1 }}
@@ -86,8 +87,7 @@ const SkillsManager = ({ skills = [], onSkillsChange }) => {
         </Box>
       )}
 
-      {/* Suggested Skills */}
-      {suggestedSkills.length > 0 && (
+      {!readOnly && suggestedSkills.length > 0 && (
         <Box>
           <Typography variant="subtitle2" color="text.secondary" gutterBottom>
             Suggested Skills (click to add)

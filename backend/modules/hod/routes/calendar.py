@@ -5,8 +5,9 @@ Handles department events, drive schedules, and interview management
 
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from bson import ObjectId
+import re
 
 from shared.core.database import db
 from shared.middleware.auth import require_hod
@@ -18,6 +19,41 @@ calendar_events = db["calendar_events"]
 profiles = db["profiles"]
 users = db["users"]
 drives = db["drives"]
+
+
+def parse_datetime(value):
+    def to_naive_utc(dt: datetime) -> datetime:
+        if dt.tzinfo is not None and dt.utcoffset() is not None:
+            return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
+
+    if isinstance(value, datetime):
+        return to_naive_utc(value)
+    if value is None:
+        return None
+
+    text = str(value).strip()
+    if not text:
+        return None
+
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return to_naive_utc(parsed)
+    except Exception:
+        return None
+
+
+def normalize_event_type(raw_type: object) -> str:
+    value = str(raw_type or "").lower().strip()
+    if value in {"interview", "session"}:
+        return "Interview"
+    if value in {"deadline", "blocked"}:
+        return "Deadline"
+    if value in {"meeting", "drive"}:
+        return "Drive"
+    if value in {"important", "announcement"}:
+        return "Announcement"
+    return "Announcement"
 
 @router.get("/events")
 async def get_hod_events(
@@ -31,32 +67,46 @@ async def get_hod_events(
     Includes interviews, deadlines, meetings, and important dates
     """
     try:
-        hod_id = current_user.get("sub")
         department = current_user.get("department", "")
+        start_dt = parse_datetime(start_date) if start_date else None
+        end_dt = parse_datetime(end_date) if end_date else None
 
         # Build query
         query = {
-            "department": department,
-            "eventType": {"$in": ["interview", "deadline", "meeting", "important"]}
+            "$or": [
+                {"department": department},
+                {"branch": department},
+            ]
         }
 
-        # Add event type filter if provided
-        if event_type:
-            query["eventType"] = event_type
-
         # Add date range filter if provided
-        if start_date and end_date:
+        if start_dt and end_dt:
             query["startTime"] = {
-                "$gte": datetime.fromisoformat(start_date),
-                "$lte": datetime.fromisoformat(end_date)
+                "$gte": start_dt,
+                "$lte": end_dt,
             }
 
         # Fetch events
         events = list(calendar_events.find(query).sort("startTime", 1))
 
+        allowed_types = {normalize_event_type(event_type)} if event_type else {
+            "Interview",
+            "Drive",
+            "Deadline",
+            "Announcement",
+        }
+
+        events = [
+            event for event in events
+            if normalize_event_type(event.get("eventType") or event.get("type")) in allowed_types
+        ]
+
         # Convert ObjectId to string and enrich with drive info
         for event in events:
             event["_id"] = str(event["_id"])
+            normalized_type = normalize_event_type(event.get("eventType") or event.get("type"))
+            event["type"] = normalized_type
+            event["eventType"] = normalized_type.lower()
             if "driveId" in event and event["driveId"]:
                 drive = drives.find_one({"_id": ObjectId(event["driveId"])})
                 if drive:

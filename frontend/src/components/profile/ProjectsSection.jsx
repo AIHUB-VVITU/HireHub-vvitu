@@ -26,7 +26,7 @@ import { Add, Edit, Delete, GitHub, Language, Close } from '@mui/icons-material'
 import { useForm, Controller } from 'react-hook-form';
 import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 
-const ProjectCard = ({ project, onEdit, onDelete }) => {
+const ProjectCard = ({ project, onEdit, onDelete, readOnly = false }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ flexGrow: 1 }}>
@@ -44,14 +44,16 @@ const ProjectCard = ({ project, onEdit, onDelete }) => {
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
                 {project.title}
               </Typography>
-              <Box>
-                <IconButton size="small" onClick={() => onEdit(project)}>
-                  <Edit fontSize="small" />
-                </IconButton>
-                <IconButton size="small" color="error" onClick={() => onDelete(project.id)}>
-                  <Delete fontSize="small" />
-                </IconButton>
-              </Box>
+              {!readOnly && (
+                <Box>
+                  <IconButton size="small" onClick={() => onEdit(project)}>
+                    <Edit fontSize="small" />
+                  </IconButton>
+                  <IconButton size="small" color="error" onClick={() => onDelete(project.id)}>
+                    <Delete fontSize="small" />
+                  </IconButton>
+                </Box>
+              )}
             </Box>
           </Box>
         </Box>
@@ -486,7 +488,7 @@ const ProjectDialog = ({ open, onClose, onSave, project, isLoading }) => {
   );
 };
 
-const ProjectsSection = ({ projects = [], onAdd, onUpdate, onDelete, isLoading }) => {
+const ProjectsSection = ({ projects = [], onAdd, onUpdate, onDelete, isLoading, readOnly = false }) => {
   const theme = useTheme();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
@@ -525,14 +527,16 @@ const ProjectsSection = ({ projects = [], onAdd, onUpdate, onDelete, isLoading }
         <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1.1rem' }}>
           Projects
         </Typography>
-        <Button
-          variant="contained"
-          startIcon={<Add />}
-          onClick={() => setDialogOpen(true)}
-          size="small"
-        >
-          Add Project
-        </Button>
+        {!readOnly && (
+          <Button
+            variant="contained"
+            startIcon={<Add />}
+            onClick={() => setDialogOpen(true)}
+            size="small"
+          >
+            Add Project
+          </Button>
+        )}
       </Box>
 
       <Divider sx={{ mb: 2 }} />
@@ -549,19 +553,22 @@ const ProjectsSection = ({ projects = [], onAdd, onUpdate, onDelete, isLoading }
                 project={project}
                 onEdit={handleEdit}
                 onDelete={onDelete}
+                readOnly={readOnly}
               />
             </Grid>
           ))}
         </Grid>
       )}
 
-      <ProjectDialog
-        open={dialogOpen}
-        onClose={handleClose}
-        onSave={handleSave}
-        project={editingProject}
-        isLoading={isLoading}
-      />
+      {!readOnly && (
+        <ProjectDialog
+          open={dialogOpen}
+          onClose={handleClose}
+          onSave={handleSave}
+          project={editingProject}
+          isLoading={isLoading}
+        />
+      )}
     </Paper>
   );
 };

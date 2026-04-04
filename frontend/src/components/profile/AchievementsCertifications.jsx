@@ -25,7 +25,7 @@ import { Add, Delete, EmojiEvents, VerifiedUser, Edit } from '@mui/icons-materia
 import { useForm, Controller } from 'react-hook-form';
 import { elevatedSurfaceStyle } from '../../theme/designSystem';
 
-const AchievementCard = ({ achievement, onEdit, onDelete }) => {
+const AchievementCard = ({ achievement, onEdit, onDelete, readOnly = false }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), mb: 0, height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flexGrow: 1 }}>
@@ -56,21 +56,23 @@ const AchievementCard = ({ achievement, onEdit, onDelete }) => {
               )}
             </Box>
           </Box>
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
-            <IconButton size="small" onClick={() => onEdit(achievement)}>
-              <Edit fontSize="small" />
-            </IconButton>
-            <IconButton size="small" color="error" onClick={() => onDelete(achievement.id)}>
-              <Delete fontSize="small" />
-            </IconButton>
-          </Box>
+          {!readOnly && (
+            <Box sx={{ display: 'flex', gap: 0.5 }}>
+              <IconButton size="small" onClick={() => onEdit(achievement)}>
+                <Edit fontSize="small" />
+              </IconButton>
+              <IconButton size="small" color="error" onClick={() => onDelete(achievement.id)}>
+                <Delete fontSize="small" />
+              </IconButton>
+            </Box>
+          )}
         </Box>
       </CardContent>
     </Card>
   );
 };
 
-const CertificationCard = ({ certification, onEdit, onDelete }) => {
+const CertificationCard = ({ certification, onEdit, onDelete, readOnly = false }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), mb: 0, height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flexGrow: 1 }}>
@@ -108,14 +110,16 @@ const CertificationCard = ({ certification, onEdit, onDelete }) => {
               </Stack>
             </Box>
           </Box>
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
-            <IconButton size="small" onClick={() => onEdit(certification)}>
-              <Edit fontSize="small" />
-            </IconButton>
-            <IconButton size="small" color="error" onClick={() => onDelete(certification.id)}>
-              <Delete fontSize="small" />
-            </IconButton>
-          </Box>
+          {!readOnly && (
+            <Box sx={{ display: 'flex', gap: 0.5 }}>
+              <IconButton size="small" onClick={() => onEdit(certification)}>
+                <Edit fontSize="small" />
+              </IconButton>
+              <IconButton size="small" color="error" onClick={() => onDelete(certification.id)}>
+                <Delete fontSize="small" />
+              </IconButton>
+            </Box>
+          )}
         </Box>
       </CardContent>
     </Card>
@@ -508,7 +512,8 @@ const AchievementsCertifications = ({
   onAddCertification,
   onUpdateCertification,
   onDeleteCertification,
-  isLoading
+  isLoading,
+  readOnly = false
 }) => {
   const theme = useTheme();
   const [tabValue, setTabValue] = useState(0);
@@ -608,9 +613,11 @@ const AchievementsCertifications = ({
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1.1rem' }}>
               Achievements
             </Typography>
-            <Button variant="contained" startIcon={<Add />} onClick={() => setAchievementDialogOpen(true)} size="small">
-              Add Achievement
-            </Button>
+            {!readOnly && (
+              <Button variant="contained" startIcon={<Add />} onClick={() => setAchievementDialogOpen(true)} size="small">
+                Add Achievement
+              </Button>
+            )}
           </Box>
 
           {uniqueAchievements.length === 0 ? (
@@ -623,6 +630,7 @@ const AchievementsCertifications = ({
                     achievement={achievement}
                     onEdit={handleEditAchievement}
                     onDelete={() => handleDeleteClick(achievement, 'achievement')}
+                    readOnly={readOnly}
                   />
                 </Grid>
               ))}
@@ -637,9 +645,11 @@ const AchievementsCertifications = ({
             <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1.1rem' }}>
               Certifications
             </Typography>
-            <Button variant="contained" startIcon={<Add />} onClick={() => setCertificationDialogOpen(true)} size="small">
-              Add Certification
-            </Button>
+            {!readOnly && (
+              <Button variant="contained" startIcon={<Add />} onClick={() => setCertificationDialogOpen(true)} size="small">
+                Add Certification
+              </Button>
+            )}
           </Box>
 
           {uniqueCertifications.length === 0 ? (
@@ -652,6 +662,7 @@ const AchievementsCertifications = ({
                     certification={certification}
                     onEdit={handleEditCertification}
                     onDelete={() => handleDeleteClick(certification, 'certification')}
+                    readOnly={readOnly}
                   />
                 </Grid>
               ))}
@@ -660,36 +671,40 @@ const AchievementsCertifications = ({
         </Box>
       )}
 
-      <AchievementDialog
-        open={achievementDialogOpen}
-        onClose={handleCloseAchievementDialog}
-        onSave={handleSaveAchievement}
-        achievement={editingAchievement}
-        isLoading={isLoading}
-      />
+      {!readOnly && (
+        <>
+          <AchievementDialog
+            open={achievementDialogOpen}
+            onClose={handleCloseAchievementDialog}
+            onSave={handleSaveAchievement}
+            achievement={editingAchievement}
+            isLoading={isLoading}
+          />
 
-      <CertificationDialog
-        open={certificationDialogOpen}
-        onClose={handleCloseCertificationDialog}
-        onSave={handleSaveCertification}
-        certification={editingCertification}
-        isLoading={isLoading}
-      />
+          <CertificationDialog
+            open={certificationDialogOpen}
+            onClose={handleCloseCertificationDialog}
+            onSave={handleSaveCertification}
+            certification={editingCertification}
+            isLoading={isLoading}
+          />
 
-      <Dialog open={deleteConfirmOpen} onClose={() => setDeleteConfirmOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Confirm Deletion</DialogTitle>
-        <DialogContent>
-          <Typography>
-            Are you sure you want to delete this {deleteType}? This action cannot be undone.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteConfirmOpen(false)}>Cancel</Button>
-          <Button onClick={handleConfirmDelete} color="error" variant="contained">
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+          <Dialog open={deleteConfirmOpen} onClose={() => setDeleteConfirmOpen(false)} maxWidth="xs" fullWidth>
+            <DialogTitle>Confirm Deletion</DialogTitle>
+            <DialogContent>
+              <Typography>
+                Are you sure you want to delete this {deleteType}? This action cannot be undone.
+              </Typography>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setDeleteConfirmOpen(false)}>Cancel</Button>
+              <Button onClick={handleConfirmDelete} color="error" variant="contained">
+                Delete
+              </Button>
+            </DialogActions>
+          </Dialog>
+        </>
+      )}
     </Paper>
   );
 };

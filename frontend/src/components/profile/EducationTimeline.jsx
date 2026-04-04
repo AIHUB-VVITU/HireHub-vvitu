@@ -36,7 +36,7 @@ import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSy
 
 const BOARD_OPTIONS = ['CBSE', 'ICSE', 'CISCE', 'NIOS', 'State Board', 'Other'];
 
-const EducationTimeline = ({ education = {}, onUpdate, isLoading }) => {
+const EducationTimeline = ({ education = {}, onUpdate, isLoading, readOnly = false }) => {
   const theme = useTheme();
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -317,14 +317,16 @@ const EducationTimeline = ({ education = {}, onUpdate, isLoading }) => {
             <ToggleButton value="cards">Cards</ToggleButton>
             <ToggleButton value="table">Table</ToggleButton>
           </ToggleButtonGroup>
-          <Button
-            variant="outlined"
-            startIcon={<Edit />}
-            onClick={() => setDialogOpen(true)}
-            size="small"
-          >
-            Edit Education
-          </Button>
+          {!readOnly && (
+            <Button
+              variant="outlined"
+              startIcon={<Edit />}
+              onClick={() => setDialogOpen(true)}
+              size="small"
+            >
+              Edit Education
+            </Button>
+          )}
         </Stack>
       </Box>
 
@@ -532,7 +534,7 @@ const EducationTimeline = ({ education = {}, onUpdate, isLoading }) => {
         </TableContainer>
       )}
 
-      {/* Edit Dialog */}
+      {!readOnly && (
       <Dialog 
         open={dialogOpen} 
         onClose={handleClose} 
@@ -813,6 +815,7 @@ const EducationTimeline = ({ education = {}, onUpdate, isLoading }) => {
           </Button>
         </DialogActions>
       </Dialog>
+      )}
     </Paper>
   );
 };

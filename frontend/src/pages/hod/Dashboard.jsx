@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Container,
   Typography,
@@ -6,17 +7,11 @@ import {
   Grid,
   Card,
   CardContent,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
   Chip,
   CircularProgress,
   Alert,
-  LinearProgress
+  LinearProgress,
+  useTheme
 } from '@mui/material';
 import {
   School as SchoolIcon,
@@ -24,7 +19,9 @@ import {
   CheckCircle as CheckCircleIcon,
   PendingActions as PendingIcon,
   SupervisorAccount as SupervisorAccountIcon,
-  Business as BusinessIcon
+  Business as BusinessIcon,
+  Forum as ForumIcon,
+  ArrowForward as ArrowForwardIcon
 } from '@mui/icons-material';
 import { getHODDashboard } from '../../services/hodService';
 import toast from 'react-hot-toast';
@@ -34,13 +31,12 @@ import {
   SPACING,
   BORDERS,
   TYPOGRAPHY_SCALE,
-  STATUS_COLORS,
-  getStatusColor,
   statsCardItemStyle,
-  tableContainerStyle
 } from '../../theme/designSystem';
 
 export default function Dashboard() {
+  const theme = useTheme();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState(null);
   const [currentTime] = useState(new Date());
@@ -79,7 +75,7 @@ export default function Dashboard() {
     );
   }
 
-  const { myDepartment, allDepartments, upcomingDrives } = dashboardData || {};
+  const { myDepartment, upcomingDrives } = dashboardData || {};
   const currentPlacementRate = Number(myDepartment?.placementPercentage || 0);
   const previousPlacementRate =
     myDepartment?.previousPlacementPercentage ??
@@ -154,65 +150,194 @@ export default function Dashboard() {
         </Box>
       </Box>
 
-      {/* All Departments Comparison */}
-      <Box sx={SPACING.section}>
-        <Typography {...TYPOGRAPHY_SCALE.sectionTitle}>
-          🏢 All Departments Comparison
-        </Typography>
-        <TableContainer component={Paper} sx={(theme) => tableContainerStyle(theme)}>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ fontWeight: 600 }}>Department</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>Students</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>Placed</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>Avg Package</TableCell>
-                <TableCell align="center" sx={{ fontWeight: 600 }}>Placement Rate</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {allDepartments?.map((dept) => (
-                <TableRow
-                  key={dept.department}
-                  sx={{
-                    backgroundColor: dept.department === myDepartment?.department
-                      ? (theme) => theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.1)' : 'rgba(27, 54, 93, 0.05)'
-                      : 'transparent',
-                    '&:hover': {
-                      backgroundColor: (theme) => theme.palette.mode === 'dark'
-                        ? 'rgba(255, 255, 255, 0.05)'
-                        : 'rgba(0, 0, 0, 0.02)'
-                    }
-                  }}
-                >
-                  <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      {dept.department}
-                      {dept.department === myDepartment?.department && (
-                        <Chip label="Your Dept" size="small" color="primary" />
-                      )}
-                    </Box>
-                  </TableCell>
-                  <TableCell align="right"><strong>{dept.totalStudents}</strong></TableCell>
-                  <TableCell align="right"><strong>{dept.placedStudents}</strong></TableCell>
-                  <TableCell align="right">
-                    <Typography variant="body2" fontWeight={600} color="info.main">
-                      {dept.averagePackage?.toFixed(1) || '0.0'} LPA
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="center">
-                    <Chip
-                      label={`${dept.placementPercentage?.toFixed(1) || '0.0'}%`}
-                      color={dept.placementPercentage >= 60 ? 'success' : dept.placementPercentage >= 40 ? 'warning' : 'error'}
-                      size="small"
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+      {/* Quick Actions */}
+      <Box
+        sx={{
+          mb: SPACING.section,
+          display: 'grid',
+          gap: SPACING.cardGrid,
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            lg: 'repeat(3, minmax(0, 1fr))'
+          }
+        }}
+      >
+        <Box>
+          <Card
+            elevation={0}
+            sx={{
+              ...BORDERS.card(theme),
+              cursor: 'pointer',
+              height: '100%',
+              borderRadius: 2.5,
+              '&:hover': {
+                transform: 'translateY(-4px)',
+                boxShadow: 8
+              }
+            }}
+            onClick={() => navigate('/hod/students')}
+          >
+            <CardContent sx={{ p: SPACING.card.p }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <SchoolIcon color="primary" />
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>Students Data</Typography>
+                </Box>
+                <ArrowForwardIcon color="action" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                Review all students in your department.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Box>
+
+        <Box>
+          <Card
+            elevation={0}
+            sx={{
+              ...BORDERS.card(theme),
+              cursor: 'pointer',
+              height: '100%',
+              borderRadius: 2.5,
+              '&:hover': {
+                transform: 'translateY(-4px)',
+                boxShadow: 8
+              }
+            }}
+            onClick={() => navigate('/hod/applications')}
+          >
+            <CardContent sx={{ p: SPACING.card.p }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <PendingIcon color="primary" />
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>Track Applications</Typography>
+                </Box>
+                <ArrowForwardIcon color="action" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                Monitor department application progress.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Box>
+
+        <Box>
+          <Card
+            elevation={0}
+            sx={{
+              ...BORDERS.card(theme),
+              cursor: 'pointer',
+              height: '100%',
+              borderRadius: 2.5,
+              '&:hover': {
+                transform: 'translateY(-4px)',
+                boxShadow: 8
+              }
+            }}
+            onClick={() => navigate('/hod/alumni-talks')}
+          >
+            <CardContent sx={{ p: SPACING.card.p }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ForumIcon color="primary" />
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>Alumni Talks</Typography>
+                </Box>
+                <ArrowForwardIcon color="action" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                Open alumni sessions and mentoring resources.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Box>
       </Box>
+
+      {/* Department Metrics */}
+      <Grid container spacing={3} sx={{ mb: SPACING.section }}>
+        <Grid item {...statsCardItemStyle}>
+          <Card
+            elevation={0}
+            sx={{
+              ...BORDERS.card(theme),
+              borderRadius: 3,
+              height: '100%'
+            }}
+          >
+            <CardContent>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Total Students</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                {myDepartment?.totalStudents || 0}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Students mapped to your department.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item {...statsCardItemStyle}>
+          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
+            <CardContent>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Placed Students</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                {myDepartment?.placedStudents || 0}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Students already placed or selected.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item {...statsCardItemStyle}>
+          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
+            <CardContent>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Placement Rate</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                {currentPlacementRate.toFixed(1)}%
+              </Typography>
+              <LinearProgress
+                variant="determinate"
+                value={targetProgress}
+                sx={{ mt: 1.5, height: 8, borderRadius: 999 }}
+              />
+              <Typography variant="caption" color="text.secondary">
+                Target progress toward {targetPlacementRate}%.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item {...statsCardItemStyle}>
+          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
+            <CardContent>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Average Package</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                {(myDepartment?.averagePackage?.toFixed(1) || '0.0')} LPA
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Based on selected offers in your department.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item {...statsCardItemStyle}>
+          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
+            <CardContent>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Upcoming Drives</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                {upcomingDrives || 0}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Active drives available for your branch.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
 
     </Box>
   );

@@ -179,6 +179,12 @@ const HOD_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
+    title: 'Applications',
+    path: '/hod/applications',
+    icon: <AssignmentIcon />,
+    section: 'main'
+  },
+  {
     title: 'Calendar',
     path: '/hod/calendar',
     icon: <CalendarIcon />,
@@ -212,6 +218,12 @@ const COUNSELOR_NAVIGATION_ITEMS = [
     title: 'My Students',
     path: '/counselor/students',
     icon: <PeopleIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Applications',
+    path: '/counselor/applications',
+    icon: <AssignmentIcon />,
     section: 'main'
   },
   {

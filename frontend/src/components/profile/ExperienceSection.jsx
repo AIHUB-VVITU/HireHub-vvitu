@@ -57,7 +57,7 @@ const COMMON_SKILLS = [
   'Teamwork',
 ];
 
-const ExperienceCard = ({ experience, onEdit, onDelete }) => {
+const ExperienceCard = ({ experience, onEdit, onDelete, readOnly = false }) => {
   return (
     <Card sx={(theme) => ({ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), mb: 0, height: '100%', display: 'flex', flexDirection: 'column' })}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flexGrow: 1 }}>
@@ -106,14 +106,16 @@ const ExperienceCard = ({ experience, onEdit, onDelete }) => {
             )}
               </Box>
 
-              <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
-                <IconButton size="small" onClick={() => onEdit(experience)}>
-                  <Edit fontSize="small" />
-                </IconButton>
-                <IconButton size="small" color="error" onClick={() => onDelete(experience.id)}>
-                  <Delete fontSize="small" />
-                </IconButton>
-              </Box>
+              {!readOnly && (
+                <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+                  <IconButton size="small" onClick={() => onEdit(experience)}>
+                    <Edit fontSize="small" />
+                  </IconButton>
+                  <IconButton size="small" color="error" onClick={() => onDelete(experience.id)}>
+                    <Delete fontSize="small" />
+                  </IconButton>
+                </Box>
+              )}
             </Box>
           </Box>
         </Box>
@@ -446,7 +448,7 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
   );
 };
 
-const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoading }) => {
+const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoading, readOnly = false }) => {
   const theme = useTheme();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingExperience, setEditingExperience] = useState(null);
@@ -501,14 +503,16 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
             <ToggleButton value="cards">Cards</ToggleButton>
             <ToggleButton value="table">Table</ToggleButton>
           </ToggleButtonGroup>
-          <Button
-            variant="contained"
-            startIcon={<Add />}
-            onClick={() => setDialogOpen(true)}
-            size="small"
-          >
-            Add Experience
-          </Button>
+          {!readOnly && (
+            <Button
+              variant="contained"
+              startIcon={<Add />}
+              onClick={() => setDialogOpen(true)}
+              size="small"
+            >
+              Add Experience
+            </Button>
+          )}
         </Stack>
       </Box>
 
@@ -523,7 +527,7 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
           <Grid container spacing={2}>
             {uniqueExperiences.map((exp) => (
               <Grid key={exp.id || `${exp.company}-${exp.role}-${exp.startDate}`} size={{ xs: 12, md: 6 }}>
-                <ExperienceCard experience={exp} onEdit={handleEdit} onDelete={onDelete} />
+                <ExperienceCard experience={exp} onEdit={handleEdit} onDelete={onDelete} readOnly={readOnly} />
               </Grid>
             ))}
           </Grid>
@@ -535,7 +539,7 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
                   <TableCell sx={{ fontWeight: 600 }}>Experience</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>Duration</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>Skills</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }} align="center">Actions</TableCell>
+                  {!readOnly && <TableCell sx={{ fontWeight: 600 }} align="center">Actions</TableCell>}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -576,20 +580,22 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
                         )}
                       </Stack>
                     </TableCell>
-                    <TableCell align="center">
-                      <Stack direction="row" spacing={0.5} justifyContent="center">
-                        <Tooltip title="Edit">
-                          <IconButton size="small" onClick={() => handleEdit(exp)}>
-                            <Edit fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Delete">
-                          <IconButton size="small" color="error" onClick={() => onDelete(exp.id)}>
-                            <Delete fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
-                    </TableCell>
+                    {!readOnly && (
+                      <TableCell align="center">
+                        <Stack direction="row" spacing={0.5} justifyContent="center">
+                          <Tooltip title="Edit">
+                            <IconButton size="small" onClick={() => handleEdit(exp)}>
+                              <Edit fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Delete">
+                            <IconButton size="small" color="error" onClick={() => onDelete(exp.id)}>
+                              <Delete fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -598,13 +604,15 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
         )
       )}
 
-      <ExperienceDialog
-        open={dialogOpen}
-        onClose={handleClose}
-        onSave={handleSave}
-        experience={editingExperience}
-        isLoading={isLoading}
-      />
+      {!readOnly && (
+        <ExperienceDialog
+          open={dialogOpen}
+          onClose={handleClose}
+          onSave={handleSave}
+          experience={editingExperience}
+          isLoading={isLoading}
+        />
+      )}
     </Paper>
   );
 };

@@ -52,8 +52,15 @@ import autoTable from 'jspdf-autotable';
 import ExcelJS from 'exceljs';
 import toast from 'react-hot-toast';
 
-const ApplicationsList = ({ applications, isLoading }) => {
+const ApplicationsList = ({
+  applications = [],
+  isLoading,
+  mode = 'student',
+  applicantLabel = 'You',
+  roundResultsFetcher,
+}) => {
   const navigate = useNavigate();
+  const isParentMode = mode === 'parent';
   const location = useLocation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -86,15 +93,21 @@ const ApplicationsList = ({ applications, isLoading }) => {
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
   // Fetch round-wise data when application is expanded
+  const effectiveRoundFetcher = roundResultsFetcher || applicationService.getApplicationRoundResults;
+
   const fetchRoundData = async (driveId) => {
+    if (!driveId) {
+      return;
+    }
+
     // Skip if already loaded or currently loading
     if (roundsDataByDrive[driveId] || loadingRoundsByDrive[driveId]) {
       return;
     }
-    
+
     try {
       setLoadingRoundsByDrive((prev) => ({ ...prev, [driveId]: true }));
-      const data = await applicationService.getApplicationRoundResults(driveId);
+      const data = await effectiveRoundFetcher(driveId);
       setRoundsDataByDrive((prev) => ({ ...prev, [driveId]: data }));
     } catch (error) {
       console.error(`Failed to fetch round data for drive ${driveId}:`, error);
@@ -131,9 +144,9 @@ const ApplicationsList = ({ applications, isLoading }) => {
 
   if (debouncedSearchQuery) {
     const q = debouncedSearchQuery.toLowerCase();
-    filtered = filtered.filter(app =>
-      app.company.toLowerCase().includes(q) ||
-      app.position.toLowerCase().includes(q)
+    filtered = filtered.filter((app) =>
+      String(app.company || '').toLowerCase().includes(q) ||
+      String(app.position || '').toLowerCase().includes(q)
     );
   }
 
@@ -148,9 +161,9 @@ const ApplicationsList = ({ applications, isLoading }) => {
   const sorted = [...filtered].sort((a, b) => {
     if (sortBy === 'recent') return new Date(b.appliedAt || b.appliedDate) - new Date(a.appliedAt || a.appliedDate);
     if (sortBy === 'oldest') return new Date(a.appliedAt || a.appliedDate) - new Date(b.appliedAt || b.appliedDate);
-    if (sortBy === 'company') return a.company.localeCompare(b.company);
-    if (sortBy === 'status') return a.status.localeCompare(b.status);
-    if (sortBy === 'ctcHigh') return (b.package || 0) - (a.package || 0);
+    if (sortBy === 'company') return String(a.company || '').localeCompare(String(b.company || ''));
+    if (sortBy === 'status') return String(a.status || '').localeCompare(String(b.status || ''));
+    if (sortBy === 'ctcHigh') return (Number(b.package) || 0) - (Number(a.package) || 0);
     return 0;
   });
 
@@ -229,11 +242,11 @@ const ApplicationsList = ({ applications, isLoading }) => {
 
   const counts = {
     all: applications.length,
-    applied: applications.filter(a => ['applied', 'pending', 'in_review'].includes(normalizeAppStatus(a.status))).length,
-    shortlisted: applications.filter(a => normalizeAppStatus(a.status) === 'shortlisted').length,
-    interview: applications.filter(a => ['interview', 'interview_scheduled'].includes(normalizeAppStatus(a.status))).length,
-    selected: applications.filter(a => normalizeAppStatus(a.status) === 'selected').length,
-    rejected: applications.filter(a => normalizeAppStatus(a.status) === 'rejected').length
+    applied: applications.filter((a) => ['applied', 'pending', 'in_review'].includes(normalizeAppStatus(a.status))).length,
+    shortlisted: applications.filter((a) => normalizeAppStatus(a.status) === 'shortlisted').length,
+    interview: applications.filter((a) => ['interview', 'interview_scheduled'].includes(normalizeAppStatus(a.status))).length,
+    selected: applications.filter((a) => normalizeAppStatus(a.status) === 'selected').length,
+    rejected: applications.filter((a) => normalizeAppStatus(a.status) === 'rejected').length
   };
 
   const baseRounds = [
@@ -597,6 +610,8 @@ const ApplicationsList = ({ applications, isLoading }) => {
           const roundRows = getProcessedRoundRows(app, selectedRound);
           const completedSteps = getCompletedSteps(progressValue);
 
+          const companyName = app.company || app.companyName || 'Unknown Company';
+          const roleName = app.position || app.role || 'N/A';
           const criteriaSummary = getCriteriaSummary(app);
           const appliedDateDisplay = formatDate(app.appliedAt || app.appliedDate);
           const updatedDateDisplay = formatDate(app.driveUpdatedAt || app.updatedAt || app.appliedAt || app.appliedDate);
@@ -681,14 +696,22 @@ const ApplicationsList = ({ applications, isLoading }) => {
                     <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'primary.main', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
                       Job Provider:
                     </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'primary.main' }}>{app.company}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'primary.main' }}>{companyName}</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
                       Job Role:
                     </Typography>
-                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>{app.position || 'N/A'}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>{roleName}</Typography>
                   </Box>
+                  {!isParentMode && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
+                        Applicant:
+                      </Typography>
+                      <Chip size="small" label={applicantLabel} color="primary" variant="outlined" sx={{ height: 22 }} />
+                    </Box>
+                  )}
                   <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.8 }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
                       Criteria:
@@ -734,7 +757,7 @@ const ApplicationsList = ({ applications, isLoading }) => {
                         {metrics.rows.length === 0 ? (
                           <TableRow>
                             <TableCell colSpan={5} sx={{ py: 1.1, fontSize: '0.72rem', color: 'text.secondary' }}>
-                              Loading round metrics...
+                              {loadingRoundsByDrive[app.driveId] ? 'Loading round metrics...' : 'Round metrics are not available for this drive yet.'}
                             </TableCell>
                           </TableRow>
                         ) : (
@@ -770,33 +793,37 @@ const ApplicationsList = ({ applications, isLoading }) => {
                     bgcolor: themeRef.palette.mode === 'dark' ? 'rgba(29, 34, 43, 0.5)' : 'rgba(255, 255, 255, 0.5)'
                   })}
                 >
-                  <Tooltip title="Open this drive in Drives page">
-                    <IconButton
-                      size="small"
-                      color="primary"
-                      onClick={() => navigate(`/student/drives?openDrive=${app.driveId}`)}
-                      sx={{ border: 1, borderColor: 'divider' }}
-                    >
-                      <OpenInNew fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title="Export this application report (PDF/Excel)">
-                    <IconButton
-                      size="small"
-                      color="primary"
-                      onClick={() => setExportDialogByApp((prev) => ({ ...prev, [app.id]: true }))}
-                      sx={{
-                        border: 1,
-                        borderColor: 'divider',
-                        bgcolor: theme.palette.mode === 'dark' ? 'rgba(41, 98, 255, 0.16)' : 'rgba(41, 98, 255, 0.08)',
-                        '&:hover': {
-                          bgcolor: theme.palette.mode === 'dark' ? 'rgba(41, 98, 255, 0.24)' : 'rgba(41, 98, 255, 0.14)'
-                        }
-                      }}
-                    >
-                      <Download fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
+                  {!isParentMode && (
+                    <>
+                      <Tooltip title="Open this drive in Drives page">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() => navigate(`/student/drives?openDrive=${app.driveId}`)}
+                          sx={{ border: 1, borderColor: 'divider' }}
+                        >
+                          <OpenInNew fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Export this application report (PDF/Excel)">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() => setExportDialogByApp((prev) => ({ ...prev, [app.id]: true }))}
+                          sx={{
+                            border: 1,
+                            borderColor: 'divider',
+                            bgcolor: theme.palette.mode === 'dark' ? 'rgba(41, 98, 255, 0.16)' : 'rgba(41, 98, 255, 0.08)',
+                            '&:hover': {
+                              bgcolor: theme.palette.mode === 'dark' ? 'rgba(41, 98, 255, 0.24)' : 'rgba(41, 98, 255, 0.14)'
+                            }
+                          }}
+                        >
+                          <Download fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </>
+                  )}
                   <Button
                     variant="outlined"
                     size="small"

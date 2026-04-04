@@ -122,11 +122,12 @@ const markdownToHtml = (value) => {
   return html.join('');
 };
 
-const AlumniTalksPublic = () => {
+const AlumniTalksPublic = ({ audience }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const location = useLocation();
   const navigate = useNavigate();
+  const isParentView = audience === 'parent' || location.pathname.startsWith('/parent');
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState('all');
@@ -338,7 +339,7 @@ const AlumniTalksPublic = () => {
 
   const sharePost = async (post) => {
     const shareText = `${post.topic || post.industry || 'Alumni insight'} - ${post.authorName}`;
-    const roleBase = location.pathname.startsWith('/alumni') ? '/alumni' : '/student';
+    const roleBase = location.pathname.startsWith('/alumni') ? '/alumni' : location.pathname.startsWith('/parent') ? '/parent' : '/student';
     const shareUrl = `${window.location.origin}${roleBase}/alumni-talks`;
 
     setPosts((prev) => prev.map((p) => (
@@ -841,10 +842,12 @@ const AlumniTalksPublic = () => {
                 Alumni Talks
               </Typography>
               <Typography variant="body1" sx={{ opacity: 0.9, color: '#fff' }}>
-                Career insights, success stories, and advice from alumni
+                {isParentView
+                  ? 'Follow alumni insights, success stories, and career advice for your child\'s awareness'
+                  : 'Career insights, success stories, and advice from alumni'}
               </Typography>
               <Typography variant="body2" sx={{ opacity: 0.8, mt: 0.5, color: '#fff' }}>
-                Learn from industry leaders and grow your career
+                {isParentView ? 'Understand current industry expectations and placement journeys' : 'Learn from industry leaders and grow your career'}
               </Typography>
               <Stack direction="row" spacing={1} sx={{ mt: 1.4 }} useFlexGap flexWrap="wrap">
                 <Chip size="small" label={`Posts: ${filteredPosts.length}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
@@ -858,6 +861,7 @@ const AlumniTalksPublic = () => {
 
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 1.5, md: 2 } }}>
           {/* Composer */}
+          {!isParentView && (
           <Card sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), mb: 1.25, borderRadius: 3 }}>
             <CardContent sx={{ p: { xs: 1.75, md: 2.25 }, '&:last-child': { pb: { xs: 1.75, md: 2.25 } } }}>
               <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1.5 }}>
@@ -889,6 +893,7 @@ const AlumniTalksPublic = () => {
               )}
             </CardContent>
           </Card>
+          )}
 
             {/* Filters */}
             <Card sx={{ ...elevatedSurfaceStyle(theme), mb: 1.25, p: { xs: 1.25, md: 1.75 }, borderRadius: 3 }}>

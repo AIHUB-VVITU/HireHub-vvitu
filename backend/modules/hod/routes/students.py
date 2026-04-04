@@ -4,11 +4,40 @@ HOD Students Management Routes
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional
 from bson import ObjectId
+import re
 
 from shared.middleware.auth import require_hod
 from shared.core.database import profiles, users, applications
 
 router = APIRouter(prefix="/api/hod/students")
+
+
+def _normalize_text(value: object) -> str:
+    return str(value or "").strip()
+
+
+def _department_query(department: str) -> dict:
+    return {
+        "$or": [
+            {"branch": department},
+            {"department": department},
+        ]
+    }
+
+
+def _case_insensitive_exact(field: str, value: str) -> dict:
+    escaped = re.escape(_normalize_text(value))
+    return {field: {"$regex": f"^{escaped}$", "$options": "i"}}
+
+
+def _application_email_query(email: str) -> dict:
+    escaped = re.escape(_normalize_text(email))
+    return {
+        "$or": [
+            {"email": {"$regex": f"^{escaped}$", "$options": "i"}},
+            {"studentEmail": {"$regex": f"^{escaped}$", "$options": "i"}},
+        ]
+    }
 
 
 @router.get("")
@@ -22,22 +51,26 @@ async def get_department_students(
     Get all students in HOD's department with counselor info
     """
     hod_department = current_user.get("department")
-    
+
     # Build query
-    query = {"branch": hod_department}
-    
+    query_parts = [_department_query(hod_department)]
+
     if search:
-        query["$or"] = [
-            {"firstName": {"$regex": search, "$options": "i"}},
-            {"lastName": {"$regex": search, "$options": "i"}},
-            {"rollNumber": {"$regex": search, "$options": "i"}}
-        ]
+        query_parts.append({
+            "$or": [
+                {"firstName": {"$regex": search, "$options": "i"}},
+                {"lastName": {"$regex": search, "$options": "i"}},
+                {"rollNumber": {"$regex": search, "$options": "i"}}
+            ]
+        })
     
     if status:
-        query["placementStatus"] = status
+        query_parts.append(_case_insensitive_exact("placementStatus", status))
     
     if batch:
-        query["batch"] = batch
+        query_parts.append({"batch": batch})
+
+    query = query_parts[0] if len(query_parts) == 1 else {"$and": query_parts}
     
     # Get students
     students = list(profiles.find(query))
@@ -45,7 +78,7 @@ async def get_department_students(
     # Enrich with counselor info and application count
     result = []
     for student in students:
-        student_email = student.get("email")
+        student_email = _normalize_text(student.get("email"))
         
         # Get counselor if assigned
         counselor_info = None
@@ -62,7 +95,7 @@ async def get_department_students(
                 }
         
         # Count applications
-        app_count = applications.count_documents({"email": student_email})
+        app_count = applications.count_documents(_application_email_query(student_email)) if student_email else 0
         
         result.append({
             "id": str(student["_id"]),
@@ -97,7 +130,10 @@ async def get_student_details(
     # Get student
     student = profiles.find_one({
         "_id": ObjectId(student_id),
-        "branch": hod_department
+        "$or": [
+            {"branch": hod_department},
+            {"department": hod_department},
+        ]
     })
     
     if not student:
@@ -120,7 +156,7 @@ async def get_student_details(
             }
     
     # Get applications
-    student_apps = list(applications.find({"email": student.get("email")}))
+    student_apps = list(applications.find(_application_email_query(student.get("email"))))
     
     return {
         "success": True,

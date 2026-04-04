@@ -8,6 +8,10 @@ from shared.core.database import users, profiles, applications
 router = APIRouter(prefix="/api/hod/dashboard")
 
 
+def normalize_status(value: object) -> str:
+    return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
 @router.get("")
 async def get_dashboard(current_user: dict = Depends(require_hod)):
     """
@@ -42,7 +46,10 @@ async def get_dashboard(current_user: dict = Depends(require_hod)):
             continue
         
         # Calculate placed vs unplaced
-        placed_students = [s for s in dept_students if s.get("placementStatus") == "placed"]
+        placed_students = [
+            s for s in dept_students
+            if normalize_status(s.get("placementStatus")) in {"placed", "selected"}
+        ]
         placed_count = len(placed_students)
         unplaced_count = total_students - placed_count
         placement_percentage = (placed_count / total_students * 100) if total_students > 0 else 0

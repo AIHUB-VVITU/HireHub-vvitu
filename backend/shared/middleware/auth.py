@@ -5,6 +5,7 @@ Works with the unified JWT tokens created by the auth system
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
+from bson import ObjectId
 from shared.core.config import SECRET_KEY, ALGORITHM
 from shared.core.database import users
 
@@ -108,6 +109,22 @@ def require_parent(token: str = Depends(oauth2_scheme)):
 
         if not email or role != "parent":
             raise HTTPException(403, "Parent access required")
+
+        # Fallback for older tokens that may not carry childEmail.
+        if not child_email:
+            parent_user = None
+            if sub:
+                try:
+                    parent_user = users.find_one({"_id": ObjectId(sub)})
+                except Exception:
+                    parent_user = None
+            if not parent_user:
+                parent_user = users.find_one({"email": email, "role": "parent"})
+            if parent_user:
+                child_email = parent_user.get("childEmail")
+
+        if isinstance(child_email, str):
+            child_email = child_email.strip().lower()
         
         return {
             "sub": sub,
