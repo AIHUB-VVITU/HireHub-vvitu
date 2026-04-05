@@ -23,6 +23,7 @@ from datetime import datetime
 import uuid
 import random
 import string
+import re
 
 router = APIRouter(prefix="/api/cdc/notifications", tags=["CDC Job Notifications"])
 
@@ -145,6 +146,93 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
     return drive_doc
 
 
+def build_approval_snapshot(drive_data: dict) -> dict:
+    """Build a normalized snapshot used for director approval review."""
+    if not drive_data:
+        return {}
+
+    location = drive_data.get("location", [])
+    if isinstance(location, list):
+        normalized_location = location[0] if location else ""
+    else:
+        normalized_location = location or ""
+
+    selection_process = drive_data.get("selectionProcess", [])
+    if isinstance(selection_process, list):
+        normalized_selection_process = " -> ".join(selection_process)
+    else:
+        normalized_selection_process = selection_process or ""
+
+    required_documents = drive_data.get("requiredDocuments", [])
+    if isinstance(required_documents, str):
+        normalized_required_documents = [doc.strip() for doc in required_documents.split(",") if doc.strip()]
+    else:
+        normalized_required_documents = required_documents or []
+
+    return {
+        "company": drive_data.get("company", ""),
+        "jobRole": drive_data.get("role", ""),
+        "jobDescription": drive_data.get("description", ""),
+        "jobType": drive_data.get("jobType", ""),
+        "location": normalized_location,
+        "salaryLpa": drive_data.get("ctc", 0),
+        "applicationDeadline": drive_data.get("deadline"),
+        "status": drive_data.get("status", ""),
+        "requiredSkills": drive_data.get("requiredSkills", []) or [],
+        "benefits": drive_data.get("benefits", []) or [],
+        "eligibilityCriteria": drive_data.get("eligibilityCriteria", {}) or {},
+        "requiredDocuments": normalized_required_documents,
+        "selectionProcess": normalized_selection_process,
+        "contactName": drive_data.get("contactName", ""),
+        "contactDesignation": drive_data.get("contactDesignation", ""),
+        "contactEmail": drive_data.get("contactEmail", ""),
+        "contactPhone": drive_data.get("contactPhone", ""),
+        "contactOfficeHours": drive_data.get("contactOfficeHours", "")
+    }
+
+
+def build_changed_fields(before_snapshot: Optional[dict], after_snapshot: Optional[dict]) -> List[dict]:
+    """Generate field-level diffs between before and after snapshots."""
+    if not before_snapshot and not after_snapshot:
+        return []
+
+    before = before_snapshot or {}
+    after = after_snapshot or {}
+    all_keys = sorted(set(before.keys()) | set(after.keys()))
+
+    changes = []
+    for key in all_keys:
+        old_value = before.get(key)
+        new_value = after.get(key)
+        if old_value != new_value:
+            changes.append({
+                "field": key,
+                "from": old_value,
+                "to": new_value
+            })
+
+    return changes
+
+
+def build_approval_request_payload(
+    request_type: str,
+    submitted_by: str,
+    before_snapshot: Optional[dict],
+    after_snapshot: Optional[dict]
+) -> dict:
+    """Build approval request metadata persisted with the drive."""
+    changed_fields = build_changed_fields(before_snapshot, after_snapshot)
+    return {
+        "requestType": request_type,
+        "submittedBy": submitted_by,
+        "submittedAt": datetime.now(),
+        "beforeSnapshot": before_snapshot,
+        "afterSnapshot": after_snapshot,
+        "changedFields": changed_fields,
+        "changedFieldCount": len(changed_fields)
+    }
+
+
 def drive_to_notification_response(drive: dict) -> dict:
     """Convert drives document to notification response format for backward compatibility"""
     # Transform updates array: rename _id to id for frontend consistency
@@ -190,7 +278,8 @@ def drive_to_notification_response(drive: dict) -> dict:
         "rejectedBy": drive.get("rejectedBy"),
         "rejectedAt": drive.get("rejectedAt"),
         "approvedBy": drive.get("approvedBy"),
-        "approvedAt": drive.get("approvedAt")
+        "approvedAt": drive.get("approvedAt"),
+        "approvalRequest": drive.get("approvalRequest")
     }
     return response
 
@@ -288,7 +377,11 @@ def get_all_notifications(
     # Build query for drives collection
     query = {}
     if status:
-        query["status"] = status.lower()
+        normalized_status = status.strip()
+        query["status"] = {
+            "$regex": f"^{re.escape(normalized_status)}$",
+            "$options": "i"
+        }
     if search:
         query["$or"] = [
             {"company": {"$regex": search, "$options": "i"}},
@@ -406,6 +499,7 @@ def process_drive_approval(
         update_data["approvedBy"] = current_user["email"]
         update_data["approvedAt"] = datetime.now()
         update_data["pendingAction"] = None
+        update_data["approvalRequest"] = None
         new_status = update_data["status"]
         message = "Drive approved successfully"
         
@@ -452,6 +546,7 @@ def process_drive_approval(
         update_data["rejectedAt"] = datetime.now()
         update_data["rejectionReason"] = approval_data.reason
         update_data["pendingAction"] = None
+        update_data["approvalRequest"] = None
         new_status = "Rejected"
         message = "Drive rejected successfully"
     
@@ -533,6 +628,23 @@ def create_notification(
         
         # Get created drive
         created_drive = drives.find_one({"_id": result.inserted_id})
+
+        if submit_for_approval:
+            after_snapshot = build_approval_snapshot({
+                **created_drive,
+                "status": "Active"
+            })
+            approval_request = build_approval_request_payload(
+                request_type="create",
+                submitted_by=current_user["email"],
+                before_snapshot=None,
+                after_snapshot=after_snapshot
+            )
+            drives.update_one(
+                {"_id": result.inserted_id},
+                {"$set": {"approvalRequest": approval_request, "pendingAction": "create", "updatedAt": datetime.now()}}
+            )
+            created_drive = drives.find_one({"_id": result.inserted_id})
         
         # Create calendar events for eligible students (only if not pending approval)
         if created_drive.get("status") != "Pending Approval":
@@ -670,8 +782,21 @@ def update_notification(
 
     # Published drives must go through director approval for edits
     if existing.get("status") in ["Active", "Closed"]:
+        existing_snapshot = build_approval_snapshot(existing)
+        after_view = build_approval_snapshot({
+            **existing,
+            **{k: v for k, v in drive_update.items() if "." not in k},
+            "status": "Active"
+        })
+        approval_request = build_approval_request_payload(
+            request_type="update",
+            submitted_by=current_user["email"],
+            before_snapshot=existing_snapshot,
+            after_snapshot=after_view
+        )
         drive_update["status"] = "Pending Approval"
         drive_update["pendingAction"] = "update"
+        drive_update["approvalRequest"] = approval_request
     
     # Check if deadline is being updated
     deadline_changed = False
@@ -753,6 +878,22 @@ def change_notification_status(
         "updatedAt": datetime.now(),
         "pendingAction": pending_action or ("close" if new_status == "pending approval" else None)
     }
+
+    if new_status == "pending approval":
+        existing_snapshot = build_approval_snapshot(existing)
+        after_status = "Closed" if (pending_action or "close") == "close" else "Active"
+        after_snapshot = build_approval_snapshot({
+            **existing,
+            "status": after_status
+        })
+        drive_update["approvalRequest"] = build_approval_request_payload(
+            request_type=pending_action or "close",
+            submitted_by=current_user["email"],
+            before_snapshot=existing_snapshot,
+            after_snapshot=after_snapshot
+        )
+    else:
+        drive_update["approvalRequest"] = None
     
     drives.update_one(
         {"_id": obj_id},

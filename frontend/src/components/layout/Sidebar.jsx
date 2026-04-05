@@ -27,7 +27,6 @@ import {
   ViewList as ViewListIcon,
   AdminPanelSettings as AdminIcon,
   People as PeopleIcon,
-  SupervisorAccount as SupervisorAccountIcon,
   BarChart as BarChartIcon,
   PendingActions as PendingActionsIcon,
   Psychology as PsychologyIcon,
@@ -146,18 +145,6 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     title: 'Statistics',
     path: '/director/statistics',
     icon: <BarChartIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Manage Students',
-    path: '/director/manage-students',
-    icon: <PeopleIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Manage Staff',
-    path: '/director/manage-staff',
-    icon: <SupervisorAccountIcon />,
     section: 'main'
   },
   {

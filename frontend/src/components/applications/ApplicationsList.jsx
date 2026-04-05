@@ -38,6 +38,7 @@ import {
 } from '@mui/material';
 import { ExpandMore, ExpandLess, CheckCircle, RadioButtonUnchecked, OpenInNew, Download, Close, WarningAmber } from '@mui/icons-material';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { alpha } from '@mui/material/styles';
 import AdvancedApplicationsSortPopover from './AdvancedApplicationsSortPopover';
 import { Loading } from '../common/Loading';
 import EmptyState from '../common/EmptyState';
@@ -385,6 +386,16 @@ const ApplicationsList = ({
       minCgpa,
       branches: branches.length > 0 ? branches.join(', ') : 'All Branches'
     };
+  };
+
+  const cdcTableHeaderCellSx = {
+    py: 0.55,
+    px: 0.8,
+    fontSize: 10,
+    fontWeight: 700,
+    bgcolor: alpha(theme.palette.primary.main, 0.12),
+    color: 'primary.dark',
+    borderColor: 'divider'
   };
 
   const handleExportForApp = async (app) => {
@@ -736,19 +747,19 @@ const ApplicationsList = ({
                     overflow: 'auto'
                   })}
                 >
-                  <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto' }}>
+                  <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto', border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1 }}>
                     <Table size="small" sx={{ minWidth: 320, width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
                       <TableHead>
                         <TableRow>
-                          <TableCell sx={{ px: 0.35, py: 0.35, width: 66, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
+                          <TableCell sx={{ ...cdcTableHeaderCellSx, width: 66, textTransform: 'uppercase' }}>
                             Metrics
                           </TableCell>
                           {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
-                            <TableCell key={branch} title={branch} align="center" sx={{ px: 0.2, py: 0.35, minWidth: 38, fontWeight: 600, fontSize: '0.62rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <TableCell key={branch} title={branch} align="center" sx={{ ...cdcTableHeaderCellSx, minWidth: 38, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {branch}
                             </TableCell>
                           ))}
-                          <TableCell sx={{ px: 0.25, py: 0.35, width: 44, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                          <TableCell sx={{ ...cdcTableHeaderCellSx, width: 44, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
                             Total
                           </TableCell>
                         </TableRow>
@@ -762,16 +773,16 @@ const ApplicationsList = ({
                           </TableRow>
                         ) : (
                           metrics.rows.map((row) => (
-                            <TableRow key={`${app.id}-${row.label}`}>
-                              <TableCell title={row.label} sx={{ px: 0.35, py: 0.35, fontWeight: 600, fontSize: '0.62rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <TableRow key={`${app.id}-${row.label}`} hover>
+                              <TableCell title={row.label} sx={{ py: 0.45, px: 0.8, fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {row.label}
                               </TableCell>
                               {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
-                                <TableCell key={`${row.label}-${branch}`} align="center" sx={{ px: 0.2, py: 0.35, fontWeight: 600, fontSize: '0.66rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                                <TableCell key={`${row.label}-${branch}`} align="center" sx={{ py: 0.45, px: 0.8, fontSize: 10, whiteSpace: 'nowrap' }}>
                                   {row.data[branch] || 0}
                                 </TableCell>
                               ))}
-                              <TableCell align="center" sx={{ px: 0.25, py: 0.35, fontWeight: 700, fontSize: '0.66rem', color: 'info.main', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                              <TableCell align="center" sx={{ py: 0.45, px: 0.8, fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>
                                 {row.total}
                               </TableCell>
                             </TableRow>
@@ -980,15 +991,15 @@ const ApplicationsList = ({
                       );
                     })()}
 
-                    <TableContainer sx={{ flex: 1 }}>
+                    <TableContainer sx={{ flex: 1, border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1 }}>
                       <Table size="small" stickyHeader>
                         <TableHead>
                           <TableRow>
-                            <TableCell>No.</TableCell>
-                            <TableCell>Registration No</TableCell>
-                            <TableCell>Name</TableCell>
-                            <TableCell>Branch</TableCell>
-                            <TableCell>Round Result</TableCell>
+                            <TableCell sx={cdcTableHeaderCellSx}>No.</TableCell>
+                            <TableCell sx={cdcTableHeaderCellSx}>Registration No</TableCell>
+                            <TableCell sx={cdcTableHeaderCellSx}>Name</TableCell>
+                            <TableCell sx={cdcTableHeaderCellSx}>Branch</TableCell>
+                            <TableCell sx={cdcTableHeaderCellSx}>Round Result</TableCell>
                           </TableRow>
                         </TableHead>
                         <TableBody>
@@ -1006,11 +1017,11 @@ const ApplicationsList = ({
                             </TableRow>
                           ) : (
                             roundRows.map((row) => (
-                              <TableRow key={`${app.id}-${selectedRound}-${row.sNo}`}>
-                                <TableCell>{row.sNo}</TableCell>
-                                <TableCell>{row.regdNo}</TableCell>
-                                <TableCell>{row.name}</TableCell>
-                                <TableCell>{row.branch}</TableCell>
+                              <TableRow key={`${app.id}-${selectedRound}-${row.sNo}`} hover>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.sNo}</TableCell>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.regdNo}</TableCell>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.name}</TableCell>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.branch}</TableCell>
                                 <TableCell>
                                   <Chip
                                     size="small"
@@ -1053,24 +1064,24 @@ const ApplicationsList = ({
                     {getFinalSelectedRows(app).length === 0 ? (
                       <Typography color="text.secondary">No final selected students yet for this drive.</Typography>
                     ) : (
-                      <TableContainer>
+                      <TableContainer sx={{ border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1 }}>
                         <Table size="small">
                           <TableHead>
                             <TableRow>
-                              <TableCell>S.No</TableCell>
-                              <TableCell>Regd No</TableCell>
-                              <TableCell>Name</TableCell>
-                              <TableCell>Branch</TableCell>
-                              <TableCell>Status</TableCell>
+                              <TableCell sx={cdcTableHeaderCellSx}>S.No</TableCell>
+                              <TableCell sx={cdcTableHeaderCellSx}>Regd No</TableCell>
+                              <TableCell sx={cdcTableHeaderCellSx}>Name</TableCell>
+                              <TableCell sx={cdcTableHeaderCellSx}>Branch</TableCell>
+                              <TableCell sx={cdcTableHeaderCellSx}>Status</TableCell>
                             </TableRow>
                           </TableHead>
                           <TableBody>
                             {getFinalSelectedRows(app).map((row, index) => (
-                              <TableRow key={`${app.id}-final-${row.regdNo || index}`}>
-                                <TableCell>{index + 1}</TableCell>
-                                <TableCell>{row.regdNo || '-'}</TableCell>
-                                <TableCell>{row.name || '-'}</TableCell>
-                                <TableCell>{row.branch || '-'}</TableCell>
+                              <TableRow key={`${app.id}-final-${row.regdNo || index}`} hover>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{index + 1}</TableCell>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.regdNo || '-'}</TableCell>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.name || '-'}</TableCell>
+                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.branch || '-'}</TableCell>
                                 <TableCell>
                                   <Chip label="Selected" color="success" size="small" />
                                 </TableCell>

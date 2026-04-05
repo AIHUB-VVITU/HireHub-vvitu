@@ -221,6 +221,16 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     };
   }, [allDepartments, deptWiseEligible, deptWiseViewed, deptWiseApplied]);
 
+  const cdcTableHeaderCellSx = {
+    py: 0.55,
+    px: 0.8,
+    fontSize: 10,
+    fontWeight: 700,
+    bgcolor: 'rgba(25, 118, 210, 0.12)',
+    color: 'primary.dark',
+    borderColor: 'divider'
+  };
+
   const normalizedUpdates = useMemo(() => {
     const source = Array.isArray(driveUpdatesData) ? driveUpdatesData : (Array.isArray(drive?.updates) ? drive.updates : []);
 
@@ -990,23 +1000,23 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             overflow: 'auto'
           })}
         >
-          <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto' }}>
+          <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto', border: '1px solid rgba(100, 116, 139, 0.35)', borderRadius: 1 }}>
             <Table size="small" sx={{ minWidth: 310, width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ px: 0.35, py: 0.35, width: 66, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider' }}>
+                  <TableCell sx={{ ...cdcTableHeaderCellSx, width: 66, textTransform: 'uppercase' }}>
                     Metrics
                   </TableCell>
                   {allDepartments.map((dept) => (
                     <TableCell
                       key={dept}
                       align="center"
-                      sx={{ px: 0.2, py: 0.35, minWidth: 34, fontWeight: 600, fontSize: '0.62rem', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}
+                      sx={{ ...cdcTableHeaderCellSx, minWidth: 34, whiteSpace: 'nowrap' }}
                     >
                       {dept}
                     </TableCell>
                   ))}
-                  <TableCell sx={{ px: 0.25, py: 0.35, width: 44, fontWeight: 700, fontSize: '0.58rem', textTransform: 'uppercase', color: 'text.secondary', borderColor: 'divider', whiteSpace: 'nowrap' }}>
+                  <TableCell sx={{ ...cdcTableHeaderCellSx, width: 44, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
                     Total
                   </TableCell>
                 </TableRow>
@@ -1014,28 +1024,21 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
               <TableBody>
                 {['eligible', 'viewed', 'applied'].map((metricKey) => {
                   const metric = metricsTableData[metricKey];
-                  const colorMap = { eligible: 'primary', viewed: 'info', applied: 'success' };
-                  const bgColorMap = {
-                    eligible: { dark: 'rgba(96, 165, 250, 0.08)', light: 'rgba(96, 165, 250, 0.04)' },
-                    viewed: { dark: 'rgba(66, 165, 245, 0.08)', light: 'rgba(66, 165, 245, 0.04)' },
-                    applied: { dark: 'rgba(76, 175, 80, 0.08)', light: 'rgba(76, 175, 80, 0.04)' }
-                  };
+                  const colorMap = { eligible: 'primary.main', viewed: 'info.main', applied: 'success.main' };
                   const color = colorMap[metricKey];
-                  const bgColor = bgColorMap[metricKey];
 
                   return (
-                    <TableRow key={metricKey}>
+                    <TableRow key={metricKey} hover>
                       <TableCell
-                        sx={(theme) => ({
-                          px: 0.35,
-                          py: 0.35,
+                        sx={{
+                          px: 0.8,
+                          py: 0.45,
                           fontWeight: 600,
-                          fontSize: '0.62rem',
-                          color: `${color}.main`,
-                          bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
+                          fontSize: 10,
+                          color,
                           borderColor: 'divider',
                           textTransform: 'capitalize'
-                        })}
+                        }}
                       >
                         {metric.label}
                       </TableCell>
@@ -1043,30 +1046,28 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         <TableCell
                           key={`${metricKey}-${dept}`}
                           align="center"
-                          sx={(theme) => ({
-                            px: 0.2,
-                            py: 0.35,
+                          sx={{
+                            px: 0.8,
+                            py: 0.45,
                             fontWeight: 600,
-                            fontSize: '0.66rem',
-                            color: `${color}.main`,
-                            bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
+                            fontSize: 10,
+                            color,
                             borderColor: 'divider'
-                          })}
+                          }}
                         >
                           {metric.data[dept] || 0}
                         </TableCell>
                       ))}
                       <TableCell
                         align="center"
-                        sx={(theme) => ({
-                          px: 0.25,
-                          py: 0.35,
+                        sx={{
+                          px: 0.8,
+                          py: 0.45,
                           fontWeight: 700,
-                          fontSize: '0.66rem',
-                          color: `${color}.main`,
-                          bgcolor: theme.palette.mode === 'dark' ? bgColor.dark : bgColor.light,
+                          fontSize: 10,
+                          color,
                           borderColor: 'divider'
-                        })}
+                        }}
                       >
                         {metric.total}
                       </TableCell>

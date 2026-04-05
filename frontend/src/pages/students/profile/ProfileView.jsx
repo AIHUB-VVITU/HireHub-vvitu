@@ -31,7 +31,9 @@ import {
   YouTube,
   Description,
   Delete,
-  OpenInNew
+  OpenInNew,
+  SupportAgent,
+  FamilyRestroom
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentService } from '../../../services/studentService';
@@ -82,6 +84,47 @@ const normalizeList = (value) => {
       .filter(Boolean);
   }
   return [];
+};
+
+const ContactCard = ({ icon: Icon, title, subtitle, details, theme }) => {
+  if (!details) return null;
+
+  const hasPrimary = details?.name || details?.email || details?.phone;
+  if (!hasPrimary) return null;
+
+  return (
+    <Paper
+      sx={{
+        ...elevatedSurfaceStyle(theme),
+        ...interactiveLiftStyle(theme),
+        p: 2,
+        borderRadius: 3,
+        height: '100%'
+      }}
+    >
+      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mb: 1.25 }}>
+        <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.light', color: 'primary.main' }}>
+          <Icon fontSize="small" />
+        </Avatar>
+        <Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.1 }}>
+            {title}
+          </Typography>
+          {subtitle && (
+            <Typography variant="caption" color="text.secondary">
+              {subtitle}
+            </Typography>
+          )}
+        </Box>
+      </Stack>
+      <Divider sx={{ mb: 1.25 }} />
+      <InfoRow icon={Person} label="Name" value={details?.name} />
+      <InfoRow icon={Email} label="Email" value={details?.email} />
+      <InfoRow icon={Phone} label="Phone" value={details?.phone} />
+      <InfoRow icon={School} label="Department" value={details?.department} />
+      <InfoRow icon={School} label="Relation" value={details?.relation} />
+    </Paper>
+  );
 };
 
 const ProfileView = () => {
@@ -422,6 +465,16 @@ const ProfileView = () => {
     { key: 'socialPresence', label: 'Social', max: 5 },
   ];
 
+  const hasCounselorDetails = Boolean(
+    student?.counselorDetails &&
+    (student.counselorDetails.name || student.counselorDetails.email || student.counselorDetails.phone)
+  );
+
+  const hasParentDetails = Boolean(
+    student?.parentDetails &&
+    (student.parentDetails.name || student.parentDetails.email || student.parentDetails.phone)
+  );
+
   return (
     <Box sx={pageBackgroundStyle(theme)}>
       {/* Hero Header with Gradient */}
@@ -688,6 +741,35 @@ const ProfileView = () => {
             </Grid>
           </Paper>
         </Grid>
+
+        {(hasCounselorDetails || hasParentDetails) && (
+          <Grid size={{ xs: 12 }}>
+            <Grid container spacing={2}>
+              {hasCounselorDetails && (
+                <Grid size={{ xs: 12, md: hasParentDetails ? 6 : 12 }}>
+                  <ContactCard
+                    icon={SupportAgent}
+                    title="Assigned Counselor"
+                    subtitle="Mapped from your profile"
+                    details={student?.counselorDetails}
+                    theme={theme}
+                  />
+                </Grid>
+              )}
+              {hasParentDetails && (
+                <Grid size={{ xs: 12, md: hasCounselorDetails ? 6 : 12 }}>
+                  <ContactCard
+                    icon={FamilyRestroom}
+                    title="Linked Parent"
+                    subtitle="Mapped from your account relationship"
+                    details={student?.parentDetails}
+                    theme={theme}
+                  />
+                </Grid>
+              )}
+            </Grid>
+          </Grid>
+        )}
 
         {/* Profile Documents */}
         <Grid size={{ xs: 12 }}>
