@@ -22,6 +22,7 @@ import {
   ToggleButton,
   Card,
   CardContent,
+  Collapse,
   CircularProgress,
   Alert,
   TableContainer,
@@ -30,20 +31,21 @@ import {
   TableRow,
   TableCell,
   TableBody,
+  Pagination,
   FormControl,
   InputLabel,
   Select,
   MenuItem,
-  Popover
+  Popover,
+  Checkbox
 } from '@mui/material';
 import {
   Visibility as VisibilityIcon,
   Edit as EditIcon,
-  Delete as DeleteIcon,
+  Close as CloseIcon,
   Search as SearchIcon,
   Add as AddIcon,
   Business as BusinessIcon,
-  People as PeopleIcon,
   Assignment as AssignmentIcon,
   Info as InfoIcon,
   CalendarToday as CalendarTodayIcon,
@@ -54,6 +56,7 @@ import {
   Schedule as ScheduleIcon,
   FiberNew as FiberNewIcon,
   History as HistoryIcon,
+  PostAdd as PostAddIcon,
   FilterList as FilterListIcon,
   Clear as ClearIcon,
   KeyboardArrowDown as KeyboardArrowDownIcon
@@ -62,7 +65,11 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   getAllNotifications,
-  deleteNotification as deleteNotificationAPI
+  getNotificationApplicants,
+  getNotificationStats,
+  addNotificationUpdate,
+  bulkUpdateApplicants,
+  changeNotificationStatus
 } from '../../services/jobNotificationService';
 import {
   pageContainerStyle,
@@ -82,8 +89,6 @@ const ViewJobNotifications = () => {
   const theme = useTheme();
   const [notifications, setNotifications] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [notificationToDelete, setNotificationToDelete] = useState(null);
   const [statusFilter, setStatusFilter] = useState('All');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -91,6 +96,18 @@ const ViewJobNotifications = () => {
   const [sortBy, setSortBy] = useState('deadline');
   const [jobTypeFilter, setJobTypeFilter] = useState('All');
   const [sortAnchor, setSortAnchor] = useState(null);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [expandedNotificationId, setExpandedNotificationId] = useState(null);
+  const [expandedDetails, setExpandedDetails] = useState({});
+  const [loadingExpandedId, setLoadingExpandedId] = useState(null);
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const [updateTargetId, setUpdateTargetId] = useState(null);
+  const [updateTitle, setUpdateTitle] = useState('');
+  const [updateDescription, setUpdateDescription] = useState('');
+  const [updateType, setUpdateType] = useState('announcement');
+  const [statusActionLoadingId, setStatusActionLoadingId] = useState(null);
+  const itemsPerPage = 9;
 
   // Fetch notifications from API
   useEffect(() => {
@@ -109,6 +126,13 @@ const ViewJobNotifications = () => {
       'Rejected': 'Rejected'
     };
     return statusMap[status] || status;
+  };
+
+  const formatShortDate = (value) => {
+    if (!value) return '-';
+    const parsedDate = new Date(value);
+    if (Number.isNaN(parsedDate.getTime())) return '-';
+    return parsedDate.toLocaleDateString('en-GB');
   };
 
   const fetchNotifications = async () => {
@@ -133,36 +157,87 @@ const ViewJobNotifications = () => {
     }
   };
 
+  const preloadNotificationStats = async (notificationList = []) => {
+    const targets = notificationList
+      .map((item) => ({
+        id: String(item?.id || item?._id || ''),
+        updates: Array.isArray(item?.updates) ? item.updates : []
+      }))
+      .filter((item) => {
+        if (!item.id) return false;
+        const cached = expandedDetails[item.id];
+        return !cached?.applicantsLoaded;
+      });
+
+    if (!targets.length) return;
+
+    const preloadResults = await Promise.allSettled(
+      targets.map(async (target) => {
+        const [statsRes, applicantsRes] = await Promise.allSettled([
+          getNotificationStats(target.id),
+          getNotificationApplicants(target.id)
+        ]);
+
+        const statsPayload = statsRes.status === 'fulfilled'
+          ? (statsRes.value?.data || statsRes.value || {})
+          : null;
+
+        let applicants = [];
+        let applicantsLoaded = false;
+        if (applicantsRes.status === 'fulfilled') {
+          const applicantsPayload = applicantsRes.value?.data || applicantsRes.value || {};
+          applicants = Array.isArray(applicantsPayload?.applicants)
+            ? applicantsPayload.applicants
+            : Array.isArray(applicantsPayload)
+              ? applicantsPayload
+              : [];
+          applicantsLoaded = true;
+        }
+
+        return {
+          id: target.id,
+          updates: target.updates,
+          statsPayload,
+          applicants,
+          applicantsLoaded
+        };
+      })
+    );
+
+    setExpandedDetails((prev) => {
+      const next = { ...prev };
+      preloadResults.forEach((result) => {
+        if (result.status !== 'fulfilled') return;
+        const target = result.value;
+
+        const existing = next[target.id] || { applicants: [], stats: {}, updates: [] };
+        next[target.id] = {
+          ...existing,
+          applicants: target.applicantsLoaded ? target.applicants : existing.applicants,
+          stats: Object.keys(existing.stats || {}).length > 0
+            ? existing.stats
+            : (target.statsPayload || {}),
+          updates: existing.updates?.length > 0 ? existing.updates : target.updates,
+          applicantsLoaded: existing.applicantsLoaded || target.applicantsLoaded
+        };
+      });
+      return next;
+    });
+  };
+
   const handleViewDetails = (notification) => {
-    navigate(`/cdc/jobs/${notification.id}`);
+    handleToggleExpand(notification);
   };
 
-  const handleEdit = (id) => {
-    navigate(`/cdc/edit-job-notification/${id}`);
-  };
-
-  const handleDelete = (id) => {
-    setNotificationToDelete(id);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleConfirmDelete = async () => {
-    if (notificationToDelete) {
-      try {
-        await deleteNotificationAPI(notificationToDelete);
-        toast.success('Drive deleted successfully');
-        setNotifications(prev => prev.filter(n => n.id !== notificationToDelete));
-        setDeleteDialogOpen(false);
-        setNotificationToDelete(null);
-      } catch (err) {
-        toast.error(`Failed to delete: ${err.message}`);
-      }
+  const handleEditDrive = (notification) => {
+    const driveId = notification?.id || notification?._id;
+    if (!driveId) {
+      toast.error('Unable to open edit page for this drive');
+      return;
     }
-  };
-
-  const handleCancelDelete = () => {
-    setDeleteDialogOpen(false);
-    setNotificationToDelete(null);
+    navigate(`/cdc/edit-job-notification/${driveId}`, {
+      state: { source: 'cdc-jobs', ts: Date.now() }
+    });
   };
 
   const handleStatusFilterChange = (event, newValue) => {
@@ -214,6 +289,28 @@ const ViewJobNotifications = () => {
     return sortNotifications(filtered);
   }, [notifications, searchQuery, statusFilter, sortBy, jobTypeFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredNotifications.length / itemsPerPage));
+  const paginatedNotifications = useMemo(() => {
+    const start = (page - 1) * itemsPerPage;
+    return filteredNotifications.slice(start, start + itemsPerPage);
+  }, [filteredNotifications, page]);
+
+  useEffect(() => {
+    if (paginatedNotifications.length > 0) {
+      preloadNotificationStats(paginatedNotifications);
+    }
+  }, [paginatedNotifications]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter, jobTypeFilter, sortBy]);
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
+
   // Get unique job types for filtering
   const uniqueJobTypes = useMemo(() => {
     const types = [...new Set(notifications.map(n => n.jobType).filter(Boolean))];
@@ -229,6 +326,25 @@ const ViewJobNotifications = () => {
     if (sortBy !== 'deadline') count++;
     return count;
   }, [searchQuery, statusFilter, jobTypeFilter, sortBy]);
+
+  const dashboardMetrics = useMemo(() => {
+    const applicantsTotal = notifications.reduce((sum, notification) => {
+      const value = Array.isArray(notification.applicants)
+        ? notification.applicants.length
+        : Number(notification.applicants || 0);
+      return sum + (Number.isFinite(value) ? value : 0);
+    }, 0);
+
+    return {
+      total: notifications.length,
+      active: notifications.filter((notification) => notification.status === 'Active').length,
+      pending: notifications.filter((notification) => notification.status === 'Pending Approval').length,
+      closed: notifications.filter((notification) => notification.status === 'Closed').length,
+      draft: notifications.filter((notification) => notification.status === 'Draft').length,
+      rejected: notifications.filter((notification) => notification.status === 'Rejected').length,
+      applicants: applicantsTotal
+    };
+  }, [notifications]);
 
   const handleClearFilters = () => {
     setSearchQuery('');
@@ -250,115 +366,877 @@ const ViewJobNotifications = () => {
     handleSortClose();
   };
 
-  const getStatusColor = (status) => {
-    switch(status) {
-      case 'Pending Approval': return 'warning';
-      case 'Active': return 'success';
-      case 'Closed': return 'info';
-      case 'Draft': return 'default';
-      case 'Rejected': return 'error';
-      default: return 'default';
-    }
+  const normalizeApplicantStatusForDisplay = (status) => {
+    const displayMap = {
+      applied: 'Applied',
+      shortlisted: 'Shortlisted',
+      interview: 'Interview',
+      selected: 'Selected',
+      rejected: 'Rejected',
+      Applied: 'Applied',
+      Shortlisted: 'Shortlisted',
+      Interview: 'Interview',
+      Selected: 'Selected',
+      Rejected: 'Rejected'
+    };
+
+    return displayMap[status] || 'Applied';
   };
 
-  const getStatusIcon = (status) => {
-    switch(status) {
-      case 'Pending Approval': return '⏳';
-      case 'Active': return '✓';
-      case 'Closed': return '✓✓';
-      case 'Rejected': return '✗';
-      default: return '?';
+  const normalizeSelectionRounds = (selectionProcess) => {
+    if (Array.isArray(selectionProcess)) {
+      return selectionProcess
+        .map((round, index) => {
+          if (typeof round === 'string') return round.trim();
+          if (round && typeof round === 'object') return round.round || round.name || round.title || `Round ${index + 1}`;
+          return '';
+        })
+        .filter(Boolean);
     }
+
+    if (typeof selectionProcess === 'string') {
+      return selectionProcess
+        .split(/[,→>|]/)
+        .map((round) => round.trim())
+        .filter(Boolean);
+    }
+
+    return ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
   };
 
-  // Job Card Component - Horizontal Layout
-  const JobCard = ({ notification }) => (
-    <Card
-      variant="outlined"
-      sx={{
-        mb: 2,
-        ...elevatedSurfaceStyle(theme),
-        ...interactiveLiftStyle(theme),
-        border: `1px solid ${alpha(theme.palette.primary.main, 0.2)}`,
-        '&:hover': {
-          ...interactiveLiftStyle(theme)['&:hover'],
-          boxShadow: 2,
-          transform: 'none',
-          borderColor: 'primary.main'
+  const loadExpandedDetails = async (notificationId) => {
+    if (expandedDetails[notificationId]?.applicantsLoaded) return;
+    setLoadingExpandedId(notificationId);
+    try {
+      const [applicantsRes, statsRes] = await Promise.all([
+        getNotificationApplicants(notificationId),
+        getNotificationStats(notificationId)
+      ]);
+
+      const applicantsPayload = applicantsRes?.data || applicantsRes || {};
+      const statsPayload = statsRes?.data || statsRes || {};
+      const notificationSource = notifications.find((item) => String(item.id) === String(notificationId)) || {};
+
+      const applicants = Array.isArray(applicantsPayload?.applicants)
+        ? applicantsPayload.applicants
+        : Array.isArray(applicantsPayload)
+          ? applicantsPayload
+          : [];
+
+      setExpandedDetails((prev) => ({
+        ...prev,
+        [notificationId]: {
+          ...(prev[notificationId] || {}),
+          applicants,
+          stats: statsPayload,
+          updates: Array.isArray(notificationSource.updates)
+            ? notificationSource.updates
+            : (prev[notificationId]?.updates || []),
+          applicantsLoaded: true
         }
-      }}
-    >
-      <CardContent sx={{ py: 2, px: 3, '&:last-child': { pb: 2 } }}>
-        <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'nowrap' }}>
-          {/* Company & Position */}
-          <Box sx={{ flex: '1 1 250px', minWidth: 0 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-              <BusinessIcon color="primary" fontSize="small" />
-              <Typography variant="h6" sx={{ fontWeight: 600, fontSize: '1rem' }} noWrap>
-                {notification.company}
-              </Typography>
-              <Chip
-                label={getStatusIcon(notification.status) + ' ' + notification.status}
-                color={getStatusColor(notification.status)}
-                size="small"
-                sx={{ fontWeight: 600, height: 24 }}
-              />
-            </Box>
-            <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.875rem' }} noWrap>
-              {notification.jobRole}
-            </Typography>
-          </Box>
+      }));
+    } catch (err) {
+      toast.error(`Failed to load drive details: ${err.message || 'Unknown error'}`);
+    } finally {
+      setLoadingExpandedId(null);
+    }
+  };
 
-          {/* Deadline */}
-          {notification.applicationDeadline && (
-            <Box sx={{ flex: '0 0 140px' }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <CalendarTodayIcon fontSize="small" color="action" sx={{ fontSize: 16 }} />
-                <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                  {formatDate(notification.applicationDeadline)}
-                </Typography>
+  const handleToggleExpand = async (notification) => {
+    const notificationId = notification.id;
+    if (expandedNotificationId === notificationId) {
+      setExpandedNotificationId(null);
+      return;
+    }
+    setExpandedNotificationId(notificationId);
+    await loadExpandedDetails(notificationId);
+  };
+
+  const handleOpenUpdateDialog = (notificationId) => {
+    setUpdateTargetId(notificationId);
+    setUpdateTitle('');
+    setUpdateDescription('');
+    setUpdateType('announcement');
+    setUpdateDialogOpen(true);
+  };
+
+  const handlePostUpdate = async () => {
+    if (!updateTargetId) return;
+    if (!updateTitle.trim() || !updateDescription.trim()) {
+      toast.error('Please enter both title and description');
+      return;
+    }
+
+    try {
+      await addNotificationUpdate(updateTargetId, {
+        title: updateTitle.trim(),
+        description: updateDescription.trim(),
+        type: updateType
+      });
+
+      setExpandedDetails((prev) => {
+        const existing = prev[updateTargetId] || { applicants: [], stats: {}, updates: [] };
+        return {
+          ...prev,
+          [updateTargetId]: {
+            ...existing,
+            updates: [
+              {
+                title: updateTitle.trim(),
+                description: updateDescription.trim(),
+                type: updateType,
+                timestamp: new Date().toISOString()
+              },
+              ...existing.updates
+            ]
+          }
+        };
+      });
+
+      toast.success('Update posted successfully');
+      setUpdateDialogOpen(false);
+    } catch (err) {
+      toast.error(`Failed to post update: ${err.message || 'Unknown error'}`);
+    }
+  };
+
+  const handleCloseDrive = async (notificationId) => {
+    try {
+      setStatusActionLoadingId(notificationId);
+      await changeNotificationStatus(notificationId, 'Closed');
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, status: 'Closed' } : n))
+      );
+      toast.success('Drive closed successfully');
+    } catch (err) {
+      toast.error(`Failed to close drive: ${err.message || 'Unknown error'}`);
+    } finally {
+      setStatusActionLoadingId(null);
+    }
+  };
+
+  // Job Card Component - Student-style expandable structure with CDC actions
+  const JobCard = ({ notification }) => {
+    const details = expandedDetails[notification.id] || { applicants: [], stats: {}, updates: [] };
+    const isExpanded = expandedNotificationId === notification.id;
+    const isLoadingExpanded = loadingExpandedId === notification.id;
+    const applicantRowsPerPage = 5;
+    const [updateSearch, setUpdateSearch] = useState('');
+    const [updateSort, setUpdateSort] = useState('newest');
+    const [selectedUpdateId, setSelectedUpdateId] = useState('');
+    const [progressRound, setProgressRound] = useState('');
+    const [applicantSearch, setApplicantSearch] = useState('');
+    const [applicantBranchFilter, setApplicantBranchFilter] = useState('All');
+    const [applicantSectionFilter, setApplicantSectionFilter] = useState('All');
+    const [applicantSortBy, setApplicantSortBy] = useState('nameAsc');
+    const [applicantPage, setApplicantPage] = useState(1);
+    const [selectedApplicantIds, setSelectedApplicantIds] = useState([]);
+    const [isBulkSaving, setIsBulkSaving] = useState(false);
+    const selectionRoundOptions = useMemo(
+      () => normalizeSelectionRounds(notification.selectionProcess),
+      [notification.selectionProcess]
+    );
+
+    const getApplicantId = (applicant) => String(applicant.id || applicant._id || applicant.applicationId || applicant.rollNo || applicant.rollno || applicant.email || '');
+
+    const inferBulkStatusFromRound = (roundName) => {
+      const normalized = String(roundName || '').toLowerCase();
+      const lastRound = selectionRoundOptions[selectionRoundOptions.length - 1] || '';
+      if (normalized && normalized === String(lastRound).toLowerCase()) return 'selected';
+      if (normalized.includes('interview')) return 'interview';
+      return 'shortlisted';
+    };
+
+    const applicantCount = details.applicants.length > 0
+      ? details.applicants.length
+      : (Array.isArray(notification.applicants)
+        ? notification.applicants.length
+        : Number(notification.applicants || 0));
+
+    const eligibleBranches = Array.isArray(notification.eligibilityCriteria?.branches)
+      ? notification.eligibilityCriteria.branches
+      : [];
+    const minCgpa = notification.eligibilityCriteria?.minCGPA ?? notification.eligibilityCriteria?.cgpa ?? 'N/A';
+    const allowedYears = Array.isArray(notification.eligibilityCriteria?.year)
+      ? notification.eligibilityCriteria.year.join(', ')
+      : (notification.eligibilityCriteria?.year || 'All');
+    const metricBranchColumns = useMemo(() => {
+      const branches = Array.from(new Set([
+        ...eligibleBranches,
+        ...details.applicants.map((applicant) => applicant.branch).filter(Boolean),
+        ...Object.keys(details.stats?.branchBreakdown || {})
+      ])).sort();
+      return branches.length > 0 ? branches : ['All'];
+    }, [eligibleBranches, details.applicants, details.stats]);
+
+    const roundMetricsRows = useMemo(() => {
+      return selectionRoundOptions.map((roundName, roundIndex) => {
+        const normalizedRoundName = String(roundName || '').toLowerCase();
+
+        const branchCounts = metricBranchColumns.reduce((acc, branch) => {
+          const count = details.applicants.filter((applicant) => {
+            const branchName = String(applicant.branch || '');
+            if (branch !== 'All' && branchName !== branch) return false;
+
+            const roundProgress = Array.isArray(applicant.roundProgress) ? applicant.roundProgress : [];
+            const matchingProgress = roundProgress.find((entry) => Number(entry.roundIndex) === roundIndex);
+            if (matchingProgress) {
+              const result = String(matchingProgress.result || '').toLowerCase();
+              return result !== 'rejected' && result !== 'withdrawn';
+            }
+
+            const currentRound = String(applicant.currentRound || '').trim().toLowerCase();
+            return currentRound === normalizedRoundName;
+          }).length;
+
+          acc[branch] = count;
+          return acc;
+        }, {});
+
+        const total = Object.values(branchCounts).reduce((sum, value) => sum + Number(value || 0), 0);
+        return { roundName, branchCounts, total };
+      });
+    }, [details.applicants, metricBranchColumns, selectionRoundOptions]);
+
+    const timelineUpdates = useMemo(() => {
+      const createdEntry = {
+        id: 'created',
+        title: 'Created',
+        description: notification.jobDescription || notification.jobRole || 'Drive created',
+        content: notification.jobDescription || notification.jobRole || 'Drive created',
+        type: 'created',
+        createdAt: notification.createdAt,
+        timestamp: notification.createdAt,
+        __sortTime: notification.createdAt ? new Date(notification.createdAt).getTime() : 0
+      };
+
+      const normalizedUpdates = (details.updates || []).map((update, index) => {
+        const createdAt = update.timestamp || update.createdAt || notification.updatedAt || notification.createdAt || null;
+        return {
+          ...update,
+          id: String(update.id || update._id || `update-${index}`),
+          title: update.title || 'Update',
+          description: update.description || update.content || '',
+          content: update.description || update.content || '',
+          createdAt,
+          timestamp: update.timestamp || createdAt,
+          type: 'update',
+          __sortTime: createdAt ? new Date(createdAt).getTime() : index + 1
+        };
+      });
+
+      const searchedUpdates = [createdEntry, ...normalizedUpdates].filter((update) => {
+        const searchText = updateSearch.trim().toLowerCase();
+        if (!searchText) return true;
+        return String(update.title || '').toLowerCase().includes(searchText) || String(update.description || update.content || '').toLowerCase().includes(searchText);
+      });
+
+      searchedUpdates.sort((a, b) => {
+        return updateSort === 'oldest'
+          ? a.__sortTime - b.__sortTime
+          : b.__sortTime - a.__sortTime;
+      });
+
+      return searchedUpdates;
+    }, [details.updates, notification.createdAt, notification.jobDescription, notification.jobRole, notification.updatedAt, updateSearch, updateSort]);
+
+    const selectedUpdate = useMemo(() => {
+      if (!timelineUpdates.length) return null;
+
+      if (!selectedUpdateId) return timelineUpdates[0];
+
+      return timelineUpdates.find((update) => String(update.id || update._id || update.timestamp || update.createdAt) === selectedUpdateId) || timelineUpdates[0];
+    }, [selectedUpdateId, timelineUpdates]);
+
+    useEffect(() => {
+      if (!timelineUpdates.length) {
+        setSelectedUpdateId('');
+        return;
+      }
+
+      const firstUpdateId = String(timelineUpdates[0].id || timelineUpdates[0]._id || timelineUpdates[0].timestamp || timelineUpdates[0].createdAt);
+      if (!selectedUpdateId) {
+        setSelectedUpdateId(firstUpdateId);
+      }
+    }, [timelineUpdates, selectedUpdateId]);
+
+    useEffect(() => {
+      if (!progressRound && selectionRoundOptions.length > 0) {
+        setProgressRound(selectionRoundOptions[0]);
+      }
+      if (progressRound && selectionRoundOptions.length > 0) {
+        const exists = selectionRoundOptions.some((round) => String(round).toLowerCase() === String(progressRound).toLowerCase());
+        if (!exists) {
+          setProgressRound(selectionRoundOptions[0]);
+        }
+      }
+    }, [progressRound, selectionRoundOptions]);
+
+    const allBranchOptions = useMemo(
+      () => ['All', ...Array.from(new Set(details.applicants.map((item) => item.branch).filter(Boolean))).sort()],
+      [details.applicants]
+    );
+
+    const allSectionOptions = useMemo(
+      () => ['All', ...Array.from(new Set(details.applicants.map((item) => item.section).filter(Boolean))).sort()],
+      [details.applicants]
+    );
+
+    const filteredApplicants = useMemo(() => {
+      const searched = details.applicants.filter((applicant) => {
+        const searchText = applicantSearch.trim().toLowerCase();
+        const studentName = String(applicant.studentName || applicant.name || '').toLowerCase();
+        const rollNo = String(applicant.rollNo || applicant.rollno || '').toLowerCase();
+        const matchesSearch = !searchText || studentName.includes(searchText) || rollNo.includes(searchText);
+        const matchesBranch = applicantBranchFilter === 'All' || applicant.branch === applicantBranchFilter;
+        const matchesSection = applicantSectionFilter === 'All' || applicant.section === applicantSectionFilter;
+        return matchesSearch && matchesBranch && matchesSection;
+      });
+
+      const sorted = [...searched];
+      switch (applicantSortBy) {
+        case 'nameDesc':
+          return sorted.sort((a, b) => String(b.studentName || b.name || '').localeCompare(String(a.studentName || a.name || '')));
+        case 'regAsc':
+          return sorted.sort((a, b) => String(a.rollNo || a.rollno || '').localeCompare(String(b.rollNo || b.rollno || '')));
+        case 'regDesc':
+          return sorted.sort((a, b) => String(b.rollNo || b.rollno || '').localeCompare(String(a.rollNo || a.rollno || '')));
+        case 'nameAsc':
+        default:
+          return sorted.sort((a, b) => String(a.studentName || a.name || '').localeCompare(String(b.studentName || b.name || '')));
+      }
+    }, [details.applicants, applicantSearch, applicantBranchFilter, applicantSectionFilter, applicantSortBy]);
+
+    const paginatedApplicants = useMemo(() => {
+      const start = (applicantPage - 1) * applicantRowsPerPage;
+      return filteredApplicants.slice(start, start + applicantRowsPerPage);
+    }, [filteredApplicants, applicantPage]);
+
+    const paddedPaginatedApplicants = useMemo(() => {
+      if (paginatedApplicants.length >= applicantRowsPerPage) {
+        return paginatedApplicants;
+      }
+
+      const placeholders = Array.from({ length: applicantRowsPerPage - paginatedApplicants.length }, (_, index) => ({
+        __placeholder: true,
+        __placeholderKey: `empty-applicant-${applicantPage}-${index}`
+      }));
+
+      return [...paginatedApplicants, ...placeholders];
+    }, [paginatedApplicants, applicantPage]);
+
+    const totalApplicantPages = Math.max(1, Math.ceil(filteredApplicants.length / applicantRowsPerPage));
+
+    useEffect(() => {
+      setApplicantPage(1);
+    }, [applicantSearch, applicantBranchFilter, applicantSectionFilter, applicantSortBy, progressRound]);
+
+    useEffect(() => {
+      if (applicantPage > totalApplicantPages) {
+        setApplicantPage(totalApplicantPages);
+      }
+    }, [applicantPage, totalApplicantPages]);
+
+    useEffect(() => {
+      if (!progressRound) {
+        setSelectedApplicantIds([]);
+        return;
+      }
+
+      const defaultSelected = details.applicants
+        .filter((applicant) => String(applicant.currentRound || '').toLowerCase() === String(progressRound).toLowerCase())
+        .map((applicant) => getApplicantId(applicant))
+        .filter(Boolean);
+
+      setSelectedApplicantIds(defaultSelected);
+    }, [details.applicants, progressRound]);
+
+    const baselineSelectedIds = useMemo(
+      () => new Set(
+        details.applicants
+          .filter((applicant) => String(applicant.currentRound || '').toLowerCase() === String(progressRound || '').toLowerCase())
+          .map((applicant) => getApplicantId(applicant))
+          .filter(Boolean)
+      ),
+      [details.applicants, progressRound]
+    );
+
+    const hasUnsavedSelectionChanges = useMemo(() => {
+      if (!progressRound) return false;
+      const currentSet = new Set(selectedApplicantIds);
+      if (currentSet.size !== baselineSelectedIds.size) return true;
+      for (const id of baselineSelectedIds) {
+        if (!currentSet.has(id)) return true;
+      }
+      return false;
+    }, [selectedApplicantIds, baselineSelectedIds, progressRound]);
+
+    const visibleApplicantIds = paginatedApplicants.map((item) => getApplicantId(item)).filter(Boolean);
+    const selectedVisibleCount = visibleApplicantIds.filter((id) => selectedApplicantIds.includes(id)).length;
+    const allVisibleSelected = visibleApplicantIds.length > 0 && selectedVisibleCount === visibleApplicantIds.length;
+    const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
+
+    const handleToggleSingleApplicant = (applicantId) => {
+      setSelectedApplicantIds((prev) => (
+        prev.includes(applicantId)
+          ? prev.filter((id) => id !== applicantId)
+          : [...prev, applicantId]
+      ));
+    };
+
+    const handleToggleAllVisibleApplicants = (checked) => {
+      setSelectedApplicantIds((prev) => {
+        if (checked) {
+          return Array.from(new Set([...prev, ...visibleApplicantIds]));
+        }
+        return prev.filter((id) => !visibleApplicantIds.includes(id));
+      });
+    };
+
+    const handleBulkRoundSave = async () => {
+      if (!progressRound) {
+        toast.error('Select Type of Progress first');
+        return;
+      }
+      if (selectedApplicantIds.length === 0) {
+        toast.error('Select at least one student to save');
+        return;
+      }
+
+      const nextStatus = inferBulkStatusFromRound(progressRound);
+      try {
+        setIsBulkSaving(true);
+        await bulkUpdateApplicants(notification.id, {
+          applicantIds: selectedApplicantIds,
+          currentRound: progressRound,
+          status: nextStatus
+        });
+
+        const selectedSet = new Set(selectedApplicantIds);
+        setExpandedDetails((prev) => {
+          const existing = prev[notification.id] || { applicants: [], stats: {}, updates: [] };
+          return {
+            ...prev,
+            [notification.id]: {
+              ...existing,
+              applicants: existing.applicants.map((applicant) => {
+                const candidateId = getApplicantId(applicant);
+                if (!selectedSet.has(candidateId)) return applicant;
+                return {
+                  ...applicant,
+                  currentRound: progressRound,
+                  status: normalizeApplicantStatusForDisplay(nextStatus)
+                };
+              })
+            }
+          };
+        });
+
+        try {
+          const statsResponse = await getNotificationStats(notification.id);
+          const latestStats = statsResponse?.data || statsResponse || {};
+          setExpandedDetails((prev) => {
+            const existing = prev[notification.id] || { applicants: [], stats: {}, updates: [] };
+            return {
+              ...prev,
+              [notification.id]: {
+                ...existing,
+                stats: latestStats
+              }
+            };
+          });
+        } catch {
+          // Keep optimistic UI state even if stats refresh fails.
+        }
+
+        toast.success(`${selectedApplicantIds.length} students moved to ${progressRound}`);
+      } catch (err) {
+        toast.error(`Failed to save round progress: ${err.message || 'Unknown error'}`);
+      } finally {
+        setIsBulkSaving(false);
+      }
+    };
+
+    return (
+      <Card
+        variant="outlined"
+        sx={{
+          mb: 2,
+          overflow: 'hidden',
+          ...elevatedSurfaceStyle(theme),
+          ...interactiveLiftStyle(theme),
+          border: `1px solid ${alpha(theme.palette.primary.main, 0.16)}`,
+          '&:hover': {
+            ...interactiveLiftStyle(theme)['&:hover'],
+            boxShadow: 2,
+            transform: 'none'
+          }
+        }}
+      >
+        <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', lg: '1fr 1.1fr 1.35fr auto' },
+              borderBottom: isExpanded ? 1 : 0,
+              borderColor: 'divider'
+            }}
+          >
+            <Box sx={{ px: 1.25, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
+              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Created: <Box component="span" sx={{ fontWeight: 500 }}>{formatDate(notification.createdAt)}</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Updated: <Box component="span" sx={{ fontWeight: 500 }}>{formatDate(notification.updatedAt || notification.createdAt)}</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: 'error.main' }}>Deadline: <Box component="span" sx={{ fontWeight: 600, color: 'error.main' }}>{formatDate(notification.applicationDeadline)}</Box></Typography>
+            </Box>
+
+            <Box sx={{ px: 1.5, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
+              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | Year {allowedYears}</Box></Typography>
+            </Box>
+
+            <Box sx={{ px: 1.1, py: 1, borderRight: { lg: 1 }, borderColor: 'divider' }}>
+              <TableContainer sx={{ maxHeight: 118, overflow: 'auto', border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ py: 0.55, px: 0.8, fontSize: 10, fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark', position: 'sticky', top: 0, zIndex: 3 }}>RoundName</TableCell>
+                      {metricBranchColumns.map((branch) => (
+                        <TableCell key={branch} sx={{ py: 0.55, px: 0.8, fontSize: 10, fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark', position: 'sticky', top: 0, zIndex: 3 }} align="right">
+                          {branch}
+                        </TableCell>
+                      ))}
+                      <TableCell sx={{ py: 0.55, px: 0.8, fontSize: 10, fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark', position: 'sticky', top: 0, zIndex: 3 }} align="right">TOTAL</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {roundMetricsRows.map((row) => (
+                      <TableRow key={row.roundName} hover>
+                        <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10, fontWeight: 600 }}>{row.roundName}</TableCell>
+                        {metricBranchColumns.map((branch) => (
+                          <TableCell key={`${row.roundName}-${branch}`} sx={{ py: 0.45, px: 0.8, fontSize: 10 }} align="right">
+                            {row.branchCounts[branch] || 0}
+                          </TableCell>
+                        ))}
+                        <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10, fontWeight: 700 }} align="right">{row.total}</TableCell>
+                      </TableRow>
+                    ))}
+                    {roundMetricsRows.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={Math.max(metricBranchColumns.length + 2, 3)} sx={{ py: 1 }}>
+                          <Typography variant="caption" color="text.secondary">No round metrics yet.</Typography>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Box>
+
+            <Box sx={{ px: 1, py: 1.2, display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 0.7, flexWrap: 'wrap' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.3 }}>
+                <Tooltip title="Edit">
+                  <IconButton size="small" onClick={() => handleEditDrive(notification)}>
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Close Drive">
+                  <IconButton
+                    size="small"
+                    color="error"
+                    onClick={() => handleCloseDrive(notification.id)}
+                    disabled={notification.status === 'Closed' || statusActionLoadingId === notification.id}
+                  >
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
               </Box>
+              <Button variant="contained" size="small" startIcon={<KeyboardArrowDownIcon />} onClick={() => handleViewDetails(notification)} sx={{ minWidth: 106, textTransform: 'none', px: 1.5 }}>
+                {isExpanded ? 'Collapse' : 'Details'}
+              </Button>
             </Box>
-          )}
-
-          {/* CDC-Specific Action Buttons */}
-          <Box sx={{ flex: '0 0 auto', display: 'flex', gap: 1.5, ml: 'auto' }}>
-            <Tooltip title="View in Detail">
-              <IconButton
-                size="small"
-                color="primary"
-                onClick={() => handleViewDetails(notification)}
-              >
-                <VisibilityIcon />
-              </IconButton>
-            </Tooltip>
-
-            {notification.status === 'Pending Approval' && (
-              <Tooltip title="Edit Drive">
-                <IconButton
-                  size="small"
-                  color="info"
-                  onClick={() => handleEdit(notification.id)}
-                >
-                  <EditIcon />
-                </IconButton>
-              </Tooltip>
-            )}
-
-            <Tooltip title="Delete Drive">
-              <IconButton
-                size="small"
-                color="error"
-                onClick={() => handleDelete(notification.id)}
-              >
-                <DeleteIcon />
-              </IconButton>
-            </Tooltip>
           </Box>
-        </Box>
-      </CardContent>
-    </Card>
-  );
+
+          <Collapse in={isExpanded} timeout="auto" unmountOnExit>
+            <Box sx={{ px: 1.5, pb: 1.5, pt: 1.2, bgcolor: 'background.default' }}>
+              {isLoadingExpanded ? (
+                <Box sx={{ py: 3, display: 'flex', justifyContent: 'center' }}>
+                  <CircularProgress size={28} />
+                </Box>
+              ) : (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', lg: '1.46fr 0.72fr 0.82fr' },
+                    gap: 1.2,
+                    alignItems: 'stretch',
+                    maxHeight: { xs: 'none', lg: 560 },
+                    overflow: 'hidden'
+                  }}
+                >
+                  <Paper variant="outlined" sx={{ p: 1.2, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Main Task: Round Qualification</Typography>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1.3fr 0.9fr 0.9fr 0.9fr' }, gap: 0.8, mb: 1 }}>
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>Type of Progress</InputLabel>
+                        <Select
+                          value={progressRound}
+                          label="Type of Progress"
+                          onChange={(event) => setProgressRound(event.target.value)}
+                        >
+                          {selectionRoundOptions.map((round) => (
+                            <MenuItem key={round} value={round}>{round}</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+
+                      <TextField
+                        size="small"
+                        fullWidth
+                        label="Search"
+                        value={applicantSearch}
+                        onChange={(event) => setApplicantSearch(event.target.value)}
+                        InputProps={{
+                          startAdornment: (
+                            <InputAdornment position="start">
+                              <SearchIcon fontSize="small" />
+                            </InputAdornment>
+                          )
+                        }}
+                      />
+
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>Branch</InputLabel>
+                        <Select
+                          value={applicantBranchFilter}
+                          label="Branch"
+                          onChange={(event) => setApplicantBranchFilter(event.target.value)}
+                        >
+                          {allBranchOptions.map((branch) => (
+                            <MenuItem key={branch} value={branch}>{branch}</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>Section</InputLabel>
+                        <Select
+                          value={applicantSectionFilter}
+                          label="Section"
+                          onChange={(event) => setApplicantSectionFilter(event.target.value)}
+                        >
+                          {allSectionOptions.map((section) => (
+                            <MenuItem key={section} value={section}>{section}</MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>SortBy</InputLabel>
+                        <Select
+                          value={applicantSortBy}
+                          label="SortBy"
+                          onChange={(event) => setApplicantSortBy(event.target.value)}
+                        >
+                          <MenuItem value="nameAsc">Name A-Z</MenuItem>
+                          <MenuItem value="nameDesc">Name Z-A</MenuItem>
+                          <MenuItem value="regAsc">Reg No Asc</MenuItem>
+                          <MenuItem value="regDesc">Reg No Desc</MenuItem>
+                        </Select>
+                      </FormControl>
+                    </Box>
+
+                    <TableContainer sx={{ flex: 1, overflowY: 'auto' }}>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell padding="checkbox" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>
+                              <Checkbox
+                                size="small"
+                                checked={allVisibleSelected}
+                                indeterminate={someVisibleSelected}
+                                onChange={(event) => handleToggleAllVisibleApplicants(event.target.checked)}
+                              />
+                            </TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>RegNo</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Name</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Branch</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Section</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Status</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {paddedPaginatedApplicants.map((applicant) => {
+                            if (applicant.__placeholder) {
+                              return (
+                                <TableRow key={applicant.__placeholderKey} hover sx={{ height: 55 }}>
+                                  <TableCell padding="checkbox">&nbsp;</TableCell>
+                                  <TableCell>&nbsp;</TableCell>
+                                  <TableCell>&nbsp;</TableCell>
+                                  <TableCell>&nbsp;</TableCell>
+                                  <TableCell>&nbsp;</TableCell>
+                                  <TableCell>&nbsp;</TableCell>
+                                </TableRow>
+                              );
+                            }
+
+                            const applicantId = getApplicantId(applicant);
+                            const checked = selectedApplicantIds.includes(applicantId);
+                            return (
+                            <TableRow key={applicantId || applicant.rollNo || applicant.email} hover>
+                              <TableCell padding="checkbox">
+                                <Checkbox
+                                  size="small"
+                                  checked={checked}
+                                  onChange={() => handleToggleSingleApplicant(applicantId)}
+                                />
+                              </TableCell>
+                              <TableCell>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{applicant.rollNo || applicant.rollno || '-'}</Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{applicant.studentName || applicant.name || '-'}</Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Typography variant="body2">{applicant.branch || '-'}</Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Typography variant="body2">{applicant.section || '-'}</Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Typography variant="caption" sx={{ fontWeight: 700 }}>{normalizeApplicantStatusForDisplay(applicant.status)}</Typography>
+                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                  {applicant.currentRound || 'Applied'}
+                                </Typography>
+                              </TableCell>
+                            </TableRow>
+                          )})}
+                          {filteredApplicants.length === 0 && (
+                            <TableRow>
+                              <TableCell colSpan={6}>
+                                <Typography variant="caption" color="text.secondary">No matching students found.</Typography>
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+
+                    <Box sx={{ mt: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                      <Typography variant="caption" color={hasUnsavedSelectionChanges ? 'warning.main' : 'text.secondary'} sx={{ fontWeight: 600 }}>
+                        Selected for {progressRound || 'round'}: {selectedApplicantIds.length}
+                        {hasUnsavedSelectionChanges ? ' | Unsaved changes' : ''}
+                      </Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Pagination
+                          size="small"
+                          color="primary"
+                          count={totalApplicantPages}
+                          page={applicantPage}
+                          onChange={(_event, value) => setApplicantPage(value)}
+                        />
+                        <Button
+                          size="small"
+                          variant="contained"
+                          onClick={handleBulkRoundSave}
+                          disabled={isBulkSaving || selectedApplicantIds.length === 0 || !progressRound}
+                          sx={{ textTransform: 'none', minWidth: 120 }}
+                        >
+                          {isBulkSaving ? 'Saving...' : 'Save'}
+                        </Button>
+                      </Box>
+                    </Box>
+                  </Paper>
+
+                  <Paper variant="outlined" sx={{ p: 1.2, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Date Selection</Typography>
+                      <Button size="small" startIcon={<PostAddIcon />} onClick={() => handleOpenUpdateDialog(notification.id)}>
+                        Post Update
+                      </Button>
+                    </Box>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, mb: 1 }}>
+                      <TextField
+                        size="small"
+                        label="Search"
+                        value={updateSearch}
+                        onChange={(event) => setUpdateSearch(event.target.value)}
+                        InputProps={{
+                          startAdornment: (
+                            <InputAdornment position="start">
+                              <SearchIcon fontSize="small" />
+                            </InputAdornment>
+                          )
+                        }}
+                      />
+                      <FormControl size="small" fullWidth>
+                        <InputLabel>Sort By</InputLabel>
+                        <Select
+                          label="Sort By"
+                          value={updateSort}
+                          onChange={(event) => setUpdateSort(event.target.value)}
+                        >
+                          <MenuItem value="newest">Latest to First</MenuItem>
+                          <MenuItem value="oldest">Oldest to Latest</MenuItem>
+                        </Select>
+                      </FormControl>
+                    </Box>
+                    <Stack spacing={0.8} sx={{ flex: 1, overflowY: 'auto' }}>
+                      {timelineUpdates.slice(0, 8).map((update, index) => (
+                        <Paper
+                          key={`${update.id || update.timestamp || index}`}
+                          variant="outlined"
+                          onClick={() => setSelectedUpdateId(String(update.id || update._id || update.timestamp || update.createdAt))}
+                          sx={{
+                            px: 1.1,
+                            py: 0.95,
+                            cursor: 'pointer',
+                            borderColor: selectedUpdateId === String(update.id || update._id || update.timestamp || update.createdAt) || index === 0
+                              ? 'primary.main'
+                              : undefined,
+                            bgcolor: selectedUpdateId === String(update.id || update._id || update.timestamp || update.createdAt) || index === 0
+                              ? alpha(theme.palette.primary.main, 0.06)
+                              : undefined,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 1,
+                            minHeight: 54
+                          }}
+                        >
+                          <Typography variant="body1" sx={{ fontWeight: 700, letterSpacing: 0.1 }}>
+                            {formatShortDate(update.timestamp || update.createdAt || new Date().toISOString())}
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={update.type === 'created' ? 'Created' : 'Update'}
+                            color={update.type === 'created' ? 'default' : 'primary'}
+                            sx={{ height: 22, '& .MuiChip-label': { px: 0.8, fontSize: 11 } }}
+                          />
+                        </Paper>
+                      ))}
+                    </Stack>
+                  </Paper>
+
+                  <Paper variant="outlined" sx={{ p: 1.2, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Drive Details / Updates</Typography>
+                    {!selectedUpdate ? (
+                      <Typography variant="caption" color="text.secondary">Select an update from the middle column to view full content.</Typography>
+                    ) : (
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1, overflowY: 'auto' }}>
+                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', fontWeight: 500 }}>
+                          {selectedUpdate.description || selectedUpdate.content || '-'}
+                        </Typography>
+                      </Box>
+                    )}
+                  </Paper>
+                </Box>
+              )}
+            </Box>
+          </Collapse>
+        </CardContent>
+      </Card>
+    );
+  };
 
   // Table View Component
   const TableView = () => (
@@ -377,7 +1255,7 @@ const ViewJobNotifications = () => {
           </TableRow>
         </TableHead>
         <TableBody>
-          {filteredNotifications.map((notification) => (
+          {paginatedNotifications.map((notification) => (
             <TableRow key={notification.id} hover>
               <TableCell>{notification.company}</TableCell>
               <TableCell>{notification.jobRole}</TableCell>
@@ -386,12 +1264,9 @@ const ViewJobNotifications = () => {
               <TableCell>{formatDate(notification.applicationDeadline)}</TableCell>
               <TableCell>{notification.location || 'N/A'}</TableCell>
               <TableCell>
-                <Chip
-                  label={notification.status}
-                  color={getStatusColor(notification.status)}
-                  size="small"
-                  variant="filled"
-                />
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {notification.status}
+                </Typography>
               </TableCell>
               <TableCell align="right">
                 <Tooltip title="View Details">
@@ -402,22 +1277,12 @@ const ViewJobNotifications = () => {
                     <VisibilityIcon />
                   </IconButton>
                 </Tooltip>
-                {notification.status === 'Pending Approval' && (
-                  <Tooltip title="Edit">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEdit(notification.id)}
-                    >
-                      <EditIcon />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                <Tooltip title="Delete">
+                <Tooltip title="Edit">
                   <IconButton
                     size="small"
-                    onClick={() => handleDelete(notification.id)}
+                    onClick={() => handleEditDrive(notification)}
                   >
-                    <DeleteIcon />
+                    <EditIcon />
                   </IconButton>
                 </Tooltip>
               </TableCell>
@@ -470,7 +1335,7 @@ const ViewJobNotifications = () => {
                     mb: 1
                   }}
                 >
-                  All Drives
+                  Placement Drives
                 </Typography>
                 <Typography
                   variant="h6"
@@ -479,8 +1344,15 @@ const ViewJobNotifications = () => {
                     fontWeight: 400
                   }}
                 >
-                  Manage placement drives and job notifications
+                  Browse, review, and manage placement drives
                 </Typography>
+                <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                  <Chip label={`Total: ${dashboardMetrics.total}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Active: ${dashboardMetrics.active}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Pending: ${dashboardMetrics.pending}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Closed: ${dashboardMetrics.closed}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Rejected: ${dashboardMetrics.rejected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                </Box>
               </Box>
             </Box>
 
@@ -517,6 +1389,7 @@ const ViewJobNotifications = () => {
         )}
 
         {/* Search and Advanced Filters */}
+        {filterPanelOpen && (
         <Paper
           sx={{ p: 3, mb: 4, ...elevatedSurfaceStyle(theme) }}
         >
@@ -612,6 +1485,7 @@ const ViewJobNotifications = () => {
             </Box>
           </Box>
         </Paper>
+        )}
 
         {/* Controls - Sort and View Mode */}
         <Box sx={{
@@ -623,10 +1497,45 @@ const ViewJobNotifications = () => {
           gap: 2
         }}>
           <Typography variant="body1" color="text.secondary">
-            Showing {filteredNotifications.length} {filteredNotifications.length === 1 ? 'drive' : 'drives'}
+            {filteredNotifications.length === 0
+              ? 'Showing 0 drives'
+              : `Showing ${(page - 1) * itemsPerPage + 1}-${Math.min(page * itemsPerPage, filteredNotifications.length)} of ${filteredNotifications.length} drives`}
           </Typography>
 
-          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+            {/* Filter Button */}
+            <Button
+              variant={filterPanelOpen ? 'contained' : 'outlined'}
+              startIcon={<FilterListIcon />}
+              onClick={() => setFilterPanelOpen(!filterPanelOpen)}
+              sx={{
+                textTransform: 'none',
+                fontWeight: 600,
+                borderColor: 'primary.main',
+                color: filterPanelOpen ? '#fff' : 'primary.main',
+                backgroundColor: filterPanelOpen ? 'primary.main' : 'transparent',
+                '&:hover': {
+                  backgroundColor: filterPanelOpen ? 'primary.dark' : 'action.hover',
+                  borderColor: 'primary.main'
+                }
+              }}
+            >
+              Filters
+              {activeFilterCount > 0 && (
+                <Chip
+                  label={activeFilterCount}
+                  size="small"
+                  sx={{
+                    ml: 1,
+                    height: 20,
+                    bgcolor: filterPanelOpen ? 'rgba(255,255,255,0.3)' : 'primary.light',
+                    color: filterPanelOpen ? '#fff' : 'primary.main',
+                    fontWeight: 700
+                  }}
+                />
+              )}
+            </Button>
+
             {/* Sort Button */}
             <Box>
               <Button
@@ -744,27 +1653,62 @@ const ViewJobNotifications = () => {
             message={searchQuery ? "No placement drives match your search. Try adjusting your filters." : "Create a new placement drive to get started."}
           />
         ) : viewMode === 'list' ? (
-          filteredNotifications.map(notification => (
+          paginatedNotifications.map(notification => (
             <JobCard key={notification.id} notification={notification} />
           ))
         ) : (
           <TableView />
         )}
+
+        {filteredNotifications.length > itemsPerPage && (
+          <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
+            <Pagination
+              count={totalPages}
+              page={page}
+              onChange={(_event, nextPage) => setPage(nextPage)}
+              color="primary"
+              size="large"
+            />
+          </Box>
+        )}
       </Box>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onClose={handleCancelDelete}>
-        <DialogTitle>Confirm Delete</DialogTitle>
+      <Dialog open={updateDialogOpen} onClose={() => setUpdateDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Post Drive Update</DialogTitle>
         <DialogContent>
-          <Typography>
-            Are you sure you want to delete this drive? This action cannot be undone.
-          </Typography>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              label="Update Title"
+              fullWidth
+              value={updateTitle}
+              onChange={(e) => setUpdateTitle(e.target.value)}
+            />
+            <FormControl fullWidth>
+              <InputLabel>Update Type</InputLabel>
+              <Select
+                value={updateType}
+                label="Update Type"
+                onChange={(e) => setUpdateType(e.target.value)}
+              >
+                <MenuItem value="announcement">Announcement</MenuItem>
+                <MenuItem value="deadline_change">Deadline Change</MenuItem>
+                <MenuItem value="status_change">Status Change</MenuItem>
+                <MenuItem value="result">Result</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField
+              label="Update Description"
+              fullWidth
+              multiline
+              minRows={4}
+              value={updateDescription}
+              onChange={(e) => setUpdateDescription(e.target.value)}
+            />
+          </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleCancelDelete}>Cancel</Button>
-          <Button onClick={handleConfirmDelete} color="error" variant="contained">
-            Delete
-          </Button>
+          <Button onClick={() => setUpdateDialogOpen(false)}>Cancel</Button>
+          <Button variant="contained" onClick={handlePostUpdate}>Post Update</Button>
         </DialogActions>
       </Dialog>
     </Box>

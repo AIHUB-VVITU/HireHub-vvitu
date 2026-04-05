@@ -95,13 +95,13 @@ const ApplicationsList = ({
   // Fetch round-wise data when application is expanded
   const effectiveRoundFetcher = roundResultsFetcher || applicationService.getApplicationRoundResults;
 
-  const fetchRoundData = async (driveId) => {
+  const fetchRoundData = async (driveId, forceRefresh = false) => {
     if (!driveId) {
       return;
     }
 
     // Skip if already loaded or currently loading
-    if (roundsDataByDrive[driveId] || loadingRoundsByDrive[driveId]) {
+    if (!forceRefresh && (roundsDataByDrive[driveId] || loadingRoundsByDrive[driveId])) {
       return;
     }
 
@@ -830,7 +830,7 @@ const ApplicationsList = ({
                     color="inherit"
                     onClick={() => {
                       if (!isExpanded) {
-                        fetchRoundData(app.driveId);
+                        fetchRoundData(app.driveId, true);
                       }
                       setExpandedId((prev) => (prev === app.id ? '' : app.id));
                     }}
@@ -897,7 +897,7 @@ const ApplicationsList = ({
                         size="small"
                         variant="outlined"
                         onClick={async () => {
-                          await fetchRoundData(app.driveId);
+                          await fetchRoundData(app.driveId, true);
                           setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: true }));
                         }}
                       >

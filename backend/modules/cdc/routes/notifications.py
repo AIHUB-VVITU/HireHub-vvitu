@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from pydantic import BaseModel
 from typing import List, Optional
 from ..models.job_notification import (
     JobNotificationCreate,
@@ -24,6 +25,19 @@ import random
 import string
 
 router = APIRouter(prefix="/api/cdc/notifications", tags=["CDC Job Notifications"])
+
+
+class ApplicantUpdateRequest(BaseModel):
+    status: Optional[str] = None
+    currentRound: Optional[str] = None
+    remarks: Optional[str] = None
+
+
+class ApplicantBulkUpdateRequest(BaseModel):
+    applicantIds: List[str]
+    currentRound: str
+    status: Optional[str] = None
+    remarks: Optional[str] = None
 
 
 def generate_drive_code(company: str) -> str:
@@ -385,48 +399,59 @@ def process_drive_approval(
         "updatedAt": datetime.now()
     }
     
+    pending_action = str(drive.get("pendingAction") or "").strip().lower()
+
     if approval_data.action == "approve":
-        update_data["status"] = "Active"
+        update_data["status"] = "Closed" if pending_action == "close" else "Active"
         update_data["approvedBy"] = current_user["email"]
         update_data["approvedAt"] = datetime.now()
-        new_status = "Active"
+        update_data["pendingAction"] = None
+        new_status = update_data["status"]
         message = "Drive approved successfully"
         
-        # Create calendar events for eligible students on approval
-        try:
-            criteria = drive.get("eligibilityCriteria", {})
-            eligible_emails = []
-            
-            if criteria:
-                valid_profiles = list(profiles.find({
-                    "rollno": {"$exists": True, "$ne": ""},
-                    "branch": {"$exists": True, "$ne": ""},
-                    "cgpa": {"$exists": True}
-                }))
+        if pending_action != "close":
+            # Create calendar events for eligible students on approval
+            try:
+                criteria = drive.get("eligibilityCriteria", {})
+                eligible_emails = []
                 
-                for profile in valid_profiles:
-                    if is_eligible(profile, criteria):
-                        student_email = profile.get("email")
-                        if student_email:
-                            eligible_emails.append(student_email)
-            else:
-                all_profiles = profiles.find(
-                    {"rollno": {"$exists": True, "$ne": ""}},
-                    {"email": 1}
-                )
-                eligible_emails = [p.get("email") for p in all_profiles if p.get("email")]
-            
-            if eligible_emails:
-                create_calendar_events_for_drive(drive, eligible_emails)
-                print(f"[INFO] Created calendar events for {len(eligible_emails)} eligible students")
-        except Exception as e:
-            print(f"[WARNING] Failed to create calendar events: {str(e)}")
+                if criteria:
+                    valid_profiles = list(profiles.find({
+                        "rollno": {"$exists": True, "$ne": ""},
+                        "branch": {"$exists": True, "$ne": ""},
+                        "cgpa": {"$exists": True}
+                    }))
+                    
+                    for profile in valid_profiles:
+                        if is_eligible(profile, criteria):
+                            student_email = profile.get("email")
+                            if student_email:
+                                eligible_emails.append(student_email)
+                else:
+                    all_profiles = profiles.find(
+                        {"rollno": {"$exists": True, "$ne": ""}},
+                        {"email": 1}
+                    )
+                    eligible_emails = [p.get("email") for p in all_profiles if p.get("email")]
+                
+                if eligible_emails:
+                    create_calendar_events_for_drive(drive, eligible_emails)
+                    print(f"[INFO] Created calendar events for {len(eligible_emails)} eligible students")
+            except Exception as e:
+                print(f"[WARNING] Failed to create calendar events: {str(e)}")
+        else:
+            try:
+                delete_drive_calendar_events(notification_id)
+                print(f"[INFO] Deleted calendar events for closed drive {notification_id}")
+            except Exception as e:
+                print(f"[WARNING] Failed to delete calendar events for closed drive: {str(e)}")
         
     elif approval_data.action == "reject":
         update_data["status"] = "Rejected"
         update_data["rejectedBy"] = current_user["email"]
         update_data["rejectedAt"] = datetime.now()
         update_data["rejectionReason"] = approval_data.reason
+        update_data["pendingAction"] = None
         new_status = "Rejected"
         message = "Drive rejected successfully"
     
@@ -608,6 +633,8 @@ def update_notification(
     if "status" in update_dict:
         drive_update["status"] = update_dict["status"]
         drive_update["isExpired"] = update_dict["status"] in ["Closed", "Expired"]
+    if "pendingAction" in update_dict:
+        drive_update["pendingAction"] = update_dict["pendingAction"]
     if "requiredSkills" in update_dict:
         drive_update["requiredSkills"] = update_dict["requiredSkills"]
     if "benefits" in update_dict:
@@ -640,6 +667,11 @@ def update_notification(
         drive_update["announcedBy"] = update_dict["cdcMember"]
     
     drive_update["updatedAt"] = datetime.now()
+
+    # Published drives must go through director approval for edits
+    if existing.get("status") in ["Active", "Closed"]:
+        drive_update["status"] = "Pending Approval"
+        drive_update["pendingAction"] = "update"
     
     # Check if deadline is being updated
     deadline_changed = False
@@ -701,12 +733,13 @@ def change_notification_status(
     
     # Get new status from request body
     new_status = status_data.get("status", "").lower()
+    pending_action = str(status_data.get("pendingAction") or "").strip().lower()
     
     if not new_status:
         raise HTTPException(status_code=400, detail="Status field is required")
     
     # Validate status value
-    valid_statuses = ["active", "closed", "draft", "expired"]
+    valid_statuses = ["active", "closed", "draft", "expired", "pending approval"]
     if new_status not in valid_statuses:
         raise HTTPException(
             status_code=400, 
@@ -715,9 +748,10 @@ def change_notification_status(
     
     # Update status in drive
     drive_update = {
-        "status": new_status,
+        "status": "Pending Approval" if new_status == "pending approval" else new_status.capitalize(),
         "isExpired": new_status in ["closed", "expired"],
-        "updatedAt": datetime.now()
+        "updatedAt": datetime.now(),
+        "pendingAction": pending_action or ("close" if new_status == "pending approval" else None)
     }
     
     drives.update_one(
@@ -1198,6 +1232,13 @@ def get_notification_stats(
     
     # Count eligible students
     eligible_count = sum(1 for p in all_valid_profiles if is_eligible(p, criteria))
+
+    eligible_branch_counts = {}
+    for profile in all_valid_profiles:
+        if not is_eligible(profile, criteria):
+            continue
+        branch_name = profile.get("branch") or "Other"
+        eligible_branch_counts[branch_name] = eligible_branch_counts.get(branch_name, 0) + 1
     
     # Count applied students
     applied_count = applications.count_documents({"driveId": str(obj_id)})
@@ -1213,6 +1254,20 @@ def get_notification_stats(
     ]
     for item in applications.aggregate(pipeline):
         status_counts[item["_id"]] = item["count"]
+
+    applied_branch_counts = {}
+    for app in applications.find({"driveId": str(obj_id)}):
+        branch_name = app.get("branch") or "Other"
+        applied_branch_counts[branch_name] = applied_branch_counts.get(branch_name, 0) + 1
+
+    branch_names = sorted(set(eligible_branch_counts.keys()) | set(applied_branch_counts.keys()))
+    branch_breakdown = {
+        branch_name: {
+            "eligible": eligible_branch_counts.get(branch_name, 0),
+            "applied": applied_branch_counts.get(branch_name, 0)
+        }
+        for branch_name in branch_names
+    }
     
     print(f"[DEBUG STATS] Drive: {drive.get('company')}")
     print(f"  - Total Eligible: {eligible_count}")
@@ -1226,6 +1281,7 @@ def get_notification_stats(
             "totalEligible": eligible_count,
             "totalApplied": applied_count,
             "pendingApplications": pending_count,
+            "branchBreakdown": branch_breakdown,
             "statusBreakdown": {
                 "applied": status_counts.get("applied", 0),
                 "shortlisted": status_counts.get("shortlisted", 0),
@@ -1233,5 +1289,272 @@ def get_notification_stats(
                 "selected": status_counts.get("selected", 0),
                 "rejected": status_counts.get("rejected", 0),
             }
+        }
+    }
+
+
+@router.patch("/{notification_id}/applicants/{applicant_id}", response_model=dict)
+def update_notification_applicant(
+    notification_id: str,
+    applicant_id: str,
+    payload: ApplicantUpdateRequest,
+    current_user: dict = Depends(require_cdc_member)
+):
+    """Update applicant round/status for a CDC drive."""
+    try:
+        notification_obj_id = ObjectId(notification_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid notification ID format")
+
+    try:
+        applicant_obj_id = ObjectId(applicant_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid applicant ID format")
+
+    drive = drives.find_one({"_id": notification_obj_id})
+    if not drive:
+        raise HTTPException(status_code=404, detail="Job notification not found")
+
+    applicant = applications.find_one({"_id": applicant_obj_id, "driveId": str(notification_obj_id)})
+    if not applicant:
+        raise HTTPException(status_code=404, detail="Applicant not found for this drive")
+
+    selection_process = drive.get("selectionProcess", [])
+    if isinstance(selection_process, str):
+        selection_rounds = [part.strip() for part in selection_process.split("→") if part.strip()]
+    elif isinstance(selection_process, list):
+        selection_rounds = []
+        for index, round_item in enumerate(selection_process):
+            if isinstance(round_item, str):
+                cleaned = round_item.strip()
+            elif isinstance(round_item, dict):
+                cleaned = str(round_item.get("round") or round_item.get("name") or round_item.get("title") or f"Round {index + 1}").strip()
+            else:
+                cleaned = f"Round {index + 1}"
+            if cleaned:
+                selection_rounds.append(cleaned)
+    else:
+        selection_rounds = []
+
+    normalized_status = str(payload.status or applicant.get("status") or "applied").strip().lower()
+    status_to_result = {
+        "selected": "selected",
+        "rejected": "rejected",
+        "withdrawn": "withdrawn",
+        "shortlisted": "appeared",
+        "interview": "appeared",
+        "applied": "appeared",
+        "pending": "appeared",
+    }
+    round_result = status_to_result.get(normalized_status, "appeared")
+
+    update_fields = {"updatedAt": datetime.utcnow()}
+    if payload.currentRound is not None:
+        update_fields["currentRound"] = payload.currentRound.strip()
+    if payload.status is not None:
+        update_fields["status"] = normalized_status
+    if payload.remarks is not None:
+        update_fields["remarks"] = payload.remarks.strip()
+
+    if applicant.get("rollNo") and not applicant.get("rollno"):
+        update_fields["rollno"] = applicant.get("rollNo")
+
+    if payload.currentRound is not None and selection_rounds:
+        current_round_value = payload.currentRound.strip().lower()
+        round_index = next(
+            (
+                idx
+                for idx, round_name in enumerate(selection_rounds)
+                if str(round_name).strip().lower() == current_round_value
+            ),
+            None
+        )
+
+        if round_index is not None:
+            existing_progress = applicant.get("roundProgress") or []
+            filtered_progress = [
+                entry
+                for entry in existing_progress
+                if entry.get("roundIndex") != round_index
+            ]
+
+            existing_indexes = {entry.get("roundIndex") for entry in filtered_progress}
+            for prior_index in range(0, round_index):
+                if prior_index in existing_indexes:
+                    continue
+                filtered_progress.append(
+                    {
+                        "roundIndex": prior_index,
+                        "roundName": selection_rounds[prior_index],
+                        "result": "appeared",
+                        "updatedAt": datetime.utcnow().isoformat(),
+                        "updatedBy": current_user.get("email")
+                    }
+                )
+
+            filtered_progress.append(
+                {
+                    "roundIndex": round_index,
+                    "roundName": selection_rounds[round_index],
+                    "result": round_result,
+                    "updatedAt": datetime.utcnow().isoformat(),
+                    "updatedBy": current_user.get("email")
+                }
+            )
+            filtered_progress.sort(key=lambda item: item.get("roundIndex", 0))
+            update_fields["roundProgress"] = filtered_progress
+
+    applications.update_one({"_id": applicant_obj_id}, {"$set": update_fields})
+
+    updated_applicant = applications.find_one({"_id": applicant_obj_id})
+    if updated_applicant and "_id" in updated_applicant:
+        updated_applicant["id"] = str(updated_applicant.pop("_id"))
+
+    return {
+        "success": True,
+        "data": updated_applicant
+    }
+
+
+@router.post("/{notification_id}/applicants/bulk-update", response_model=dict)
+def bulk_update_notification_applicants(
+    notification_id: str,
+    payload: ApplicantBulkUpdateRequest,
+    current_user: dict = Depends(require_cdc_member)
+):
+    """Bulk update applicant round/status for a CDC drive."""
+    try:
+        notification_obj_id = ObjectId(notification_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid notification ID format")
+
+    drive = drives.find_one({"_id": notification_obj_id})
+    if not drive:
+        raise HTTPException(status_code=404, detail="Job notification not found")
+
+    cleaned_ids = [str(item).strip() for item in (payload.applicantIds or []) if str(item).strip()]
+    if not cleaned_ids:
+        raise HTTPException(status_code=400, detail="No applicant IDs provided")
+
+    applicant_obj_ids = []
+    for item in cleaned_ids:
+        try:
+            applicant_obj_ids.append(ObjectId(item))
+        except Exception:
+            raise HTTPException(status_code=400, detail=f"Invalid applicant ID format: {item}")
+
+    selection_process = drive.get("selectionProcess", [])
+    if isinstance(selection_process, str):
+        selection_rounds = [part.strip() for part in selection_process.split("→") if part.strip()]
+    elif isinstance(selection_process, list):
+        selection_rounds = []
+        for index, round_item in enumerate(selection_process):
+            if isinstance(round_item, str):
+                cleaned = round_item.strip()
+            elif isinstance(round_item, dict):
+                cleaned = str(round_item.get("round") or round_item.get("name") or round_item.get("title") or f"Round {index + 1}").strip()
+            else:
+                cleaned = f"Round {index + 1}"
+            if cleaned:
+                selection_rounds.append(cleaned)
+    else:
+        selection_rounds = []
+
+    target_round = str(payload.currentRound or "").strip()
+    if not target_round:
+        raise HTTPException(status_code=400, detail="currentRound is required")
+
+    round_index = None
+    if selection_rounds:
+        target_round_normalized = target_round.lower()
+        round_index = next(
+            (
+                idx
+                for idx, round_name in enumerate(selection_rounds)
+                if str(round_name).strip().lower() == target_round_normalized
+            ),
+            None
+        )
+        if round_index is None:
+            raise HTTPException(status_code=400, detail="currentRound is not part of this drive selection process")
+
+    normalized_status = str(payload.status or "shortlisted").strip().lower()
+    status_to_result = {
+        "selected": "selected",
+        "rejected": "rejected",
+        "withdrawn": "withdrawn",
+        "shortlisted": "appeared",
+        "interview": "appeared",
+        "applied": "appeared",
+        "pending": "appeared",
+    }
+    round_result = status_to_result.get(normalized_status, "appeared")
+
+    applicants_cursor = applications.find({
+        "_id": {"$in": applicant_obj_ids},
+        "driveId": str(notification_obj_id)
+    })
+    applicants_list = list(applicants_cursor)
+    if not applicants_list:
+        raise HTTPException(status_code=404, detail="No matching applicants found for this drive")
+
+    updated_count = 0
+    now_iso = datetime.utcnow().isoformat()
+    for applicant in applicants_list:
+        update_fields = {
+            "updatedAt": datetime.utcnow(),
+            "currentRound": target_round,
+            "status": normalized_status
+        }
+        if payload.remarks is not None:
+            update_fields["remarks"] = payload.remarks.strip()
+
+        if applicant.get("rollNo") and not applicant.get("rollno"):
+            update_fields["rollno"] = applicant.get("rollNo")
+
+        if round_index is not None:
+            existing_progress = applicant.get("roundProgress") or []
+            filtered_progress = [
+                entry
+                for entry in existing_progress
+                if entry.get("roundIndex") != round_index
+            ]
+
+            existing_indexes = {entry.get("roundIndex") for entry in filtered_progress}
+            for prior_index in range(0, round_index):
+                if prior_index in existing_indexes:
+                    continue
+                filtered_progress.append(
+                    {
+                        "roundIndex": prior_index,
+                        "roundName": selection_rounds[prior_index],
+                        "result": "appeared",
+                        "updatedAt": now_iso,
+                        "updatedBy": current_user.get("email")
+                    }
+                )
+
+            filtered_progress.append(
+                {
+                    "roundIndex": round_index,
+                    "roundName": selection_rounds[round_index],
+                    "result": round_result,
+                    "updatedAt": now_iso,
+                    "updatedBy": current_user.get("email")
+                }
+            )
+            filtered_progress.sort(key=lambda item: item.get("roundIndex", 0))
+            update_fields["roundProgress"] = filtered_progress
+
+        applications.update_one({"_id": applicant["_id"]}, {"$set": update_fields})
+        updated_count += 1
+
+    return {
+        "success": True,
+        "message": "Applicants updated successfully",
+        "data": {
+            "updatedCount": updated_count,
+            "currentRound": target_round,
+            "status": normalized_status
         }
     }

@@ -112,6 +112,12 @@ const CDC_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
+    title: 'Analytics',
+    path: '/cdc/analytics',
+    icon: <AssessmentIcon />,
+    section: 'main'
+  },
+  {
     title: 'Alumni Talks',
     path: '/cdc/alumni-talks',
     icon: <ForumIcon />,
