@@ -1,8 +1,9 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Box, Typography, Chip, useTheme, MenuItem, TextField, Alert } from '@mui/material';
-import { Work as WorkIcon } from '@mui/icons-material';
+import { Box, Typography, Chip, useTheme, MenuItem, TextField, Alert, Menu, IconButton, Tooltip } from '@mui/material';
+import { Work as WorkIcon, Download } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import ApplicationsList from '../../components/applications/ApplicationsList';
 import EmptyState from '../../components/common/EmptyState';
 import {
@@ -10,6 +11,10 @@ import {
   getCounselorStudentApplications,
   getCounselorStudentRoundResults,
 } from '../../services/counselorService';
+import {
+  exportApplicationsExcel,
+  exportApplicationsPdf,
+} from '../../utils/exportReports';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
@@ -31,6 +36,7 @@ export default function CounselorApplications() {
   const theme = useTheme();
   const location = useLocation();
   const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [downloadAnchorEl, setDownloadAnchorEl] = useState(null);
 
   const { data: studentsResponse, isLoading: loadingStudents } = useQuery({
     queryKey: ['counselor-assigned-students-for-applications'],
@@ -98,6 +104,42 @@ export default function CounselorApplications() {
 
   const selectedStudent = students.find((s) => s.id === selectedStudentId);
 
+  const handleDownloadMenuOpen = (event) => {
+    setDownloadAnchorEl(event.currentTarget);
+  };
+
+  const handleDownloadMenuClose = () => {
+    setDownloadAnchorEl(null);
+  };
+
+  const handleExportApplications = async (format) => {
+    if (!selectedStudentId || !selectedStudent) {
+      toast.error('Select a student first');
+      return;
+    }
+
+    const payload = {
+      roleLabel: 'Counselor',
+      studentName: selectedStudent.name,
+      applications: scopedApplications,
+      stats,
+    };
+
+    try {
+      if (format === 'excel') {
+        await exportApplicationsExcel(payload);
+      } else {
+        exportApplicationsPdf(payload);
+      }
+      toast.success(`Applications exported as ${format.toUpperCase()}`);
+    } catch (err) {
+      console.error('Failed to export applications:', err);
+      toast.error('Failed to export applications');
+    } finally {
+      handleDownloadMenuClose();
+    }
+  };
+
   return (
     <Box sx={pageBackgroundStyle(theme)}>
       <Box sx={heroSectionStyle(theme)}>
@@ -134,46 +176,73 @@ export default function CounselorApplications() {
             </Box>
           </Box>
 
-          <Box sx={{ minWidth: { xs: '100%', md: 320 } }}>
-            <TextField
-              select
-              fullWidth
-              label="Selected Student"
-              value={selectedStudentId}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
-              disabled={loadingStudents || students.length === 0}
-              sx={{
-                '& .MuiInputLabel-root': {
-                  color: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.9)'
-                },
-                '& .MuiOutlinedInput-root': {
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(26, 31, 46, 0.6)' : 'rgba(255, 255, 255, 0.12)',
-                  color: theme.palette.mode === 'dark' ? '#fff' : '#fff',
-                  backdropFilter: 'blur(10px)',
-                  '& fieldset': {
-                    borderColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.3)'
+          <Box sx={{ minWidth: { xs: '100%', md: 360 } }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <TextField
+                select
+                fullWidth
+                label="Selected Student"
+                value={selectedStudentId}
+                onChange={(e) => setSelectedStudentId(e.target.value)}
+                disabled={loadingStudents || students.length === 0}
+                sx={{
+                  '& .MuiInputLabel-root': {
+                    color: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.9)'
                   },
-                  '&:hover fieldset': {
-                    borderColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.5)'
-                  }
-                },
-              }}
-              SelectProps={{
-                MenuProps: {
-                  PaperProps: {
-                    sx: {
-                      maxHeight: 360,
+                  '& .MuiOutlinedInput-root': {
+                    bgcolor: theme.palette.mode === 'dark' ? 'rgba(26, 31, 46, 0.6)' : 'rgba(255, 255, 255, 0.12)',
+                    color: theme.palette.mode === 'dark' ? '#fff' : '#fff',
+                    backdropFilter: 'blur(10px)',
+                    '& fieldset': {
+                      borderColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.3)'
+                    },
+                    '&:hover fieldset': {
+                      borderColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.5)'
+                    }
+                  },
+                }}
+                SelectProps={{
+                  MenuProps: {
+                    PaperProps: {
+                      sx: {
+                        maxHeight: 360,
+                      },
                     },
                   },
-                },
-              }}
-            >
-              {students.map((student) => (
-                <MenuItem key={student.id} value={student.id}>
-                  {student.name} ({student.rollNumber})
-                </MenuItem>
-              ))}
-            </TextField>
+                }}
+              >
+                {students.map((student) => (
+                  <MenuItem key={student.id} value={student.id}>
+                    {student.name} ({student.rollNumber})
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <Tooltip title="Download">
+                <span>
+                  <IconButton
+                    onClick={handleDownloadMenuOpen}
+                    disabled={!selectedStudentId || loadingApplications}
+                    sx={{
+                      color: '#fff',
+                      bgcolor: 'rgba(255,255,255,0.16)',
+                      border: '1px solid rgba(255,255,255,0.35)',
+                      '&:hover': { bgcolor: 'rgba(255,255,255,0.24)' },
+                    }}
+                  >
+                    <Download />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Menu
+                anchorEl={downloadAnchorEl}
+                open={Boolean(downloadAnchorEl)}
+                onClose={handleDownloadMenuClose}
+              >
+                <MenuItem onClick={() => handleExportApplications('pdf')}>Download as PDF</MenuItem>
+                <MenuItem onClick={() => handleExportApplications('excel')}>Download as Excel</MenuItem>
+              </Menu>
+            </Box>
             {selectedStudent && (
               <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.9)', mt: 0.8, display: 'block' }}>
                 Showing applications for {selectedStudent.name}

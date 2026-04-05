@@ -14,6 +14,9 @@ import {
   Alert,
   TextField,
   MenuItem,
+  Menu,
+  IconButton,
+  Tooltip,
   useTheme,
 } from '@mui/material';
 import {
@@ -33,13 +36,21 @@ import {
   Assignment,
   Person as PersonIcon,
   SupportAgent as SupportAgentIcon,
+  Download,
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import {
   getDepartmentStudents,
   getStudentDetails,
   downloadHODStudentProfileDocument,
+  getHODStudentRoundResults,
 } from '../../services/hodService';
+import {
+  exportStudentProfileExcel,
+  exportStudentProfilePdf,
+  exportStudentsExcel,
+  exportDetailedStudentsExcel,
+} from '../../utils/exportReports';
 import EducationTimeline from '../../components/profile/EducationTimeline';
 import SkillsManager from '../../components/profile/SkillsManager';
 import ProjectsSection from '../../components/profile/ProjectsSection';
@@ -85,6 +96,7 @@ export default function HODStudents() {
   const [selectedStudentData, setSelectedStudentData] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [downloadAnchorEl, setDownloadAnchorEl] = useState(null);
 
   useEffect(() => {
     const loadStudents = async () => {
@@ -194,6 +206,87 @@ export default function HODStudents() {
     }
   };
 
+  const handleDownloadMenuOpen = (event) => {
+    setDownloadAnchorEl(event.currentTarget);
+  };
+
+  const handleDownloadMenuClose = () => {
+    setDownloadAnchorEl(null);
+  };
+
+  const handleExportStudentProfile = async (format) => {
+    if (!selectedStudentData?.student) {
+      toast.error('Select a student first');
+      return;
+    }
+
+    const payload = {
+      roleLabel: 'HOD',
+      student,
+      parent,
+      counselor,
+      appStats,
+    };
+
+    try {
+      if (format === 'excel') {
+        await exportStudentProfileExcel(payload);
+      } else {
+        exportStudentProfilePdf(payload);
+      }
+      toast.success(`Student profile exported as ${format.toUpperCase()}`);
+    } catch (err) {
+      console.error('Failed to export student profile:', err);
+      toast.error('Failed to export student profile');
+    } finally {
+      handleDownloadMenuClose();
+    }
+  };
+
+  const handleExportAllStudents = async () => {
+    if (availableStudents.length === 0) {
+      toast.error('No department students to export');
+      return;
+    }
+
+    try {
+      await exportStudentsExcel({
+        roleLabel: 'HOD',
+        title: 'HOD Department Students',
+        students: availableStudents,
+      });
+      toast.success('All students exported as Excel');
+    } catch (err) {
+      console.error('Failed to export all students:', err);
+      toast.error('Failed to export students list');
+    } finally {
+      handleDownloadMenuClose();
+    }
+  };
+
+  const handleExportAllStudentsDetailed = async () => {
+    if (availableStudents.length === 0) {
+      toast.error('No department students to export');
+      return;
+    }
+
+    try {
+      await exportDetailedStudentsExcel({
+        roleLabel: 'HOD',
+        title: 'HOD Department Students Detailed',
+        students: availableStudents,
+        fetchStudentDetails: getStudentDetails,
+        fetchRoundResults: getHODStudentRoundResults,
+      });
+      toast.success('Detailed students export completed');
+    } catch (err) {
+      console.error('Failed to export detailed students data:', err);
+      toast.error('Failed to export detailed students data');
+    } finally {
+      handleDownloadMenuClose();
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={pageBackgroundStyle(theme)}>
@@ -240,36 +333,65 @@ export default function HODStudents() {
               </Typography>
             </Box>
 
-            <Box sx={{ minWidth: { xs: '100%', md: 380 } }}>
-              <TextField
-                select
-                fullWidth
-                label="Selected Student"
-                value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                disabled={availableStudents.length === 0}
-                sx={{
-                  '& .MuiInputLabel-root': { color: 'rgba(255,255,255,0.9)' },
-                  '& .MuiOutlinedInput-root': {
-                    color: '#fff',
-                    bgcolor: 'rgba(255,255,255,0.08)',
-                    '& fieldset': { borderColor: 'rgba(255,255,255,0.35)' },
-                  },
-                }}
-                SelectProps={{
-                  MenuProps: {
-                    PaperProps: {
-                      sx: { maxHeight: 360 },
+            <Box sx={{ minWidth: { xs: '100%', md: 420 } }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Selected Student"
+                  value={selectedStudentId}
+                  onChange={(e) => setSelectedStudentId(e.target.value)}
+                  disabled={availableStudents.length === 0}
+                  sx={{
+                    '& .MuiInputLabel-root': { color: 'rgba(255,255,255,0.9)' },
+                    '& .MuiOutlinedInput-root': {
+                      color: '#fff',
+                      bgcolor: 'rgba(255,255,255,0.08)',
+                      '& fieldset': { borderColor: 'rgba(255,255,255,0.35)' },
                     },
-                  },
-                }}
-              >
-                {availableStudents.map((s) => (
-                  <MenuItem key={s.id} value={s.id}>
-                    {`${s.firstName || ''} ${s.lastName || ''}`.trim()} ({s.rollNumber || 'N/A'})
-                  </MenuItem>
-                ))}
-              </TextField>
+                  }}
+                  SelectProps={{
+                    MenuProps: {
+                      PaperProps: {
+                        sx: { maxHeight: 360 },
+                      },
+                    },
+                  }}
+                >
+                  {availableStudents.map((s) => (
+                    <MenuItem key={s.id} value={s.id}>
+                      {`${s.firstName || ''} ${s.lastName || ''}`.trim()} ({s.rollNumber || 'N/A'})
+                    </MenuItem>
+                  ))}
+                </TextField>
+
+                <Tooltip title="Download">
+                  <span>
+                    <IconButton
+                      onClick={handleDownloadMenuOpen}
+                      disabled={!selectedStudentId || detailLoading}
+                      sx={{
+                        color: '#fff',
+                        bgcolor: 'rgba(255,255,255,0.16)',
+                        border: '1px solid rgba(255,255,255,0.35)',
+                        '&:hover': { bgcolor: 'rgba(255,255,255,0.24)' },
+                      }}
+                    >
+                      <Download />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+                <Menu
+                  anchorEl={downloadAnchorEl}
+                  open={Boolean(downloadAnchorEl)}
+                  onClose={handleDownloadMenuClose}
+                >
+                  <MenuItem onClick={() => handleExportStudentProfile('pdf')}>Download as PDF</MenuItem>
+                  <MenuItem onClick={() => handleExportStudentProfile('excel')}>Download as Excel</MenuItem>
+                  <MenuItem onClick={handleExportAllStudents}>Download All Students (Excel)</MenuItem>
+                  <MenuItem onClick={handleExportAllStudentsDetailed}>Download All Students Detailed (Excel)</MenuItem>
+                </Menu>
+              </Box>
             </Box>
           </Box>
 

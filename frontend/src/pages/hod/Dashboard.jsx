@@ -158,7 +158,7 @@ export default function Dashboard() {
             }}
             onClick={() => navigate('/hod/students')}
           >
-            <CardContent sx={{ p: SPACING.card.p }}>
+            <CardContent sx={{ p: SPACING.card.p, minHeight: 136, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <SchoolIcon color="primary" />
@@ -188,7 +188,7 @@ export default function Dashboard() {
             }}
             onClick={() => navigate('/hod/applications')}
           >
-            <CardContent sx={{ p: SPACING.card.p }}>
+            <CardContent sx={{ p: SPACING.card.p, minHeight: 136, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <PendingIcon color="primary" />
@@ -218,7 +218,7 @@ export default function Dashboard() {
             }}
             onClick={() => navigate('/hod/alumni-talks')}
           >
-            <CardContent sx={{ p: SPACING.card.p }}>
+            <CardContent sx={{ p: SPACING.card.p, minHeight: 136, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <ForumIcon color="primary" />
