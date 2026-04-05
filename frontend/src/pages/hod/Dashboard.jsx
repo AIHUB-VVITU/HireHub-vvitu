@@ -1,25 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Container,
   Typography,
   Box,
-  Grid,
   Card,
   CardContent,
   Chip,
   CircularProgress,
   Alert,
-  LinearProgress,
   useTheme
 } from '@mui/material';
 import {
   School as SchoolIcon,
-  TrendingUp as TrendingUpIcon,
-  CheckCircle as CheckCircleIcon,
   PendingActions as PendingIcon,
   SupervisorAccount as SupervisorAccountIcon,
-  Business as BusinessIcon,
   Forum as ForumIcon,
   ArrowForward as ArrowForwardIcon
 } from '@mui/icons-material';
@@ -31,7 +25,6 @@ import {
   SPACING,
   BORDERS,
   TYPOGRAPHY_SCALE,
-  statsCardItemStyle,
 } from '../../theme/designSystem';
 
 export default function Dashboard() {
@@ -77,15 +70,10 @@ export default function Dashboard() {
 
   const { myDepartment, upcomingDrives } = dashboardData || {};
   const currentPlacementRate = Number(myDepartment?.placementPercentage || 0);
-  const previousPlacementRate =
-    myDepartment?.previousPlacementPercentage ??
-    myDepartment?.lastPlacementPercentage ??
-    null;
-  const placementDelta = previousPlacementRate !== null
-    ? (currentPlacementRate - Number(previousPlacementRate))
-    : null;
-  const targetPlacementRate = 60;
-  const targetProgress = Math.min((currentPlacementRate / targetPlacementRate) * 100, 100);
+  const totalStudents = Number(myDepartment?.totalStudents || 0);
+  const placedStudents = Number(myDepartment?.placedStudents || 0);
+  const unplacedStudents = Number(myDepartment?.unplacedStudents ?? Math.max(0, totalStudents - placedStudents));
+  const ongoingDrives = Number(upcomingDrives || 0);
 
   return (
     <Box sx={pageContainerStyle}>
@@ -133,18 +121,10 @@ export default function Dashboard() {
             </Typography>
             <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               <Chip label={`Placement Rate: ${currentPlacementRate.toFixed(1)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Students: ${myDepartment?.totalStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Upcoming Drives: ${upcomingDrives || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Placed: ${myDepartment?.placedStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Avg Package: ${(myDepartment?.averagePackage?.toFixed(1) || '0.0')} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip
-                label={placementDelta === null
-                  ? 'Trend: No historical data'
-                  : `Trend: ${placementDelta >= 0 ? '+' : ''}${placementDelta.toFixed(1)}%`}
-                size="small"
-                sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
-              />
-              <Chip label={`Target Progress: ${targetProgress.toFixed(0)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Total Students: ${totalStudents}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Placed Students: ${placedStudents}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Unplaced Students: ${unplacedStudents}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Ongoing Drives: ${ongoingDrives}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
             </Box>
           </Box>
         </Box>
@@ -253,91 +233,6 @@ export default function Dashboard() {
           </Card>
         </Box>
       </Box>
-
-      {/* Department Metrics */}
-      <Grid container spacing={3} sx={{ mb: SPACING.section }}>
-        <Grid item {...statsCardItemStyle}>
-          <Card
-            elevation={0}
-            sx={{
-              ...BORDERS.card(theme),
-              borderRadius: 3,
-              height: '100%'
-            }}
-          >
-            <CardContent>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Total Students</Typography>
-              <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                {myDepartment?.totalStudents || 0}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Students mapped to your department.
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item {...statsCardItemStyle}>
-          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
-            <CardContent>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Placed Students</Typography>
-              <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                {myDepartment?.placedStudents || 0}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Students already placed or selected.
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item {...statsCardItemStyle}>
-          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
-            <CardContent>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Placement Rate</Typography>
-              <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                {currentPlacementRate.toFixed(1)}%
-              </Typography>
-              <LinearProgress
-                variant="determinate"
-                value={targetProgress}
-                sx={{ mt: 1.5, height: 8, borderRadius: 999 }}
-              />
-              <Typography variant="caption" color="text.secondary">
-                Target progress toward {targetPlacementRate}%.
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item {...statsCardItemStyle}>
-          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
-            <CardContent>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Average Package</Typography>
-              <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                {(myDepartment?.averagePackage?.toFixed(1) || '0.0')} LPA
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Based on selected offers in your department.
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item {...statsCardItemStyle}>
-          <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
-            <CardContent>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Upcoming Drives</Typography>
-              <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                {upcomingDrives || 0}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Active drives available for your branch.
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
 
     </Box>
   );

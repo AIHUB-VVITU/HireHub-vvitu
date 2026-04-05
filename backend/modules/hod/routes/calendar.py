@@ -19,6 +19,7 @@ calendar_events = db["calendar_events"]
 profiles = db["profiles"]
 users = db["users"]
 drives = db["drives"]
+applications = db["applications"]
 
 
 def parse_datetime(value):
@@ -55,6 +56,98 @@ def normalize_event_type(raw_type: object) -> str:
         return "Announcement"
     return "Announcement"
 
+
+def normalize_status(status: str) -> str:
+    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def is_within_range(value, start_date: Optional[datetime], end_date: Optional[datetime]) -> bool:
+    when = parse_datetime(value)
+    if not when:
+        return False
+    if start_date and when < start_date:
+        return False
+    if end_date and when > end_date:
+        return False
+    return True
+
+
+def build_application_match_query(email: str):
+    normalized = str(email or "").strip().lower()
+    if not normalized:
+        return {"email": "__missing__"}
+    return {
+        "$or": [
+            {"email": normalized},
+            {"studentEmail": normalized},
+            {"email": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+            {"studentEmail": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+        ]
+    }
+
+
+def _normalize_text(value: object) -> str:
+    return str(value or "").strip()
+
+
+def _department_variants(department: str) -> list[str]:
+    value = _normalize_text(department)
+    key = value.lower()
+    aliases = {
+        "cse": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "computer science": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "computer science and engineering": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "cs": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "it": ["IT", "Information Technology"],
+        "information technology": ["IT", "Information Technology"],
+        "ece": ["ECE", "Electronics and Communication", "Electronics and Communication Engineering"],
+        "electronics and communication": ["ECE", "Electronics and Communication", "Electronics and Communication Engineering"],
+        "electronics and communication engineering": ["ECE", "Electronics and Communication", "Electronics and Communication Engineering"],
+        "eee": ["EEE", "Electrical and Electronics", "Electrical and Electronics Engineering"],
+        "electrical and electronics": ["EEE", "Electrical and Electronics", "Electrical and Electronics Engineering"],
+        "electrical and electronics engineering": ["EEE", "Electrical and Electronics", "Electrical and Electronics Engineering"],
+    }
+
+    variants = {_normalize_text(v) for v in aliases.get(key, [value]) if _normalize_text(v)}
+    variants.add(value)
+    return sorted(variants)
+
+
+def _regexes_for(values: list[str]) -> list[dict]:
+    patterns = []
+    for value in values:
+        escaped = re.escape(_normalize_text(value))
+        patterns.append(re.compile(f"^{escaped}$", re.IGNORECASE))
+    return patterns
+
+
+def _department_match_query(department: str) -> dict:
+    variants = _department_variants(department)
+    regexes = _regexes_for(variants)
+    return {
+        "$or": [
+            {"department": {"$in": regexes}},
+            {"branch": {"$in": regexes}},
+        ]
+    }
+
+
+def _drive_department_query(department: str) -> dict:
+    variants = _department_variants(department)
+    regexes = _regexes_for(variants)
+    return {
+        "$or": [
+            {"department": {"$in": regexes}},
+            {"branch": {"$in": regexes}},
+            {"eligibleBranches": {"$in": regexes}},
+            {"eligibilityCriteria.branches": {"$in": regexes}},
+            {"eligibleBranches": {"$exists": False}},
+            {"eligibilityCriteria.branches": {"$exists": False}},
+            {"eligibleBranches": []},
+            {"eligibilityCriteria.branches": []},
+        ]
+    }
+
 @router.get("/events")
 async def get_hod_events(
     start_date: Optional[str] = None,
@@ -72,12 +165,7 @@ async def get_hod_events(
         end_dt = parse_datetime(end_date) if end_date else None
 
         # Build query
-        query = {
-            "$or": [
-                {"department": department},
-                {"branch": department},
-            ]
-        }
+        query = _department_match_query(department)
 
         # Add date range filter if provided
         if start_dt and end_dt:
@@ -88,6 +176,94 @@ async def get_hod_events(
 
         # Fetch events
         events = list(calendar_events.find(query).sort("startTime", 1))
+
+        # Add derived student interview/deadline events for department students
+        department_students = list(profiles.find(_department_match_query(department), {"email": 1, "firstName": 1, "lastName": 1}))
+        drive_cache = {}
+        derived_events = []
+
+        for student in department_students:
+            student_email = str(student.get("email") or "").strip().lower()
+            if not student_email:
+                continue
+
+            student_name = f"{student.get('firstName', '')} {student.get('lastName', '')}".strip() or student_email
+            student_apps = list(applications.find(build_application_match_query(student_email)).sort("appliedDate", -1))
+
+            for app in student_apps:
+                drive = None
+                drive_id = app.get("driveId")
+                if drive_id:
+                    drive_key = str(drive_id)
+                    if drive_key in drive_cache:
+                        drive = drive_cache[drive_key]
+                    else:
+                        try:
+                            drive = drives.find_one({"_id": ObjectId(drive_id)})
+                        except Exception:
+                            drive = None
+                        drive_cache[drive_key] = drive
+
+                company_name = (
+                    app.get("companyName")
+                    or app.get("company")
+                    or (drive or {}).get("company")
+                    or (drive or {}).get("companyName")
+                    or "Placement"
+                )
+
+                status_value = normalize_status(app.get("status"))
+                if status_value in {"interview", "interview_scheduled", "interviewed"}:
+                    interview_time = (
+                        app.get("interviewDate")
+                        or (drive or {}).get("interviewDate")
+                        or app.get("appliedDate")
+                    )
+                    if is_within_range(interview_time, start_dt, end_dt):
+                        dt = parse_datetime(interview_time)
+                        if dt:
+                            derived_events.append({
+                                "_id": f"derived-hod-interview-{str(app.get('_id'))}",
+                                "title": f"Interview Update - {company_name}",
+                                "description": f"{student_name} is in interview stage",
+                                "eventType": "interview",
+                                "type": "interview",
+                                "companyName": company_name,
+                                "startTime": dt,
+                                "endTime": dt,
+                                "studentEmail": student_email,
+                                "studentName": student_name,
+                                "driveId": str(drive_id) if drive_id else None,
+                                "source": "application",
+                            })
+
+                deadline_time = (drive or {}).get("lastDate") or (drive or {}).get("deadline")
+                if deadline_time and is_within_range(deadline_time, start_dt, end_dt):
+                    dt = parse_datetime(deadline_time)
+                    if dt:
+                        derived_events.append({
+                            "_id": f"derived-hod-deadline-{str(app.get('_id'))}",
+                            "title": f"Application Deadline - {company_name}",
+                            "description": f"Deadline relevant for {student_name}",
+                            "eventType": "deadline",
+                            "type": "deadline",
+                            "companyName": company_name,
+                            "startTime": dt,
+                            "endTime": dt,
+                            "studentEmail": student_email,
+                            "studentName": student_name,
+                            "driveId": str(drive_id) if drive_id else None,
+                            "source": "application",
+                        })
+
+        deduped = {}
+        for event in derived_events:
+            event_id = str(event.get("_id"))
+            if event_id:
+                deduped[event_id] = event
+
+        events.extend(deduped.values())
+        events = sorted(events, key=lambda e: parse_datetime(e.get("startTime")) or datetime.max)
 
         allowed_types = {normalize_event_type(event_type)} if event_type else {
             "Interview",
@@ -315,8 +491,11 @@ async def get_drives_with_schedules(
 
         # Get active drives for the department
         active_drives = list(drives.find({
-            "department": department,
-            "status": {"$in": ["open", "in_progress", "interview_phase"]}
+            "$and": [
+                _drive_department_query(department),
+                {"status": {"$regex": "^(active|open|in_progress|interview_phase)$", "$options": "i"}},
+                {"isExpired": {"$ne": True}},
+            ]
         }).sort("createdAt", -1))
 
         # Enrich with calendar events
@@ -326,8 +505,10 @@ async def get_drives_with_schedules(
 
             # Get associated calendar events
             events = list(calendar_events.find({
-                "driveId": str(drive["_id"]),
-                "department": department
+                "$and": [
+                    {"driveId": str(drive["_id"])},
+                    _department_match_query(department),
+                ]
             }).sort("startTime", 1))
 
             # Convert ObjectIds in events
@@ -364,9 +545,11 @@ async def get_upcoming_deadlines(
 
         # Get upcoming deadlines
         deadlines = list(calendar_events.find({
-            "department": department,
-            "eventType": "deadline",
-            "startTime": {"$gte": now, "$lte": future_date}
+            "$and": [
+                _department_match_query(department),
+                {"eventType": {"$regex": "^deadline$", "$options": "i"}},
+                {"startTime": {"$gte": now, "$lte": future_date}},
+            ]
         }).sort("startTime", 1))
 
         # Convert ObjectIds
@@ -401,32 +584,41 @@ async def get_calendar_stats(
 
         # Upcoming interviews (next 7 days)
         upcoming_interviews = calendar_events.count_documents({
-            "department": department,
-            "eventType": "interview",
-            "startTime": {"$gte": now, "$lte": now + timedelta(days=7)},
-            "status": "scheduled"
+            "$and": [
+                _department_match_query(department),
+                {"eventType": {"$regex": "^interview$", "$options": "i"}},
+                {"startTime": {"$gte": now, "$lte": now + timedelta(days=7)}},
+                {"status": {"$regex": "^scheduled$", "$options": "i"}},
+            ]
         })
 
         # Upcoming deadlines (next 7 days)
         upcoming_deadlines = calendar_events.count_documents({
-            "department": department,
-            "eventType": "deadline",
-            "startTime": {"$gte": now, "$lte": now + timedelta(days=7)}
+            "$and": [
+                _department_match_query(department),
+                {"eventType": {"$regex": "^deadline$", "$options": "i"}},
+                {"startTime": {"$gte": now, "$lte": now + timedelta(days=7)}},
+            ]
         })
 
         # Active drives
         active_drives = drives.count_documents({
-            "department": department,
-            "status": {"$in": ["open", "in_progress", "interview_phase"]}
+            "$and": [
+                _drive_department_query(department),
+                {"status": {"$regex": "^(active|open|in_progress|interview_phase)$", "$options": "i"}},
+                {"isExpired": {"$ne": True}},
+            ]
         })
 
         # Completed interviews this month
         month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         completed_interviews = calendar_events.count_documents({
-            "department": department,
-            "eventType": "interview",
-            "startTime": {"$gte": month_start},
-            "status": "completed"
+            "$and": [
+                _department_match_query(department),
+                {"eventType": {"$regex": "^interview$", "$options": "i"}},
+                {"startTime": {"$gte": month_start}},
+                {"status": {"$regex": "^completed$", "$options": "i"}},
+            ]
         })
 
         return {

@@ -38,8 +38,6 @@ import {
   heroSectionStyle,
   elevatedSurfaceStyle,
   interactiveLiftStyle,
-  statsCardItemStyle,
-  BORDERS,
 } from '../../theme/designSystem';
 
 const STATUS_COLORS = {
@@ -159,33 +157,6 @@ export default function Analytics() {
       .slice(0, 8);
   }, [allDepartmentsComparison]);
 
-  const metricCards = [
-    {
-      label: 'Total Students',
-      value: myDepartment.totalStudents || 0,
-      icon: <SchoolIcon />,
-      helper: 'Students mapped to your department.',
-    },
-    {
-      label: 'Placed Students',
-      value: myDepartment.placedStudents || 0,
-      icon: <TrendingUpIcon />,
-      helper: 'Placed or selected records.',
-    },
-    {
-      label: 'Placement Rate',
-      value: `${formatNumber(myDepartment.placementPercentage)}%`,
-      icon: <AssessmentIcon />,
-      helper: 'Current department placement rate.',
-    },
-    {
-      label: 'Average Package',
-      value: `${formatNumber(myDepartment.averagePackage)} LPA`,
-      icon: <BusinessIcon />,
-      helper: 'Average selected offer value.',
-    },
-  ];
-
   if (loading) {
     return (
       <Box sx={pageBackgroundStyle(theme)}>
@@ -198,7 +169,7 @@ export default function Analytics() {
 
   return (
     <Box sx={pageBackgroundStyle(theme)}>
-      <Box sx={{ width: '100%', p: { xs: 2, md: 3 } }}>
+      <Box sx={{ maxWidth: 'lg', mx: 'auto', px: { xs: 2, md: 3 }, pb: 5 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
             {error}
@@ -238,6 +209,10 @@ export default function Analytics() {
                 })}
               </Typography>
               <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                <Chip label={`Students: ${myDepartment.totalStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Placed: ${myDepartment.placedStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Placement: ${formatNumber(myDepartment.placementPercentage)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Avg Package: ${formatNumber(myDepartment.averagePackage)} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 <Chip label={`Highest: ${formatNumber(myDepartment.highestPackage)} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 <Chip label={`Lowest: ${formatNumber(myDepartment.lowestPackage)} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 <Chip label={`Recruiters: ${(myDepartment.topRecruiters || []).length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
@@ -247,33 +222,8 @@ export default function Analytics() {
           </Box>
         </Box>
 
-        <Grid container spacing={3} sx={{ mb: 3 }}>
-          {metricCards.map((card) => (
-            <Grid item key={card.label} {...statsCardItemStyle}>
-              <Card elevation={0} sx={{ ...BORDERS.card(theme), borderRadius: 3, height: '100%' }}>
-                <CardContent>
-                  <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2} sx={{ mb: 1 }}>
-                    <Typography variant="body2" color="text.secondary">
-                      {card.label}
-                    </Typography>
-                    <Box sx={{ color: 'primary.main', display: 'flex', alignItems: 'center' }}>
-                      {card.icon}
-                    </Box>
-                  </Stack>
-                  <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5 }}>
-                    {card.value}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {card.helper}
-                  </Typography>
-                </CardContent>
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
-
         <Grid container spacing={3}>
-          <Grid item xs={12} lg={6}>
+          <Grid size={{ xs: 12, lg: 6 }}>
             <Card
               elevation={0}
               sx={{
@@ -308,7 +258,7 @@ export default function Analytics() {
             </Card>
           </Grid>
 
-          <Grid item xs={12} lg={6}>
+          <Grid size={{ xs: 12, lg: 6 }}>
             <Card
               elevation={0}
               sx={{
@@ -348,7 +298,7 @@ export default function Analytics() {
             </Card>
           </Grid>
 
-          <Grid item xs={12} lg={6}>
+          <Grid size={{ xs: 12, lg: 6 }}>
             <Card
               elevation={0}
               sx={{
@@ -379,7 +329,7 @@ export default function Analytics() {
             </Card>
           </Grid>
 
-          <Grid item xs={12} lg={6}>
+          <Grid size={{ xs: 12, lg: 6 }}>
             <Card
               elevation={0}
               sx={{

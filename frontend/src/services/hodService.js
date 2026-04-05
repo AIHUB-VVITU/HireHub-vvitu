@@ -115,6 +115,24 @@ export const getStudentDetails = async (studentId) => {
 };
 
 /**
+ * Get round-wise results for selected department student in a drive
+ * @param {string} studentId - Student profile ID
+ * @param {string} driveId - Drive ID
+ */
+export const getHODStudentRoundResults = async (studentId, driveId) => {
+  return fetchClient(`/api/hod/students/${studentId}/applications/drive/${driveId}/round-results`);
+};
+
+/**
+ * Download selected student's profile document (HOD authorized)
+ */
+export const downloadHODStudentProfileDocument = async (studentId, documentId) => {
+  return fetchClient(`/api/hod/students/${studentId}/documents/${documentId}/download`, {
+    method: 'GET',
+  });
+};
+
+/**
  * Get analytics for HOD's department
  * @returns {Promise} Analytics object
  *

@@ -1,14 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Box, Typography, Chip, useTheme, MenuItem, TextField, Alert } from '@mui/material';
 import { Work as WorkIcon } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import ApplicationsList from '../../components/applications/ApplicationsList';
 import EmptyState from '../../components/common/EmptyState';
-import { getDepartmentStudents, getStudentDetails, getHODDrivesWithSchedules } from '../../services/hodService';
+import {
+  getDepartmentStudents,
+  getStudentDetails,
+  getHODDrivesWithSchedules,
+  getHODStudentRoundResults,
+} from '../../services/hodService';
 import { pageBackgroundStyle, heroSectionStyle } from '../../theme/designSystem';
 
+const normalizeStatus = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, '_');
+
+const cleanDriveId = (value) => {
+  const text = String(value || '').trim();
+  if (!text || text.toLowerCase() === 'none' || text.toLowerCase() === 'null') {
+    return null;
+  }
+  return text;
+};
+
 const mapApplication = (app, driveMap) => {
-  const driveId = app?.driveId || null;
+  const driveId = cleanDriveId(app?.driveId);
   const drive = driveId ? driveMap.get(String(driveId)) : null;
 
   return {
@@ -17,17 +37,16 @@ const mapApplication = (app, driveMap) => {
     company: drive?.companyName || drive?.company || app?.companyName || `Drive ${driveId || 'N/A'}`,
     position: drive?.role || app?.role || 'N/A',
     package: drive?.ctc || app?.package || 'N/A',
-    status: app?.status || 'pending',
+    status: normalizeStatus(app?.status || 'pending'),
     appliedDate: app?.appliedDate || app?.createdAt,
     appliedAt: app?.appliedDate || app?.createdAt,
     eligibilityCriteria: drive?.eligibilityCriteria || app?.eligibilityCriteria || {},
   };
 };
 
-const emptyRoundResultsFetcher = async () => ({ rounds: [] });
-
 export default function Applications() {
   const theme = useTheme();
+  const location = useLocation();
   const [loadingStudents, setLoadingStudents] = useState(true);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [loadingDrives, setLoadingDrives] = useState(true);
@@ -37,12 +56,15 @@ export default function Applications() {
   const [selectedStudentData, setSelectedStudentData] = useState(null);
   const [error, setError] = useState(null);
   const [currentTime] = useState(new Date());
+  const [lastRefreshAt, setLastRefreshAt] = useState(new Date());
 
   useEffect(() => {
+    let intervalId;
+
     const fetchBootstrapData = async () => {
       try {
-        setLoadingStudents(true);
-        setLoadingDrives(true);
+        setLoadingStudents((prev) => prev || students.length === 0);
+        setLoadingDrives((prev) => prev || driveMap.size === 0);
 
         const [studentsResponse, drivesResponse] = await Promise.all([
           getDepartmentStudents(),
@@ -63,9 +85,16 @@ export default function Applications() {
         setDriveMap(lookup);
 
         setError(null);
+        setLastRefreshAt(new Date());
 
         if (list.length > 0) {
-          setSelectedStudentId((current) => current || list[0].id);
+          const queryStudentId = new URLSearchParams(location.search).get('studentId');
+          const hasQueryMatch = queryStudentId && list.some((s) => String(s.id) === String(queryStudentId));
+          if (hasQueryMatch) {
+            setSelectedStudentId(queryStudentId);
+          } else {
+            setSelectedStudentId((current) => current || list[0].id);
+          }
         }
       } catch (err) {
         console.error('Failed to load HOD applications data:', err);
@@ -78,7 +107,10 @@ export default function Applications() {
     };
 
     fetchBootstrapData();
-  }, []);
+
+    intervalId = window.setInterval(fetchBootstrapData, 30000);
+    return () => window.clearInterval(intervalId);
+  }, [location.search]);
 
   useEffect(() => {
     const fetchStudentDetails = async () => {
@@ -118,12 +150,13 @@ export default function Applications() {
   }, [applications]);
 
   const stats = useMemo(() => {
-    const normalized = scopedApplications.map((app) => String(app.status || '').toLowerCase());
+    const normalized = scopedApplications.map((app) => normalizeStatus(app.status));
     return {
       total: scopedApplications.length,
       shortlisted: normalized.filter((status) => status === 'shortlisted').length,
       interview: normalized.filter((status) => status === 'interview' || status === 'interview_scheduled').length,
       selected: normalized.filter((status) => status === 'selected').length,
+      active: normalized.filter((status) => ['applied', 'pending', 'in_review', 'active'].includes(status)).length,
     };
   }, [scopedApplications]);
 
@@ -189,9 +222,11 @@ export default function Applications() {
 
               <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                 <Chip label={`Total: ${stats.total}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Active: ${stats.active}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 <Chip label={`Shortlisted: ${stats.shortlisted}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 <Chip label={`Interviews: ${stats.interview}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 <Chip label={`Selected: ${stats.selected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Last Sync: ${lastRefreshAt.toLocaleTimeString('en-IN')}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               </Box>
             </Box>
 
@@ -249,7 +284,7 @@ export default function Applications() {
             applications={scopedApplications}
             isLoading={loadingStudents || loadingDetails || loadingDrives}
             mode="parent"
-            roundResultsFetcher={emptyRoundResultsFetcher}
+            roundResultsFetcher={(driveId) => getHODStudentRoundResults(selectedStudentId, driveId)}
           />
         )}
       </Box>

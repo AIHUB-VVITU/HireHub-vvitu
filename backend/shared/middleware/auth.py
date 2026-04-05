@@ -83,6 +83,32 @@ def require_hod(token: str = Depends(oauth2_scheme)):
     
     if user.get("role") != "hod":
         raise HTTPException(403, "HOD access required")
+
+    # Fallback for tokens that do not include `sub`/`department`.
+    hod_user = None
+    sub = user.get("sub")
+    if sub:
+        try:
+            hod_user = users.find_one({"_id": ObjectId(sub), "role": "hod"})
+        except Exception:
+            hod_user = None
+
+    if not hod_user:
+        email = user.get("email")
+        if email:
+            hod_user = users.find_one({"email": email, "role": "hod"})
+
+    if hod_user:
+        if not user.get("sub"):
+            user["sub"] = str(hod_user.get("_id"))
+
+        department = user.get("department") or hod_user.get("department") or hod_user.get("branch")
+        if isinstance(department, str):
+            department = department.strip()
+        user["department"] = department
+
+    if not user.get("department"):
+        raise HTTPException(403, "HOD department mapping missing. Contact administrator.")
     
     return user
 

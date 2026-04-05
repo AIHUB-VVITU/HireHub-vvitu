@@ -43,6 +43,12 @@ const normalizeEventType = (rawType) => {
   return 'Announcement';
 };
 
+const toSafeDate = (value) => {
+  const dt = value ? new Date(value) : null;
+  if (!dt || Number.isNaN(dt.getTime())) return null;
+  return dt;
+};
+
 export default function HODCalendar() {
   const theme = useTheme();
   const [viewMode, setViewMode] = useState('month');
@@ -79,8 +85,12 @@ export default function HODCalendar() {
       const normalized = Array.isArray(response?.events)
         ? response.events.map((event) => {
             const type = normalizeEventType(event.eventType || event.type);
-            const startTime = event.startTime || event.date || new Date().toISOString();
+          const startTime = event.startTime || event.start_date || event.date || new Date().toISOString();
             const endTime = event.endTime || startTime;
+          const startDate = toSafeDate(startTime);
+          const endDate = toSafeDate(endTime) || startDate;
+          const normalizedStart = startDate ? startDate.toISOString() : new Date().toISOString();
+          const normalizedEnd = endDate ? endDate.toISOString() : normalizedStart;
 
             return {
               id: event._id || event.id,
@@ -88,10 +98,11 @@ export default function HODCalendar() {
               description: event.description || '',
               type,
               company: event.companyName || event.driveName || '',
+              studentName: event.studentName || '',
               location: event.location || '',
-              startTime,
-              endTime,
-              time: `${format(new Date(startTime), 'hh:mm a')} - ${format(new Date(endTime), 'hh:mm a')}`,
+            startTime: normalizedStart,
+            endTime: normalizedEnd,
+            time: `${format(new Date(normalizedStart), 'hh:mm a')} - ${format(new Date(normalizedEnd), 'hh:mm a')}`,
             };
           })
         : [];
@@ -134,6 +145,7 @@ export default function HODCalendar() {
         String(event.title || '').toLowerCase().includes(q) ||
         String(event.description || '').toLowerCase().includes(q) ||
         String(event.company || '').toLowerCase().includes(q) ||
+        String(event.studentName || '').toLowerCase().includes(q) ||
         String(event.location || '').toLowerCase().includes(q);
       return typeMatch && searchMatch;
     });
@@ -141,8 +153,11 @@ export default function HODCalendar() {
 
   const upcomingEvents = useMemo(() => {
     return filteredEvents
-      .filter((event) => new Date(event.startTime) >= new Date())
-      .sort((a, b) => new Date(a.startTime) - new Date(b.startTime));
+      .filter((event) => {
+        const startDate = toSafeDate(event.startTime);
+        return startDate ? startDate >= new Date() : false;
+      })
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
   }, [filteredEvents]);
 
   const displayedUpcomingEvents = showAllUpcoming ? upcomingEvents : upcomingEvents.slice(0, 10);
@@ -150,9 +165,7 @@ export default function HODCalendar() {
   if (loading && events.length === 0) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
-        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-          <Typography>Loading...</Typography>
-        </Box>
+        <Typography color="text.secondary">Loading calendar...</Typography>
       </Box>
     );
   }
@@ -422,6 +435,12 @@ export default function HODCalendar() {
                             <Typography variant="body2">{event.company}</Typography>
                           </Box>
                         )}
+                        {!!event.studentName && (
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+                            <EventIcon fontSize="small" />
+                            <Typography variant="body2">{event.studentName}</Typography>
+                          </Box>
+                        )}
                         {!!event.location && (
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             <LocationOnIcon fontSize="small" />
@@ -444,7 +463,34 @@ export default function HODCalendar() {
           </Grid>
         ) : (
           <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3, borderRadius: 3 }}>
-            <EventsList events={filteredEvents} selectedDate={selectedDate} />
+            {upcomingEvents.length === 0 ? (
+              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 3 }}>
+                No upcoming events scheduled
+              </Typography>
+            ) : (
+              <Box>
+                {upcomingEvents.map((event) => (
+                  <Paper key={event.id} elevation={0} sx={{ ...elevatedSurfaceStyle(theme), p: 2, mb: 2 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                      <Chip label={event.type} size="small" color={event.type === 'Interview' ? 'success' : event.type === 'Deadline' ? 'error' : event.type === 'Drive' ? 'primary' : 'warning'} />
+                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{event.title}</Typography>
+                    </Box>
+                    <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                      {format(new Date(event.startTime), 'MMM d, yyyy • h:mm a')} - {format(new Date(event.endTime), 'h:mm a')}
+                    </Typography>
+                    {!!event.company && (
+                      <Typography variant="body2" sx={{ mb: 0.25 }}>Company: {event.company}</Typography>
+                    )}
+                    {!!event.studentName && (
+                      <Typography variant="body2" sx={{ mb: 0.25 }}>Student: {event.studentName}</Typography>
+                    )}
+                    {!!event.location && (
+                      <Typography variant="body2">Location: {event.location}</Typography>
+                    )}
+                  </Paper>
+                ))}
+              </Box>
+            )}
           </Paper>
         )}
       </Box>

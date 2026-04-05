@@ -2,6 +2,7 @@
 HOD Dashboard Routes
 """
 from fastapi import APIRouter, Depends, HTTPException
+import re
 from shared.middleware.auth import require_hod
 from shared.core.database import users, profiles, applications
 
@@ -10,6 +11,63 @@ router = APIRouter(prefix="/api/hod/dashboard")
 
 def normalize_status(value: object) -> str:
     return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def _normalize_text(value: object) -> str:
+    return str(value or "").strip()
+
+
+def _department_variants(department: str) -> list[str]:
+    value = _normalize_text(department)
+    key = value.lower()
+    aliases = {
+        "cse": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "computer science": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "computer science and engineering": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "cs": ["CSE", "Computer Science", "Computer Science and Engineering", "CS"],
+        "it": ["IT", "Information Technology"],
+        "information technology": ["IT", "Information Technology"],
+        "ece": ["ECE", "Electronics and Communication", "Electronics and Communication Engineering"],
+        "electronics and communication": ["ECE", "Electronics and Communication", "Electronics and Communication Engineering"],
+        "electronics and communication engineering": ["ECE", "Electronics and Communication", "Electronics and Communication Engineering"],
+        "eee": ["EEE", "Electrical and Electronics", "Electrical and Electronics Engineering"],
+        "electrical and electronics": ["EEE", "Electrical and Electronics", "Electrical and Electronics Engineering"],
+        "electrical and electronics engineering": ["EEE", "Electrical and Electronics", "Electrical and Electronics Engineering"],
+    }
+
+    variants = {_normalize_text(v) for v in aliases.get(key, [value]) if _normalize_text(v)}
+    variants.add(value)
+    return sorted(variants)
+
+
+def _department_query(department: str) -> dict:
+    variants = _department_variants(department)
+    or_conditions = []
+    for variant in variants:
+        escaped = re.escape(variant)
+        or_conditions.append({"branch": {"$regex": f"^{escaped}$", "$options": "i"}})
+        or_conditions.append({"department": {"$regex": f"^{escaped}$", "$options": "i"}})
+    return {
+        "$or": or_conditions
+    }
+
+
+def _department_matches(left: str, right: str) -> bool:
+    left_variants = {v.lower() for v in _department_variants(left) if _normalize_text(v)}
+    right_variants = {v.lower() for v in _department_variants(right) if _normalize_text(v)}
+    if not left_variants or not right_variants:
+        return False
+    return bool(left_variants.intersection(right_variants))
+
+
+def _application_email_query(email: str) -> dict:
+    escaped = re.escape(_normalize_text(email))
+    return {
+        "$or": [
+            {"email": {"$regex": f"^{escaped}$", "$options": "i"}},
+            {"studentEmail": {"$regex": f"^{escaped}$", "$options": "i"}},
+        ]
+    }
 
 
 @router.get("")
@@ -27,9 +85,16 @@ async def get_dashboard(current_user: dict = Depends(require_hod)):
             hod_department = (hod_user or {}).get("department")
         except Exception:
             hod_department = None
+
+    if not _normalize_text(hod_department):
+        raise HTTPException(status_code=403, detail="HOD department mapping missing")
     
     # Get all departments from profiles collection (branch field)
-    all_departments = profiles.distinct("branch")
+    all_departments = sorted({
+        _normalize_text(value)
+        for value in (profiles.distinct("branch") + profiles.distinct("department"))
+        if _normalize_text(value)
+    })
     
     # Calculate stats for each department
     departments_stats = []
@@ -39,7 +104,7 @@ async def get_dashboard(current_user: dict = Depends(require_hod)):
             continue
             
         # Get students in department
-        dept_students = list(profiles.find({"branch": dept}))
+        dept_students = list(profiles.find(_department_query(dept)))
         total_students = len(dept_students)
         
         if total_students == 0:
@@ -58,10 +123,13 @@ async def get_dashboard(current_user: dict = Depends(require_hod)):
         packages = []
         for student in placed_students:
             # Get applications for this student
+            student_email = _normalize_text(student.get("email"))
             student_apps = list(applications.find({
-                "email": student.get("email"),
-                "status": "selected"
-            }))
+                "$and": [
+                    _application_email_query(student_email),
+                    {"status": {"$regex": "^selected$", "$options": "i"}},
+                ]
+            })) if student_email else []
             # Extract package values
             for app in student_apps:
                 pkg = app.get("package")
@@ -95,7 +163,7 @@ async def get_dashboard(current_user: dict = Depends(require_hod)):
     
     # Find my department stats
     my_department_stats = next(
-        (d for d in departments_stats if d["department"] == hod_department),
+        (d for d in departments_stats if _department_matches(d.get("department"), hod_department)),
         {
             "department": hod_department,
             "totalStudents": 0,
@@ -111,17 +179,22 @@ async def get_dashboard(current_user: dict = Depends(require_hod)):
     # Count upcoming drives (active drives eligible for department)
     from datetime import datetime
     from shared.core.database import drives
+    dept_variants = [v for v in _department_variants(hod_department) if _normalize_text(v)]
+    dept_matchers = []
+    for variant in dept_variants:
+        escaped = re.escape(variant)
+        dept_matchers.append({"eligibleBranches": {"$regex": f"^{escaped}$", "$options": "i"}})
+        dept_matchers.append({"eligibilityCriteria.branches": {"$regex": f"^{escaped}$", "$options": "i"}})
+
     upcoming_drives = drives.count_documents({
-        "status": {"$in": ["active", "Active"]},
+        "status": {"$regex": "^(active|open|in_progress|interview_phase)$", "$options": "i"},
         "isExpired": {"$ne": True},
         "$or": [
-            {"eligibleBranches": hod_department},
-            {"eligibleBranches": {"$in": [hod_department]}},
-            {"eligibilityCriteria.branches": hod_department},
-            {"eligibilityCriteria.branches": {"$in": [hod_department]}},
-            {"eligibleBranches": {"$size": 0}},  # Open to all
-            {"eligibilityCriteria.branches": {"$size": 0}},  # Open to all
-            {"eligibleBranches": None}  # Open to all
+            *dept_matchers,
+            {"eligibleBranches": {"$size": 0}},
+            {"eligibilityCriteria.branches": {"$size": 0}},
+            {"eligibleBranches": None},
+            {"eligibilityCriteria.branches": None},
         ]
     })
     
