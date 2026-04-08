@@ -86,13 +86,14 @@ export const getClosedNotifications = async () => {
 /**
  * Change notification status
  * @param {number|string} id - Notification ID
- * @param {string} status - New status (Active/Closed)
+ * @param {string} status - New status
+ * @param {Object} extraData - Extra fields to include in request body
  * @returns {Promise} Updated notification
  */
-export const changeNotificationStatus = async (id, status) => {
+export const changeNotificationStatus = async (id, status, extraData = {}) => {
   return fetchClient(`/api/cdc/notifications/${id}/status`, {
     method: 'PATCH',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, ...extraData }),
   });
 };
 

@@ -1,257 +1,195 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
-  Container,
+  Grid,
   Paper,
   Typography,
   Chip,
-  Grid,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   CircularProgress,
   Alert,
-} from "@mui/material";
+  useTheme,
+} from '@mui/material';
+import { Assessment as AssessmentIcon } from '@mui/icons-material';
 import {
-  TrendingUp,
-  Business,
-  School,
-  Assessment as AssessmentIcon,
-} from "@mui/icons-material";
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
+  ResponsiveContainer,
+  CartesianGrid,
   XAxis,
   YAxis,
-  CartesianGrid,
   Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from "recharts";
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+} from 'recharts';
 import { getCounselorAnalytics } from '../../services/counselorService';
 import toast from 'react-hot-toast';
 
 export default function CounselorAnalytics() {
+  const theme = useTheme();
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [currentTime, setCurrentTime] = useState(new Date());
 
-  // Update time every second
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
+  const chartTooltipProps = {
+    cursor: false,
+    contentStyle: {
+      background: 'rgba(255, 255, 255, 0.96)',
+      border: `1px solid ${theme.palette.divider}`,
+      borderRadius: 12,
+      boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
+    },
+    labelStyle: {
+      fontWeight: 700,
+      color: theme.palette.text.primary,
+    },
+  };
 
   useEffect(() => {
+    const fetchAnalytics = async () => {
+      try {
+        const response = await getCounselorAnalytics();
+        if (response?.success) {
+          setAnalytics(response);
+          setError(null);
+        } else {
+          setError('Unable to load analytics data');
+        }
+      } catch (err) {
+        setError(err.message || 'Failed to load analytics');
+        toast.error('Failed to load analytics');
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchAnalytics();
   }, []);
 
-  const fetchAnalytics = async () => {
-    try {
-      const response = await getCounselorAnalytics();
-      if (response.success) {
-        setAnalytics(response);
-        setError(null);
-      }
-    } catch (error) {
-      console.error("Error fetching analytics:", error);
-      setError(error.message || "Failed to load analytics");
-      toast.error("Failed to load analytics");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const overall = analytics?.overallStats || {};
+
+  const studentStatsChart = useMemo(
+    () => [
+      { metric: 'Assigned', value: Number(overall.assignedStudents || 0) },
+      { metric: 'Applied', value: Number(overall.activeApplications || 0) },
+      { metric: 'Shortlisted', value: Number(overall.shortlisted || 0) },
+      { metric: 'Interview', value: Number(overall.interviews || 0) },
+      { metric: 'Selected', value: Number(overall.selected || 0) },
+    ],
+    [overall]
+  );
+
+  const topCompanies = analytics?.topCompanies || [];
+  const placementTrend = analytics?.placementTrends || [];
 
   if (loading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
-        <CircularProgress size={60} />
+        <CircularProgress size={56} />
       </Box>
     );
   }
 
   return (
     <Box sx={{ width: '100%', p: 3 }}>
-      {/* Error Alert */}
       {error && (
         <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
           {error}
         </Alert>
       )}
 
-      {/* Gradient Hero Section */}
-      <Box
+      <Paper
         sx={{
-          background: (theme) => theme.palette.mode === 'dark'
-            ? 'linear-gradient(135deg, rgba(96, 165, 250, 0.15) 0%, rgba(52, 211, 153, 0.15) 100%)'
-            : 'linear-gradient(135deg, #1B365D 0%, #2C5F8D 100%)',
+          p: { xs: 2.5, md: 3 },
           borderRadius: 3,
-          p: 4,
           mb: 3,
-          position: 'relative',
-          overflow: 'hidden',
-          boxShadow: (theme) => theme.palette.mode === 'dark'
-            ? '0 8px 32px rgba(0, 0, 0, 0.4)'
-            : '0 8px 32px rgba(27, 54, 93, 0.4)',
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: (theme) => theme.palette.mode === 'dark'
-              ? 'radial-gradient(circle at 50% 50%, rgba(96, 165, 250, 0.1) 0%, transparent 50%)'
-              : 'radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.1) 0%, transparent 50%)',
-            pointerEvents: 'none'
-          }
+          border: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
         }}
       >
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-          <Box
-            sx={{
-              width: 80,
-              height: 80,
-              borderRadius: '50%',
-              background: (theme) => theme.palette.mode === 'dark'
-                ? 'rgba(96, 165, 250, 0.2)'
-                : 'rgba(255, 255, 255, 0.25)',
-              backdropFilter: 'blur(10px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: (theme) => theme.palette.mode === 'dark'
-                ? '2px solid rgba(96, 165, 250, 0.3)'
-                : '2px solid rgba(255, 255, 255, 0.3)',
-              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)'
-            }}
-          >
-            <AssessmentIcon sx={{ fontSize: 40, color: '#fff' }} />
-          </Box>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 0.5 }}>
-              Counselor Analytics
-            </Typography>
-            <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)' }}>
-              Comprehensive placement statistics and counseling insights • {currentTime.toLocaleDateString('en-IN', { 
-                year: 'numeric', 
-                month: 'long', 
-                day: 'numeric' 
-              })}
-            </Typography>
-            <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={`Sessions: ${analytics?.sessionEffectiveness?.totalSessions || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Completed: ${analytics?.sessionEffectiveness?.completedSessions || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Completion Rate: ${analytics?.sessionEffectiveness?.completionRate || 0}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Cancelled: ${analytics?.sessionEffectiveness?.cancelledSessions || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Placement with Sessions: ${analytics?.sessionEffectiveness?.placementRateWithSessions || 0}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Placement without Sessions: ${analytics?.sessionEffectiveness?.placementRateWithoutSessions || 0}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-            </Box>
-          </Box>
-        </Box>
-      </Box>
-
-      <Container maxWidth="xl" sx={{ px: 0 }}>
-
-        {/* Placement Trends */}
-        <Paper sx={{ padding: 3, mb: 4 }}>
-          <Typography variant="h6" fontWeight="bold" gutterBottom>
-            <TrendingUp sx={{ verticalAlign: "middle", mr: 1 }} />
-            Placement Trends (Last 6 Months)
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 1 }}>
+          <AssessmentIcon color="primary" />
+          <Typography variant="h5" sx={{ fontWeight: 800 }}>
+            Counselor Analytics
           </Typography>
-          <ResponsiveContainer width="100%" height={300}>
-            <LineChart data={analytics?.placementTrends || []}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="month" />
-              <YAxis />
-              <Tooltip />
-              <Legend />
-              <Line
-                type="monotone"
-                dataKey="placements"
-                stroke="#667eea"
-                strokeWidth={2}
-                name="Placements"
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </Paper>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Focused view with only the required visualizations
+        </Typography>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Chip size="small" color="primary" variant="outlined" label={`Assigned: ${overall.assignedStudents || 0}`} />
+          <Chip size="small" color="success" variant="outlined" label={`Placed: ${overall.placedStudents || 0}`} />
+          <Chip size="small" color="warning" variant="outlined" label={`Placement Rate: ${overall.placementRate || 0}%`} />
+        </Box>
+      </Paper>
 
-        {/* Top Companies */}
-        {analytics?.topCompanies && analytics.topCompanies.length > 0 && (
-          <Paper sx={{ padding: 3, mb: 4 }}>
-            <Typography variant="h6" fontWeight="bold" gutterBottom>
-              <Business sx={{ verticalAlign: "middle", mr: 1 }} />
-              Top Recruiting Companies
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12 }}>
+          <Paper sx={{ p: 2.5, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Counseling Students and Key Statistics
             </Typography>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={analytics.topCompanies}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="company" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="placements" fill="#667eea" name="Placements" />
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Assigned students and pipeline outcomes
+            </Typography>
+            <ResponsiveContainer width="100%" height={320}>
+              <BarChart data={studentStatsChart} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />
+                <XAxis dataKey="metric" />
+                <YAxis allowDecimals={false} />
+                <Tooltip {...chartTooltipProps} />
+                <Bar dataKey="value" fill={theme.palette.primary.main} radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </Paper>
-        )}
+        </Grid>
 
-        {/* Branch-wise Statistics */}
-        {analytics?.branchWiseStats && analytics.branchWiseStats.length > 0 && (
-          <Paper sx={{ padding: 3 }}>
-            <Typography variant="h6" fontWeight="bold" gutterBottom>
-              <School sx={{ verticalAlign: "middle", mr: 1 }} />
-              Branch-wise Performance
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Paper sx={{ p: 2.5, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Top Recruiting Companies
             </Typography>
-            <TableContainer>
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableCell><strong>Branch</strong></TableCell>
-                    <TableCell><strong>Total Students</strong></TableCell>
-                    <TableCell><strong>Placed</strong></TableCell>
-                    <TableCell><strong>Placement Rate</strong></TableCell>
-                    <TableCell><strong>Average CGPA</strong></TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {analytics.branchWiseStats.map((branch, index) => (
-                    <TableRow key={index}>
-                      <TableCell>{branch.branch}</TableCell>
-                      <TableCell>{branch.totalStudents}</TableCell>
-                      <TableCell>{branch.placedStudents}</TableCell>
-                      <TableCell>
-                        <Typography
-                          fontWeight="bold"
-                          color={
-                            branch.placementRate >= 70
-                              ? "success.main"
-                              : branch.placementRate >= 50
-                              ? "warning.main"
-                              : "error.main"
-                          }
-                        >
-                          {branch.placementRate}%
-                        </Typography>
-                      </TableCell>
-                      <TableCell>{branch.averageCGPA}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Companies driving selections in your assigned student group
+            </Typography>
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={topCompanies} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />
+                <XAxis dataKey="company" interval={0} angle={-16} textAnchor="end" height={64} />
+                <YAxis allowDecimals={false} />
+                <Tooltip {...chartTooltipProps} />
+                <Bar dataKey="placements" fill={theme.palette.success.main} radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </Paper>
-        )}
-      </Container>
+        </Grid>
+
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Paper sx={{ p: 2.5, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>
+              Placement Trend (Last 6 Months)
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Trend of selected outcomes month by month
+            </Typography>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={placementTrend} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.palette.divider} />
+                <XAxis dataKey="month" />
+                <YAxis allowDecimals={false} />
+                <Tooltip {...chartTooltipProps} />
+                <Line
+                  type="monotone"
+                  dataKey="placements"
+                  stroke={theme.palette.info.main}
+                  strokeWidth={3}
+                  dot={{ r: 4 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </Paper>
+        </Grid>
+      </Grid>
     </Box>
   );
 }

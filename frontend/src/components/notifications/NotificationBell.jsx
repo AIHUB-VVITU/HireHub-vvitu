@@ -244,16 +244,7 @@ const NotificationBell = () => {
         </Box>
 
         {/* Footer */}
-        {notifications.length > 0 && (
-          <>
-            <Divider />
-            <Box sx={{ p: 1, textAlign: 'center' }}>
-              <Button size="small" onClick={() => { navigate('/student/notifications'); handleClose(); }}>
-                View All Notifications
-              </Button>
-            </Box>
-          </>
-        )}
+        {notifications.length > 0 && <Divider />}
       </Menu>
     </>
   );

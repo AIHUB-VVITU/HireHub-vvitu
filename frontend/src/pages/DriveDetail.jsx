@@ -154,9 +154,9 @@ const applyMutation = useMutation({
 
     // Redirect to the application detail page if applicationId is returned
     if (response?.applicationId) {
-      navigate(`/student/applications/${response.applicationId}`);
+      navigate(`/student/applications?openApplication=${response.applicationId}&openDrive=${id}`);
     } else {
-      navigate('/student/applications');
+      navigate(`/student/applications?openDrive=${id}`);
     }
   },
 

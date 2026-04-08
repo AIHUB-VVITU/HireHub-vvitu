@@ -116,6 +116,14 @@ export const getEligibilityStats = async () => {
   return fetchClient('/api/cdc/dashboard/eligibility-stats');
 };
 
+/**
+ * Get CDC analytics overview
+ * @returns {Promise} Analytics overview for CDC member
+ */
+export const getCDCAnalyticsOverview = async () => {
+  return fetchClient('/api/cdc/dashboard/analytics-overview');
+};
+
 export default {
   getDashboardStats,
   getRecentNotifications,
@@ -125,4 +133,5 @@ export default {
   getCompanyStats,
   getPlacementTrends,
   getEligibilityStats,
+  getCDCAnalyticsOverview,
 };

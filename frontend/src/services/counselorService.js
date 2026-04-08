@@ -64,6 +64,32 @@ export const getStudentDetails = async (studentId) => {
 };
 
 /**
+ * Get applications for a selected assigned student
+ * @param {string} studentId - Student profile ID
+ */
+export const getCounselorStudentApplications = async (studentId) => {
+  return fetchClient(`/api/counselor/students/${studentId}/applications`);
+};
+
+/**
+ * Get round-wise results for selected student in a drive
+ * @param {string} studentId - Student profile ID
+ * @param {string} driveId - Drive ID
+ */
+export const getCounselorStudentRoundResults = async (studentId, driveId) => {
+  return fetchClient(`/api/counselor/students/${studentId}/applications/drive/${driveId}/round-results`);
+};
+
+/**
+ * Download selected student's profile document (counselor authorized)
+ */
+export const downloadCounselorStudentProfileDocument = async (studentId, documentId) => {
+  return fetchClient(`/api/counselor/students/${studentId}/documents/${documentId}/download`, {
+    method: 'GET',
+  });
+};
+
+/**
  * Get analytics for assigned students
  * @returns {Promise} Analytics object
  *

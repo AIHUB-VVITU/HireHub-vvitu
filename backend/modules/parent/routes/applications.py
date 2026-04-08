@@ -8,8 +8,27 @@ from shared.core.database import applications, drives, profiles
 from bson import ObjectId
 from datetime import datetime
 from typing import Optional
+import re
 
 router = APIRouter(prefix="/api/parent/applications")
+
+
+def build_application_match_query(email: str):
+    normalized = str(email or "").strip().lower()
+    if not normalized:
+        return {"email": "__missing__"}
+    return {
+        "$or": [
+            {"email": normalized},
+            {"studentEmail": normalized},
+            {"email": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+            {"studentEmail": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}}
+        ]
+    }
+
+
+def normalize_status(status: str) -> str:
+    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
 
 
 @router.get("")
@@ -22,13 +41,13 @@ async def get_applications(
     - Filter by status (optional)
     - Returns application details with company info
     """
-    child_email = current_user.get("childEmail")
+    child_email = str(current_user.get("childEmail") or "").strip().lower()
     
     if not child_email:
         raise HTTPException(400, "Child email not found in parent profile")
     
     # Build query
-    query = {"email": child_email}
+    query = build_application_match_query(child_email)
     if status:
         query["status"] = status
     
@@ -67,6 +86,7 @@ async def get_applications(
 
         formatted_apps.append({
             "id": str(app.get("_id")),
+            "driveId": str(drive_id) if drive_id else None,
             "companyName": company_name,
             "role": role,
             "package": package,
@@ -91,7 +111,7 @@ async def get_application_details(
     """
     Get detailed information about a specific application
     """
-    child_email = current_user.get("childEmail")
+    child_email = str(current_user.get("childEmail") or "").strip().lower()
     
     if not child_email:
         raise HTTPException(400, "Child email not found in parent profile")
@@ -100,7 +120,7 @@ async def get_application_details(
     try:
         app = applications.find_one({
             "_id": ObjectId(application_id),
-            "email": child_email  # Ensure it's the parent's child
+            **build_application_match_query(child_email)  # Ensure it's the parent's child
         })
     except:
         raise HTTPException(400, "Invalid application ID")
@@ -146,4 +166,150 @@ async def get_application_details(
             "driveCode": app.get("driveCode", "N/A")
         },
         "driveDetails": drive_info
+    }
+
+
+@router.get("/drive/{drive_id}/round-results")
+async def get_child_round_wise_results(
+    drive_id: str,
+    current_user: dict = Depends(require_parent)
+):
+    """Return round-wise drive results for the mapped child (parent view)."""
+    child_email = str(current_user.get("childEmail") or "").strip().lower()
+    if not child_email:
+        raise HTTPException(400, "Child email not found in parent profile")
+
+    if not ObjectId.is_valid(drive_id):
+        raise HTTPException(400, "Invalid drive ID")
+
+    drive = drives.find_one({"_id": ObjectId(drive_id)})
+    if not drive:
+        raise HTTPException(404, "Drive not found")
+
+    # Drive applications include all students so branch metrics still match student view.
+    all_apps = list(applications.find({"driveId": drive_id}))
+
+    selection_process = drive.get("selectionProcess", [])
+    if not selection_process:
+        selection_process = ["Online Test", "Technical Interview", "HR Interview"]
+
+    current_student_app = next(
+        (
+            app for app in all_apps
+            if str(app.get("email") or app.get("studentEmail") or "").strip().lower() == child_email
+        ),
+        None,
+    )
+
+    def get_completed_steps_from_status(status: str, total_rounds: int) -> int:
+        value = normalize_status(status)
+        if value in {"withdrawn"}:
+            return 0
+        if value in {"applied", "pending", "in_review"}:
+            return 1
+        if value in {"shortlisted"}:
+            return min(2, total_rounds)
+        if value in {"interview", "interview_scheduled"}:
+            return min(3, total_rounds)
+        if value in {"selected", "rejected"}:
+            return total_rounds
+        return 1
+
+    def map_round_result(result: str, app_status: str) -> str:
+        value = str(result or "").lower()
+        status_value = normalize_status(app_status)
+
+        if value == "selected":
+            return "Selected"
+        if value == "rejected":
+            return "Rejected"
+        if value == "withdrawn":
+            return "Withdrawn"
+        if value == "cleared":
+            return "Cleared"
+        if value == "appeared":
+            return "Appeared"
+
+        if status_value == "selected":
+            return "Selected"
+        if status_value == "rejected":
+            return "Rejected"
+        if status_value == "withdrawn":
+            return "Withdrawn"
+        return "Appeared"
+
+    total_rounds = len(selection_process)
+    rounds_data = []
+
+    for round_idx, stage_name in enumerate(selection_process):
+        round_candidates = []
+        current_student_info = {
+            "isListed": False,
+            "status": None,
+            "reachedByOverallStatus": False,
+        }
+
+        if current_student_app:
+            completed_steps = get_completed_steps_from_status(current_student_app.get("status"), total_rounds)
+            current_student_info["reachedByOverallStatus"] = completed_steps > round_idx
+
+        for app in all_apps:
+            app_status = app.get("status", "applied")
+            round_progress = app.get("roundProgress") or []
+            app_email = str(app.get("email") or app.get("studentEmail") or "").strip().lower()
+
+            progress_for_round = next(
+                (entry for entry in round_progress if entry.get("roundIndex") == round_idx),
+                None,
+            )
+
+            if progress_for_round:
+                is_current_student = app_email == child_email
+                mapped_status = map_round_result(progress_for_round.get("result"), app_status)
+                student = {
+                    "sNo": len(round_candidates) + 1,
+                    "regdNo": app.get("rollno") or app.get("rollNo", "N/A"),
+                    "name": app.get("studentName", "Unknown"),
+                    "branch": app.get("branch", "N/A"),
+                    "status": mapped_status,
+                    "email": app.get("email") or app.get("studentEmail"),
+                    "isCurrentStudent": is_current_student,
+                }
+                if is_current_student:
+                    current_student_info["isListed"] = True
+                    current_student_info["status"] = mapped_status
+                round_candidates.append(student)
+                continue
+
+            if round_idx == 0 and normalize_status(app_status) not in {"withdrawn"}:
+                is_current_student = app_email == child_email
+                mapped_status = map_round_result("appeared", app_status)
+                student = {
+                    "sNo": len(round_candidates) + 1,
+                    "regdNo": app.get("rollno") or app.get("rollNo", "N/A"),
+                    "name": app.get("studentName", "Unknown"),
+                    "branch": app.get("branch", "N/A"),
+                    "status": mapped_status,
+                    "email": app.get("email") or app.get("studentEmail"),
+                    "isCurrentStudent": is_current_student,
+                }
+                if is_current_student:
+                    current_student_info["isListed"] = True
+                    current_student_info["status"] = mapped_status
+                round_candidates.append(student)
+
+        rounds_data.append({
+            "roundIndex": round_idx,
+            "roundName": stage_name,
+            "totalCandidates": len(round_candidates),
+            "candidates": round_candidates,
+            "currentStudent": current_student_info,
+        })
+
+    return {
+        "driveId": drive_id,
+        "company": drive.get("company"),
+        "position": drive.get("role"),
+        "totalRounds": len(rounds_data),
+        "rounds": rounds_data,
     }

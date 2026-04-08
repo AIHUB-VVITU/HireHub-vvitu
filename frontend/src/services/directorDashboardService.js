@@ -77,6 +77,14 @@ export const getDirectorDashboardOverview = async () => {
 };
 
 /**
+ * Get director analytics overview
+ * @returns {Promise} Analytics payload for director statistics dashboard
+ */
+export const getDirectorAnalyticsOverview = async () => {
+  return fetchClient('/api/director/dashboard/analytics-overview');
+};
+
+/**
  * Get all students with placement status
  * @returns {Promise} Array of students with placement details
  */

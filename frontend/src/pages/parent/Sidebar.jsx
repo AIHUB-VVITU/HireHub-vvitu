@@ -19,7 +19,6 @@ import {
   Person as PersonIcon,
   Assignment as AssignmentIcon,
   Assessment as AssessmentIcon,
-  Notifications as NotificationsIcon,
   CalendarMonth as CalendarIcon,
   ExpandLess,
   ExpandMore
@@ -56,11 +55,6 @@ export default function ParentSidebar() {
       title: 'Applications',
       icon: <AssignmentIcon />,
       path: '/parent/applications'
-    },
-    {
-      title: 'Notifications',
-      icon: <NotificationsIcon />,
-      path: '/parent/notifications'
     },
     {
       title: 'Calendar',

@@ -2,6 +2,7 @@
 import { useState, useMemo } from 'react';
 import { Box, Typography, Chip, FormControl, Select, MenuItem, InputAdornment, TextField, CircularProgress, Alert, Grid, Stack, useTheme } from '@mui/material';
 import { Search } from '@mui/icons-material';
+import { alpha } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
 import { driveService } from '../../../services/driveService';
 import { softInsetStyle } from '../../../theme/designSystem';
@@ -178,8 +179,7 @@ const EligibleStudentsStatisticsTab = ({ drive }) => {
             {/* Student Table - Responsive Height */}
             <Box sx={{
               ...softInsetStyle(theme),
-              border: 1,
-              borderColor: 'divider',
+              border: `1px solid ${alpha(theme.palette.divider, 0.6)}`,
               borderRadius: 1,
               overflow: 'hidden',
               display: 'flex',
@@ -192,15 +192,16 @@ const EligibleStudentsStatisticsTab = ({ drive }) => {
                 display: 'grid', 
                 gridTemplateColumns: '2fr 1.5fr 1fr 1fr', 
                 gap: 2, 
-                p: 1, 
-                bgcolor: 'primary.main', 
-                color: 'primary.contrastText',
+                py: 0.55,
+                px: 0.8,
+                bgcolor: alpha(theme.palette.primary.main, 0.12),
+                color: 'primary.dark',
                 fontWeight: 700
               }}>
-                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.75rem' }}>Student Name</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.75rem' }}>Roll Number</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.75rem' }}>Branch</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 700, textAlign: 'center', fontSize: '0.75rem' }}>Status</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 10 }}>Student Name</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 10 }}>Roll Number</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 10 }}>Branch</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700, textAlign: 'center', fontSize: 10 }}>Status</Typography>
               </Box>
               
               {/* Table Body - Scrollable */}
@@ -219,12 +220,13 @@ const EligibleStudentsStatisticsTab = ({ drive }) => {
                         display: 'grid',
                         gridTemplateColumns: '2fr 1.5fr 1fr 1fr',
                         gap: 2,
-                        p: 1,
+                        py: 0.45,
+                        px: 0.8,
                         borderBottom: 1,
                         borderColor: 'divider',
-                        '&:hover': { bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'action.hover' },
+                        '&:hover': { bgcolor: 'action.hover' },
                         '&:last-child': { borderBottom: 0 },
-                        bgcolor: student.isCurrentUser ? ((theme) => theme.palette.mode === 'dark' ? 'rgba(25, 118, 210, 0.15)' : 'action.selected') : 'inherit'
+                        bgcolor: student.isCurrentUser ? alpha(theme.palette.primary.main, 0.08) : 'inherit'
                       }}
                     >
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>

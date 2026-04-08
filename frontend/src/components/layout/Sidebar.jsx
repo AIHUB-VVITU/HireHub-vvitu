@@ -17,11 +17,8 @@ import {
   Business as BusinessIcon,
   Assignment as AssignmentIcon,
   Person as PersonIcon,
-  Description as DescriptionIcon,
   CalendarToday as CalendarIcon,
   Campaign as CampaignIcon,
-  Notifications as NotificationsIcon,
-  SupportAgent as SupportAgentIcon,
   Assessment as AssessmentIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
@@ -30,7 +27,6 @@ import {
   ViewList as ViewListIcon,
   AdminPanelSettings as AdminIcon,
   People as PeopleIcon,
-  SupervisorAccount as SupervisorAccountIcon,
   BarChart as BarChartIcon,
   PendingActions as PendingActionsIcon,
   Psychology as PsychologyIcon,
@@ -70,13 +66,6 @@ const STUDENT_NAVIGATION_ITEMS = [
     icon: <PersonIcon />,
     section: 'main'
   },
-  {
-    title: 'Notifications',
-    path: '/student/notifications',
-    icon: <NotificationsIcon />,
-    section: 'main',
-    badge: true
-  },
   // Additional Section
   {
     title: 'Analytics',
@@ -88,18 +77,6 @@ const STUDENT_NAVIGATION_ITEMS = [
     title: 'Calendar',
     path: '/student/calendar',
     icon: <CalendarIcon />,
-    section: 'additional'
-  },
-  {
-    title: 'Documents',
-    path: '/student/documents',
-    icon: <DescriptionIcon />,
-    section: 'additional'
-  },
-  {
-    title: 'Support',
-    path: '/student/support',
-    icon: <SupportAgentIcon />,
     section: 'additional'
   },
   {
@@ -134,6 +111,12 @@ const CDC_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
+    title: 'Analytics',
+    path: '/cdc/analytics',
+    icon: <AssessmentIcon />,
+    section: 'main'
+  },
+  {
     title: 'Alumni Talks',
     path: '/cdc/alumni-talks',
     icon: <ForumIcon />,
@@ -165,18 +148,6 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
-    title: 'Manage Students',
-    path: '/director/manage-students',
-    icon: <PeopleIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Manage Staff',
-    path: '/director/manage-staff',
-    icon: <SupervisorAccountIcon />,
-    section: 'main'
-  },
-  {
     title: 'Alumni Talks',
     path: '/director/alumni-talks',
     icon: <ForumIcon />,
@@ -198,6 +169,12 @@ const HOD_NAVIGATION_ITEMS = [
     title: 'Students',
     path: '/hod/students',
     icon: <PeopleIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Applications',
+    path: '/hod/applications',
+    icon: <AssignmentIcon />,
     section: 'main'
   },
   {
@@ -234,6 +211,12 @@ const COUNSELOR_NAVIGATION_ITEMS = [
     title: 'My Students',
     path: '/counselor/students',
     icon: <PeopleIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Applications',
+    path: '/counselor/applications',
+    icon: <AssignmentIcon />,
     section: 'main'
   },
   {
@@ -275,12 +258,6 @@ const PARENT_NAVIGATION_ITEMS = [
     title: 'Applications',
     path: '/parent/applications',
     icon: <AssignmentIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Notifications',
-    path: '/parent/notifications',
-    icon: <NotificationsIcon />,
     section: 'main'
   },
   {
@@ -329,6 +306,18 @@ const ALUMNI_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'All'
+  },
+  {
+    title: 'Analytics',
+    path: '/alumni/analytics',
+    icon: <AssessmentIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Profile',
+    path: '/alumni/profile',
+    icon: <PersonIcon />,
+    section: 'main'
   }
 ];
 

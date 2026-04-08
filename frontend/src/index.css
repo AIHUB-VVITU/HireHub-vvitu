@@ -46,6 +46,15 @@ body {
    SMOOTH ANIMATIONS & TRANSITIONS
    ===================================================== */
 
+@keyframes hirehubWheelSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Fade in animation */
 @keyframes fadeIn {
   from {

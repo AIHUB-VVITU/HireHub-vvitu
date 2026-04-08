@@ -87,6 +87,52 @@ const CreateJobNotification = () => {
     return now.toISOString();
   };
 
+  const normalizeSalaryRange = (salaryRange) => {
+    const fallback = { minSalary: '', maxSalary: '', currency: 'INR' };
+
+    if (!salaryRange) {
+      return fallback;
+    }
+
+    if (typeof salaryRange === 'object') {
+      const minSalary = String(salaryRange.minSalary ?? salaryRange.min ?? '').trim();
+      const maxSalary = String(salaryRange.maxSalary ?? salaryRange.max ?? '').trim();
+      const currency = salaryRange.currency || 'INR';
+
+      if (minSalary && maxSalary) {
+        return { minSalary, maxSalary, currency };
+      }
+
+      if (minSalary && !maxSalary) {
+        return { minSalary, maxSalary: minSalary, currency };
+      }
+
+      if (!minSalary && maxSalary) {
+        return { minSalary: maxSalary, maxSalary, currency };
+      }
+
+      return fallback;
+    }
+
+    if (typeof salaryRange === 'string') {
+      const cleaned = salaryRange
+        .replace(/₹|\$|€|INR|USD|EUR|LPA|lpa|per annum/gi, '')
+        .trim();
+
+      const rangeMatch = cleaned.match(/([\d.]+)\s*-\s*([\d.]+)/);
+      if (rangeMatch) {
+        return { minSalary: rangeMatch[1], maxSalary: rangeMatch[2], currency: 'INR' };
+      }
+
+      const singleMatch = cleaned.match(/([\d.]+)/);
+      if (singleMatch) {
+        return { minSalary: singleMatch[1], maxSalary: singleMatch[1], currency: 'INR' };
+      }
+    }
+
+    return fallback;
+  };
+
   const getInitialFormData = () => {
     if (existingNotification) {
       // Handle both old string format and new structured format
@@ -108,7 +154,7 @@ const CreateJobNotification = () => {
         company: existingNotification.company || '',
         jobRole: existingNotification.jobRole || '',
         jobDescription: existingNotification.jobDescription || '',
-        jobType: existingNotification.jobType || 'Full-time',
+        jobType: existingNotification.jobType || '',
         requiredSkills: existingNotification.requiredSkills || [],
         benefits: existingNotification.benefits || [],
         eligibilityCriteria: eligibility,
@@ -118,9 +164,7 @@ const CreateJobNotification = () => {
               : existingNotification.requiredDocuments)
           : [],
         selectionProcess: existingNotification.selectionProcess || '',
-        salaryRange: typeof existingNotification.salaryRange === 'object' 
-          ? existingNotification.salaryRange 
-          : { minSalary: '', maxSalary: '', currency: 'INR' },
+        salaryRange: normalizeSalaryRange(existingNotification.salaryRange),
         applicationDeadline: existingNotification.applicationDeadline 
           ? existingNotification.applicationDeadline.split('T')[0]
           : '',
@@ -141,7 +185,7 @@ const CreateJobNotification = () => {
       company: '',
       jobRole: '',
       jobDescription: '',
-      jobType: 'Full-time',
+      jobType: '',
       requiredSkills: [],
       benefits: [],
       eligibilityCriteria: {
@@ -197,7 +241,7 @@ const CreateJobNotification = () => {
       company: 'incomplete',
       jobRole: 'incomplete',
       jobDescription: 'incomplete',
-      jobType: 'completed',  // Default 'Full-time' is set, mark as completed
+      jobType: 'incomplete',  // User must actively select job type
       requiredSkills: 'incomplete',
       benefits: 'incomplete',
       eligibilityCriteria: 'incomplete',
@@ -216,16 +260,14 @@ const CreateJobNotification = () => {
   const [customSkill, setCustomSkill] = useState('');
   const [customBenefit, setCustomBenefit] = useState('');
   const [customDocument, setCustomDocument] = useState('');
+  const [customLocation, setCustomLocation] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [loadDraftDialogOpen, setLoadDraftDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Selection rounds state
   const [selectionRounds, setSelectionRounds] = useState([
-    { id: 1, name: 'Online Assessment', editable: false },
-    { id: 2, name: 'Technical Interview 1', editable: false },
-    { id: 3, name: 'Technical Interview 2', editable: false },
-    { id: 4, name: 'HR Interview', editable: false }
+    { id: 1, name: '', editable: false }
   ]);
   const [editingRoundId, setEditingRoundId] = useState(null);
   const [editingRoundName, setEditingRoundName] = useState('');
@@ -272,6 +314,11 @@ const CreateJobNotification = () => {
     } else {
       // Reset to incomplete if field is cleared
       setSectionStatus(prev => ({ ...prev, [field]: 'incomplete' }));
+    }
+
+    // Specific handling for jobType to ensure it updates even if already has a default
+    if (field === 'jobType' && value && value.toString().trim() !== '') {
+      setSectionStatus(prev => ({ ...prev, jobType: 'completed' }));
     }
 
     // Special handling for contact card fields
@@ -362,6 +409,19 @@ const CreateJobNotification = () => {
       ...prev, 
       location: newLocations.length > 0 ? 'completed' : 'incomplete' 
     }));
+  };
+
+  const handleAddCustomLocation = () => {
+    const locationValue = customLocation.trim();
+    if (!locationValue) return;
+
+    const exists = formData.location.some((loc) => loc.toLowerCase() === locationValue.toLowerCase());
+    if (!exists) {
+      const newLocations = [...formData.location, locationValue];
+      setFormData(prev => ({ ...prev, location: newLocations }));
+      setSectionStatus(prev => ({ ...prev, location: 'completed' }));
+    }
+    setCustomLocation('');
   };
 
   const handleMarkAsNA = (section) => {
@@ -511,19 +571,7 @@ const CreateJobNotification = () => {
                   : data.requiredDocuments)
               : [],
             selectionProcess: data.selectionProcess || '',
-            salaryRange: (() => {
-              if (typeof data.salaryRange === 'object') {
-                return data.salaryRange;
-              }
-              // Parse string format: "₹5-10 LPA" or "5-10"
-              if (data.salaryRange && typeof data.salaryRange === 'string') {
-                const match = data.salaryRange.match(/([\d.]+)\s*-\s*([\d.]+)/);
-                if (match) {
-                  return { minSalary: match[1], maxSalary: match[2], currency: 'INR' };
-                }
-              }
-              return { minSalary: '', maxSalary: '', currency: 'INR' };
-            })(),
+            salaryRange: normalizeSalaryRange(data.salaryRange),
             applicationDeadline: data.applicationDeadline 
               ? data.applicationDeadline.split('T')[0]
               : '',
@@ -646,7 +694,7 @@ const CreateJobNotification = () => {
     if (!formData.jobDescription?.trim() || formData.jobDescription.trim().length < 20) return 'Job description must be at least 20 characters.';
     if (!formData.jobType) return 'Please select a job type.';
     if (!formData.location || formData.location.length === 0) return 'Please select at least one job location.';
-    if (!formData.salaryRange?.minSalary || !formData.salaryRange?.maxSalary) return 'Please provide both minimum and maximum salary.';
+    if (!formData.salaryRange?.minSalary || !formData.salaryRange?.maxSalary) return 'Please provide a salary range.';
     if (Number(formData.salaryRange.minSalary) > Number(formData.salaryRange.maxSalary)) return 'Minimum salary cannot be greater than maximum salary.';
     if (!formData.applicationDeadline) return 'Please set an application deadline.';
 
@@ -718,8 +766,10 @@ const CreateJobNotification = () => {
       .map((round, index) => `${index + 1}. ${round.name}`)
       .join(' → ');
 
+    const effectiveSalaryRange = normalizeSalaryRange(formData.salaryRange);
+
     // Convert salary range to string format
-    const salaryRangeString = `₹${formData.salaryRange.minSalary}-${formData.salaryRange.maxSalary} LPA`;
+    const salaryRangeString = `₹${effectiveSalaryRange.minSalary}-${effectiveSalaryRange.maxSalary} LPA`;
 
     // Convert location array to comma-separated string
     const locationString = formData.location.join(', ');
@@ -736,9 +786,12 @@ const CreateJobNotification = () => {
     try {
       // Update or create based on mode
       if (isEditMode) {
-        // Auto-resubmit if updating a rejected drive
-        if (existingNotification?.status === 'Rejected') {
+        const requiresApproval = ['Active', 'Rejected', 'Closed', 'Pending Approval'].includes(existingNotification?.status);
+
+        // Auto-resubmit if updating a published or rejected drive
+        if (requiresApproval) {
           submissionData.status = 'Pending Approval';
+          submissionData.pendingAction = 'update';
           await updateNotification(id, submissionData);
           toast.success('Drive updated and resubmitted for approval!', {
             icon: '📝',
@@ -801,7 +854,9 @@ const CreateJobNotification = () => {
       .join(' → ');
 
     // Convert salary range to string format
-    const salaryRangeString = `₹${formData.salaryRange.minSalary}-${formData.salaryRange.maxSalary} LPA`;
+    const effectiveSalaryRange = normalizeSalaryRange(formData.salaryRange);
+
+    const salaryRangeString = `₹${effectiveSalaryRange.minSalary}-${effectiveSalaryRange.maxSalary} LPA`;
 
     // Convert location array to comma-separated string
     const locationString = formData.location.join(', ');
@@ -817,6 +872,7 @@ const CreateJobNotification = () => {
 
     try {
       // Create notification with submit_for_approval flag
+      submissionData.pendingAction = 'update';
       await createNotification(submissionData, { submitForApproval: true });
       toast.success('Drive submitted for approval successfully!', {
         icon: '📝',
@@ -949,8 +1005,8 @@ const CreateJobNotification = () => {
             />
           </Grid>
           <Grid item xs={12} md={4}>
-            <FormControl fullWidth variant="outlined" size="small">
-              <InputLabel>CDC Member</InputLabel>
+            <FormControl fullWidth variant="outlined" size="small" sx={{ width: '100%', minWidth: 200 }}>
+              <InputLabel sx={{ width: '100%' }}>CDC Member</InputLabel>
               <Select
                 value={formData.cdcMember}
                 onChange={(e) => handleInputChange('cdcMember', e.target.value)}
@@ -965,27 +1021,31 @@ const CreateJobNotification = () => {
             </FormControl>
           </Grid>
           <Grid item xs={12} md={4}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Typography variant="body2" color="primary" sx={{ fontWeight: 600 }}>
-                Progress: {completedSections}/{totalSections} ({progressPercentage}%)
-              </Typography>
-              <Box 
-                sx={{ 
-                  flex: 1, 
-                  height: 8, 
-                  bgcolor: 'action.hover', 
-                  borderRadius: 1,
-                  overflow: 'hidden'
-                }}
-              >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
+              <Box sx={{ flex: 1 }}>
+                <Typography variant="body2" color="primary" sx={{ fontWeight: 600, mb: 0.5 }}>
+                  Progress: {completedSections}/{totalSections} ({progressPercentage}%)
+                </Typography>
                 <Box 
                   sx={{ 
-                    height: '100%', 
-                    width: `${progressPercentage}%`, 
-                    bgcolor: 'primary.main',
-                    transition: 'width 0.3s ease'
-                  }} 
-                />
+                    width: '100%', 
+                    height: 10, 
+                    bgcolor: 'action.hover', 
+                    borderRadius: 1,
+                    overflow: 'hidden',
+                    boxShadow: `inset 0 2px 4px rgba(0,0,0,0.1)`
+                  }}
+                >
+                  <Box 
+                    sx={{ 
+                      height: '100%', 
+                      width: `${progressPercentage}%`, 
+                      background: `linear-gradient(90deg, #2196F3 0%, #1976D2 100%)`,
+                      transition: 'width 0.3s ease',
+                      borderRadius: 1
+                    }} 
+                  />
+                </Box>
               </Box>
             </Box>
           </Grid>
@@ -1040,17 +1100,8 @@ const CreateJobNotification = () => {
               onChange={(e) => handleInputChange('company', e.target.value)}
               placeholder="e.g., Tech Corp India, Infosys, TCS"
               required
+              helperText="Required field - Company name must be provided"
             />
-            <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-              <Button
-                size="small"
-                variant="outlined"
-                color="warning"
-                onClick={() => handleMarkAsNA('company')}
-              >
-                Mark as N/A
-              </Button>
-            </Box>
           </AccordionDetails>
         </Accordion>
 
@@ -1115,17 +1166,8 @@ const CreateJobNotification = () => {
               onChange={(e) => handleInputChange('jobDescription', e.target.value)}
               placeholder="Describe the role, responsibilities, and expectations..."
               required
+              helperText="Required field - Provide a detailed job description"
             />
-            <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-              <Button
-                size="small"
-                variant="outlined"
-                color="warning"
-                onClick={() => handleMarkAsNA('jobDescription')}
-              >
-                Mark as N/A
-              </Button>
-            </Box>
           </AccordionDetails>
         </Accordion>
 
@@ -1140,28 +1182,22 @@ const CreateJobNotification = () => {
           </AccordionSummary>
           <AccordionDetails>
             <FormControl fullWidth>
-              <InputLabel>Job Type</InputLabel>
+              <InputLabel>Job Type *</InputLabel>
               <Select
                 value={formData.jobType}
                 onChange={(e) => handleInputChange('jobType', e.target.value)}
-                label="Job Type"
+                label="Job Type *"
+                required
               >
+                <MenuItem value="">
+                  <em>-- Select a Job Type --</em>
+                </MenuItem>
                 <MenuItem value="Full-time">Full-time</MenuItem>
                 <MenuItem value="Part-time">Part-time</MenuItem>
                 <MenuItem value="Internship">Internship</MenuItem>
                 <MenuItem value="Contract">Contract</MenuItem>
               </Select>
             </FormControl>
-            <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-              <Button
-                size="small"
-                variant="outlined"
-                color="warning"
-                onClick={() => handleMarkAsNA('jobType')}
-              >
-                Mark as N/A
-              </Button>
-            </Box>
           </AccordionDetails>
         </Accordion>
 
@@ -1195,16 +1231,6 @@ const CreateJobNotification = () => {
                 minDate={dayjs()}
               />
             </LocalizationProvider>
-            <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-              <Button
-                size="small"
-                variant="outlined"
-                color="warning"
-                onClick={() => handleMarkAsNA('applicationDeadline')}
-              >
-                Mark as N/A
-              </Button>
-            </Box>
           </AccordionDetails>
         </Accordion>
 
@@ -1377,24 +1403,38 @@ const CreateJobNotification = () => {
             <Grid container spacing={3}>
               {/* Eligible Branches */}
               <Grid item xs={12}>
-                <FormControl fullWidth sx={{ minWidth: '100%' }}>
-                  <InputLabel>Eligible Branches</InputLabel>
+                <FormControl fullWidth sx={{ width: '100%', minWidth: 250 }}>
+                  <InputLabel>Eligible Branches (Select Multiple)</InputLabel>
                   <Select
                     multiple
                     fullWidth
                     value={formData.eligibilityCriteria.branches || []}
-                    onChange={(e) => handleInputChange('eligibilityCriteria', { 
-                      ...formData.eligibilityCriteria, 
-                      branches: e.target.value 
-                    })}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      handleInputChange('eligibilityCriteria', { 
+                        ...formData.eligibilityCriteria, 
+                        branches: Array.isArray(value) ? value : [value]
+                      });
+                    }}
                     renderValue={(selected) => (
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                         {selected.map((value) => (
-                          <Chip key={value} label={value} size="small" />
+                          <Chip 
+                            key={value} 
+                            label={value} 
+                            size="small"
+                            icon={<Box sx={{ mr: 0.5 }}>✓</Box>}
+                            onDelete={() => {
+                              const newBranches = selected.filter(b => b !== value);
+                              handleInputChange('eligibilityCriteria', { 
+                                ...formData.eligibilityCriteria, 
+                                branches: newBranches
+                              });
+                            }}
+                          />
                         ))}
                       </Box>
                     )}
-                    sx={{ width: '100%' }}
                   >
                     <MenuItem value="CSE">Computer Science & Engineering (CSE)</MenuItem>
                     <MenuItem value="IT">Information Technology (IT)</MenuItem>
@@ -1406,6 +1446,9 @@ const CreateJobNotification = () => {
                     <MenuItem value="All">All Branches</MenuItem>
                   </Select>
                 </FormControl>
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                  💡 Tip: You can select multiple branches. Click on each branch name to select/deselect, or click the ✓ icon on selected chips to remove them.
+                </Typography>
               </Grid>
 
               {/* Minimum CGPA */}
@@ -1549,76 +1592,57 @@ const CreateJobNotification = () => {
           <AccordionDetails>
             <Box sx={{ mb: 2 }}>
               <Typography variant="body2" color="text.secondary" gutterBottom>
-                Define the hiring rounds for this drive. Click on a round to edit its name.
+                Define the hiring rounds for this drive. Enter round names in order (one per field). Use arrow buttons to reorder.
               </Typography>
             </Box>
 
-            <Paper variant="outlined" sx={{ p: 3 }}>
-              <Stepper activeStep={-1} orientation="horizontal">
-                {selectionRounds.map((round, index) => (
-                  <Step key={round.id} completed={false}>
-                    <StepLabel
-                      optional={
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
-                          <IconButton
-                            size="small"
-                            onClick={() => handleEditRound(round.id, round.name)}
-                            sx={{ p: 0.5 }}
-                          >
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                          {selectionRounds.length > 1 && (
-                            <IconButton
-                              size="small"
-                              color="error"
-                              onClick={() => handleRemoveRound(round.id)}
-                              sx={{ p: 0.5 }}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          )}
-                        </Box>
-                      }
+            <Stack spacing={2}>
+              {selectionRounds.map((round, index) => (
+                <Box key={round.id} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    value={round.name}
+                    onChange={(e) => {
+                      const updated = [...selectionRounds];
+                      updated[index].name = e.target.value;
+                      setSelectionRounds(updated);
+                      handleInputChange('selectionProcess', updated);
+                    }}
+                    label={`Round ${index + 1}`}
+                    placeholder={`e.g., ${['Online Assessment', 'Technical Interview', 'HR Interview', 'Final Round'][index % 4]}`}
+                  />
+                  {selectionRounds.length > 1 && (
+                    <IconButton
+                      size="small"
+                      color="error"
+                      onClick={() => {
+                        const filtered = selectionRounds.filter((_, i) => i !== index);
+                        setSelectionRounds(filtered);
+                        handleInputChange('selectionProcess', filtered);
+                      }}
+                      sx={{ mt: 0.5 }}
+                      title="Delete round"
                     >
-                      {editingRoundId === round.id ? (
-                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1 }}>
-                          <TextField
-                            size="small"
-                            value={editingRoundName}
-                            onChange={(e) => setEditingRoundName(e.target.value)}
-                            autoFocus
-                            onKeyPress={(e) => {
-                              if (e.key === 'Enter') handleSaveRoundName();
-                            }}
-                          />
-                          <IconButton size="small" color="primary" onClick={handleSaveRoundName}>
-                            <CheckCircleIcon />
-                          </IconButton>
-                          <IconButton size="small" onClick={handleCancelEditRound}>
-                            <RemoveIcon />
-                          </IconButton>
-                        </Box>
-                      ) : (
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {round.name}
-                        </Typography>
-                      )}
-                    </StepLabel>
-                  </Step>
-                ))}
-              </Stepper>
-
-              <Box sx={{ mt: 3, display: 'flex', justifyContent: 'center' }}>
-                <Button
-                  variant="outlined"
-                  startIcon={<AddIcon />}
-                  onClick={handleAddRound}
-                  size="small"
-                >
-                  Add Round
-                </Button>
-              </Box>
-            </Paper>
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  )}
+                </Box>
+              ))}
+              <Button
+                variant="outlined"
+                startIcon={<AddIcon />}
+                onClick={() => {
+                  const newRounds = [...selectionRounds, { id: Math.max(...selectionRounds.map(r => r.id), 0) + 1, name: '' }];
+                  setSelectionRounds(newRounds);
+                  handleInputChange('selectionProcess', newRounds);
+                }}
+                size="small"
+                sx={{ alignSelf: 'flex-start' }}
+              >
+                Add Round
+              </Button>
+            </Stack>
 
             <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
               <Button
@@ -1752,6 +1776,32 @@ const CreateJobNotification = () => {
               </Grid>
             </FormGroup>
 
+            <Box sx={{ mt: 2, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              <TextField
+                size="small"
+                fullWidth
+                label="Other Location"
+                placeholder="Enter a new location"
+                value={customLocation}
+                onChange={(e) => setCustomLocation(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomLocation();
+                  }
+                }}
+                sx={{ flex: 1, minWidth: 240 }}
+              />
+              <Button
+                variant="outlined"
+                startIcon={<AddIcon />}
+                onClick={handleAddCustomLocation}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                Add Other
+              </Button>
+            </Box>
+
             {formData.location.length > 0 && (
               <Box sx={{ mt: 2 }}>
                 <Typography variant="body2" gutterBottom>Selected Locations:</Typography>
@@ -1860,57 +1910,51 @@ const CreateJobNotification = () => {
         </Accordion>
       </Box>
 
-      {/* Action Buttons */}
-      <Box sx={{ my: 4 }}>
-        <Stack 
-          direction={{ xs: 'column', sm: 'row' }} 
-          spacing={2} 
-          justifyContent="center"
+      {/* Action Buttons - Inside Container */}
+      <Box sx={{ my: 4, display: 'flex', justifyContent: 'center', gap: 2, flexWrap: 'wrap' }}>
+        <Button
+          variant="outlined"
+          startIcon={<VisibilityIcon />}
+          onClick={handlePreview}
+          size="large"
         >
+          View Preview
+        </Button>
+        <Button
+          variant="outlined"
+          startIcon={<SaveIcon />}
+          onClick={handleSaveDraft}
+          disabled={isSubmitting}
+          size="large"
+        >
+          Save as Draft
+        </Button>
+        {!isEditMode && (
           <Button
-            variant="outlined"
-            startIcon={<VisibilityIcon />}
-            onClick={handlePreview}
-            size="large"
-          >
-            View Preview
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<SaveIcon />}
-            onClick={handleSaveDraft}
-            size="large"
+            variant="contained"
+            color="warning"
+            startIcon={isSubmitting ? <CircularProgress size={20} color="inherit" /> : <ThumbUpIcon />}
+            onClick={handleSubmitForApproval}
             disabled={isSubmitting}
+            size="large"
           >
-            Save as Draft
+            {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
           </Button>
-          {!isEditMode && (
-            <Button
-              variant="outlined"
-              color="warning"
-              startIcon={isSubmitting ? <CircularProgress size={20} /> : <ThumbUpIcon />}
-              onClick={handleSubmitForApproval}
-              size="large"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
-            </Button>
-          )}
-          {isEditMode && (
-            <Button
-              variant="outlined"
-              startIcon={isSubmitting ? <CircularProgress size={20} /> : <SendIcon />}
-              onClick={handleSubmit}
-              size="large"
-              disabled={isSubmitting}
-            >
-              {isSubmitting 
-                ? 'Submitting...' 
-                : (existingNotification?.status === 'Rejected' ? 'Update & Resubmit' : 'Update')
-              }
-            </Button>
-          )}
-        </Stack>
+        )}
+        {isEditMode && (
+          <Button
+            variant="contained"
+            startIcon={isSubmitting ? <CircularProgress size={20} color="inherit" /> : <SendIcon />}
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            size="large"
+          >
+            {isSubmitting 
+              ? 'Submitting...' 
+              : (existingNotification?.status === 'Rejected' ? 'Update & Resubmit' : 'Update')
+            }
+          </Button>
+        )}
       </Box>
 
       {/* Preview Dialog */}
@@ -1992,7 +2036,11 @@ const CreateJobNotification = () => {
 
             <Box>
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Salary Range</Typography>
-              <Typography variant="body1">{formData.salaryRange || '-'}</Typography>
+              <Typography variant="body1">
+                {formData.salaryRange?.minSalary && formData.salaryRange?.maxSalary 
+                  ? `₹${formData.salaryRange.minSalary}-${formData.salaryRange.maxSalary} LPA (${formData.salaryRange.currency || 'INR'})` 
+                  : '-'}
+              </Typography>
             </Box>
 
             <Box>
@@ -2043,14 +2091,27 @@ const CreateJobNotification = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={handleClosePreview} disabled={isSubmitting}>Close</Button>
-          <Button 
-            onClick={handleSubmit} 
-            variant="contained" 
-            startIcon={isSubmitting ? <CircularProgress size={20} /> : <SendIcon />}
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? 'Submitting...' : (isEditMode ? 'Update' : 'Submit')}
-          </Button>
+          {!isEditMode && (
+            <Button 
+              onClick={handleSubmitForApproval}
+              variant="contained"
+              color="warning"
+              startIcon={isSubmitting ? <CircularProgress size={20} color="inherit" /> : <ThumbUpIcon />}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
+            </Button>
+          )}
+          {isEditMode && (
+            <Button 
+              onClick={handleSubmit} 
+              variant="contained" 
+              startIcon={isSubmitting ? <CircularProgress size={20} color="inherit" /> : <SendIcon />}
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Submitting...' : 'Update'}
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
 

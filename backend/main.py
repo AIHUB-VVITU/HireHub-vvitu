@@ -140,6 +140,7 @@ from modules.student.routes.calendar_routes import router as calendar_router
 from modules.student.routes.notification_routes import router as notification_router
 from modules.student.routes.analytics_routes import router as analytics_router
 from modules.student.routes.document_routes import router as document_router
+from modules.student.routes.education_lookup_routes import router as education_lookup_router
 from modules.student.routes.drive_routes import router as drive_router
 from modules.student.routes.profile_routes import router as profile_router
 from modules.student.routes.support_routes import router as support_router
@@ -256,6 +257,7 @@ app.include_router(calendar_router, prefix="/api/student", tags=["Student Calend
 app.include_router(notification_router, prefix="/api/student", tags=["Student Notifications"])
 app.include_router(analytics_router, prefix="/api/student", tags=["Student Analytics"])
 app.include_router(document_router, prefix="/api/student", tags=["Student Documents"])
+app.include_router(education_lookup_router, prefix="/api/student", tags=["Education Lookup"])
 app.include_router(drive_router, prefix="/api/student", tags=["Placement Drives"])
 app.include_router(profile_router, prefix="/api/student", tags=["Student Profiles"])
 app.include_router(support_router, prefix="/api/student", tags=["Support"])

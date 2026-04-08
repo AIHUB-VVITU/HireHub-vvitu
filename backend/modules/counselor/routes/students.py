@@ -5,11 +5,60 @@ Counselor Students Management Routes
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional
 from bson import ObjectId
+from datetime import datetime
+import re
+from fastapi.responses import FileResponse
+import os
 
 from shared.middleware.auth import require_counselor
-from shared.core.database import users, profiles, applications
+from shared.core.database import users, profiles, applications, drives, documents
 
 router = APIRouter(prefix="/api/counselor/students")
+
+
+def normalize_status(status: str) -> str:
+    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def build_application_match_query(email: str):
+    normalized = str(email or "").strip().lower()
+    if not normalized:
+        return {"email": "__missing__"}
+    return {
+        "$or": [
+            {"email": normalized},
+            {"studentEmail": normalized},
+            {"email": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+            {"studentEmail": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+        ]
+    }
+
+
+def build_email_match_query(field: str, email: str):
+    normalized = str(email or "").strip().lower()
+    if not normalized:
+        return {field: "__missing__"}
+    return {
+        "$or": [
+            {field: normalized},
+            {field: {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+        ]
+    }
+
+
+def get_counselor_or_404(counselor_id: str):
+    counselor = users.find_one({"_id": ObjectId(counselor_id)})
+    if not counselor:
+        raise HTTPException(status_code=404, detail="Counselor not found")
+    return counselor
+
+
+def ensure_student_assigned_to_counselor(counselor: dict, student: dict):
+    assigned = counselor.get("assignedStudents")
+    assigned = assigned if isinstance(assigned, list) else []
+    student_email = str(student.get("email") or "").strip().lower()
+    if student_email not in {str(e).strip().lower() for e in assigned if str(e).strip()}:
+        raise HTTPException(status_code=403, detail="Student not assigned to this counselor")
 
 
 @router.get("")
@@ -24,9 +73,7 @@ async def get_assigned_students(
     counselor_id = current_user.get("sub")
     
     # Get counselor's assigned students
-    counselor = users.find_one({"_id": ObjectId(counselor_id)})
-    if not counselor:
-        raise HTTPException(status_code=404, detail="Counselor not found")
+    counselor = get_counselor_or_404(counselor_id)
     
     assigned_emails = counselor.get("assignedStudents", [])
     
@@ -97,20 +144,55 @@ async def get_student_details(
     counselor_id = current_user.get("sub")
     
     # Verify student is assigned to counselor
-    counselor = users.find_one({"_id": ObjectId(counselor_id)})
-    if not counselor:
-        raise HTTPException(status_code=404, detail="Counselor not found")
+    counselor = get_counselor_or_404(counselor_id)
     
     student = profiles.find_one({"_id": ObjectId(student_id)})
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
     
     # Check if student is assigned to this counselor
-    if student.get("email") not in counselor.get("assignedStudents", []):
-        raise HTTPException(status_code=403, detail="Student not assigned to this counselor")
+    ensure_student_assigned_to_counselor(counselor, student)
     
     # Get applications
-    student_apps = list(applications.find({"email": student.get("email")}))
+    student_email = str(student.get("email") or "").strip().lower()
+    student_apps = list(applications.find(build_application_match_query(student_email)).sort("appliedDate", -1))
+
+    # Get linked parent details
+    parent_user = users.find_one({
+        "role": "parent",
+        **build_email_match_query("childEmail", student_email)
+    })
+
+    # Get profile documents (non drive-specific)
+    student_roll_numbers = [
+        str(student.get("rollNumber") or "").strip(),
+        str(student.get("rollno") or "").strip(),
+    ]
+    student_roll_numbers = [roll for roll in student_roll_numbers if roll]
+
+    profile_docs = list(documents.find({
+        "$and": [
+            {
+                "$or": [
+                    {"rollNumber": {"$in": student_roll_numbers}} if student_roll_numbers else {"email": "__missing__"},
+                    {"email": student_email},
+                    {"email": {"$regex": f"^{re.escape(student_email)}$", "$options": "i"}},
+                ]
+            },
+            {
+                "$or": [
+                    {"driveId": {"$exists": False}},
+                    {"driveId": None},
+                    {"driveId": ""},
+                ]
+            }
+        ]
+    }))
+
+    selected = len([a for a in student_apps if normalize_status(a.get("status")) == "selected"])
+    shortlisted = len([a for a in student_apps if normalize_status(a.get("status")) == "shortlisted"])
+    interviews = len([a for a in student_apps if normalize_status(a.get("status")) in {"interview", "interview_scheduled", "interviewed"}])
+    rejected = len([a for a in student_apps if normalize_status(a.get("status")) == "rejected"])
     
     return {
         "success": True,
@@ -126,8 +208,42 @@ async def get_student_details(
             "cgpa": student.get("cgpa"),
             "placementStatus": student.get("placementStatus"),
             "resume": student.get("resume"),
-            "skills": student.get("skills", [])
+            "skills": student.get("skills", []),
+            "projects": student.get("projects", []),
+            "experience": student.get("experience", []),
+            "achievements": student.get("achievements", []),
+            "education": student.get("education", {}),
+            "certifications": student.get("certifications", []),
+            "socialLinks": student.get("socialLinks", {}),
+            "profilePhoto": student.get("profilePhoto"),
+            "address": student.get("address", {}),
         },
+        "parent": {
+            "id": str(parent_user.get("_id")) if parent_user else None,
+            "name": (
+                f"{parent_user.get('firstName', '')} {parent_user.get('lastName', '')}".strip()
+                or parent_user.get("name")
+                or "N/A"
+            ) if parent_user else "N/A",
+            "email": parent_user.get("email") if parent_user else None,
+            "phone": parent_user.get("phone") if parent_user else None,
+            "relation": parent_user.get("relation") if parent_user else None,
+        },
+        "applicationStats": {
+            "total": len(student_apps),
+            "selected": selected,
+            "shortlisted": shortlisted,
+            "interviews": interviews,
+            "rejected": rejected,
+        },
+        "profileDocuments": [
+            {
+                "id": str(doc.get("_id")),
+                "name": doc.get("name") or doc.get("fileName") or "Document",
+                "documentType": doc.get("documentType") or "Document",
+            }
+            for doc in profile_docs
+        ],
         "applications": [{
             "id": str(app["_id"]),
             "driveId": str(app.get("driveId", "")),
@@ -135,4 +251,288 @@ async def get_student_details(
             "status": app.get("status"),
             "appliedDate": app.get("appliedDate")
         } for app in student_apps]
+    }
+
+
+@router.get("/{student_id}/documents/{document_id}/download")
+async def download_student_profile_document_for_counselor(
+    student_id: str,
+    document_id: str,
+    current_user: dict = Depends(require_counselor)
+):
+    counselor_id = current_user.get("sub")
+    counselor = get_counselor_or_404(counselor_id)
+
+    student = profiles.find_one({"_id": ObjectId(student_id)})
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    ensure_student_assigned_to_counselor(counselor, student)
+
+    if not ObjectId.is_valid(document_id):
+        raise HTTPException(400, "Invalid document ID")
+
+    student_email = str(student.get("email") or "").strip().lower()
+    student_roll_numbers = [
+        str(student.get("rollNumber") or "").strip(),
+        str(student.get("rollno") or "").strip(),
+    ]
+    student_roll_numbers = [roll for roll in student_roll_numbers if roll]
+
+    ownership_filter = {
+        "$or": [
+            {"rollNumber": {"$in": student_roll_numbers}} if student_roll_numbers else {"email": "__missing__"},
+            {"email": student_email},
+            {"email": {"$regex": f"^{re.escape(student_email)}$", "$options": "i"}},
+        ]
+    }
+
+    doc = documents.find_one({
+        "_id": ObjectId(document_id),
+        **ownership_filter,
+        "$or": [
+            {"driveId": {"$exists": False}},
+            {"driveId": None},
+            {"driveId": ""},
+        ]
+    })
+
+    if not doc:
+        raise HTTPException(404, "Document not found")
+
+    file_path = doc.get("filePath")
+    if not file_path or not os.path.exists(file_path):
+        raise HTTPException(404, "File not found on server")
+
+    return FileResponse(
+        path=file_path,
+        filename=doc.get("fileName") or doc.get("name") or "document",
+        media_type=doc.get("contentType") or "application/octet-stream"
+    )
+
+
+@router.get("/{student_id}/applications")
+async def get_student_applications_for_counselor(
+    student_id: str,
+    status: Optional[str] = Query(None),
+    current_user: dict = Depends(require_counselor)
+):
+    """Get full applications list for a selected assigned student (counselor view)."""
+    counselor_id = current_user.get("sub")
+    counselor = get_counselor_or_404(counselor_id)
+
+    student = profiles.find_one({"_id": ObjectId(student_id)})
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    ensure_student_assigned_to_counselor(counselor, student)
+    student_email = str(student.get("email") or "").strip().lower()
+
+    query = build_application_match_query(student_email)
+    if status:
+        query["status"] = status
+
+    app_list = list(applications.find(query).sort("appliedDate", -1))
+
+    formatted_apps = []
+    for app in app_list:
+        drive_id = app.get("driveId")
+        drive_info = {}
+        company_name = app.get("companyName") or "Unknown"
+        role = app.get("role") or "N/A"
+        package = app.get("package") or "N/A"
+
+        if drive_id:
+            try:
+                drive = drives.find_one({"_id": ObjectId(drive_id)})
+                if drive:
+                    if not app.get("companyName"):
+                        company_name = drive.get("company") or drive.get("companyName", "Unknown")
+                    if not app.get("role"):
+                        role = drive.get("role", "N/A")
+                    if not app.get("package"):
+                        package = drive.get("ctc") or drive.get("package", "N/A")
+
+                    drive_info = {
+                        "eligibilityCriteria": drive.get("eligibilityCriteria", {}),
+                        "driveDate": drive.get("postedDate", None),
+                        "lastDate": drive.get("deadline", None),
+                        "jobDescription": drive.get("description", "N/A")
+                    }
+            except Exception:
+                pass
+
+        formatted_apps.append({
+            "id": str(app.get("_id")),
+            "driveId": str(drive_id) if drive_id else None,
+            "companyName": company_name,
+            "role": role,
+            "package": package,
+            "status": app.get("status", "pending"),
+            "appliedDate": app.get("appliedDate", datetime.utcnow()),
+            "driveCode": app.get("driveCode", "N/A"),
+            "driveInfo": drive_info
+        })
+
+    return {
+        "success": True,
+        "count": len(formatted_apps),
+        "student": {
+            "id": str(student.get("_id")),
+            "name": f"{student.get('firstName', '')} {student.get('lastName', '')}".strip(),
+            "email": student_email,
+            "rollNumber": student.get("rollNumber") or student.get("rollno") or "N/A"
+        },
+        "applications": formatted_apps
+    }
+
+
+@router.get("/{student_id}/applications/drive/{drive_id}/round-results")
+async def get_student_round_results_for_counselor(
+    student_id: str,
+    drive_id: str,
+    current_user: dict = Depends(require_counselor)
+):
+    """Return round-wise drive results for a selected assigned student (counselor view)."""
+    counselor_id = current_user.get("sub")
+    counselor = get_counselor_or_404(counselor_id)
+
+    student = profiles.find_one({"_id": ObjectId(student_id)})
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    ensure_student_assigned_to_counselor(counselor, student)
+    student_email = str(student.get("email") or "").strip().lower()
+
+    if not ObjectId.is_valid(drive_id):
+        raise HTTPException(400, "Invalid drive ID")
+
+    drive = drives.find_one({"_id": ObjectId(drive_id)})
+    if not drive:
+        raise HTTPException(404, "Drive not found")
+
+    all_apps = list(applications.find({"driveId": drive_id}))
+    selection_process = drive.get("selectionProcess", [])
+    if not selection_process:
+        selection_process = ["Online Test", "Technical Interview", "HR Interview"]
+
+    current_student_app = next(
+        (
+            app for app in all_apps
+            if str(app.get("email") or app.get("studentEmail") or "").strip().lower() == student_email
+        ),
+        None,
+    )
+
+    def get_completed_steps_from_status(status: str, total_rounds: int) -> int:
+        value = normalize_status(status)
+        if value in {"withdrawn"}:
+            return 0
+        if value in {"applied", "pending", "in_review"}:
+            return 1
+        if value in {"shortlisted"}:
+            return min(2, total_rounds)
+        if value in {"interview", "interview_scheduled"}:
+            return min(3, total_rounds)
+        if value in {"selected", "rejected"}:
+            return total_rounds
+        return 1
+
+    def map_round_result(result: str, app_status: str) -> str:
+        value = str(result or "").lower()
+        status_value = normalize_status(app_status)
+
+        if value == "selected":
+            return "Selected"
+        if value == "rejected":
+            return "Rejected"
+        if value == "withdrawn":
+            return "Withdrawn"
+        if value == "cleared":
+            return "Cleared"
+        if value == "appeared":
+            return "Appeared"
+
+        if status_value == "selected":
+            return "Selected"
+        if status_value == "rejected":
+            return "Rejected"
+        if status_value == "withdrawn":
+            return "Withdrawn"
+        return "Appeared"
+
+    total_rounds = len(selection_process)
+    rounds_data = []
+
+    for round_idx, stage_name in enumerate(selection_process):
+        round_candidates = []
+        current_student_info = {
+            "isListed": False,
+            "status": None,
+            "reachedByOverallStatus": False,
+        }
+
+        if current_student_app:
+            completed_steps = get_completed_steps_from_status(current_student_app.get("status"), total_rounds)
+            current_student_info["reachedByOverallStatus"] = completed_steps > round_idx
+
+        for app in all_apps:
+            app_status = app.get("status", "applied")
+            round_progress = app.get("roundProgress") or []
+            app_email = str(app.get("email") or app.get("studentEmail") or "").strip().lower()
+
+            progress_for_round = next(
+                (entry for entry in round_progress if entry.get("roundIndex") == round_idx),
+                None,
+            )
+
+            if progress_for_round:
+                is_current_student = app_email == student_email
+                mapped_status = map_round_result(progress_for_round.get("result"), app_status)
+                row = {
+                    "sNo": len(round_candidates) + 1,
+                    "regdNo": app.get("rollno") or app.get("rollNo", "N/A"),
+                    "name": app.get("studentName", "Unknown"),
+                    "branch": app.get("branch", "N/A"),
+                    "status": mapped_status,
+                    "email": app.get("email") or app.get("studentEmail"),
+                    "isCurrentStudent": is_current_student,
+                }
+                if is_current_student:
+                    current_student_info["isListed"] = True
+                    current_student_info["status"] = mapped_status
+                round_candidates.append(row)
+                continue
+
+            if round_idx == 0 and normalize_status(app_status) not in {"withdrawn"}:
+                is_current_student = app_email == student_email
+                mapped_status = map_round_result("appeared", app_status)
+                row = {
+                    "sNo": len(round_candidates) + 1,
+                    "regdNo": app.get("rollno") or app.get("rollNo", "N/A"),
+                    "name": app.get("studentName", "Unknown"),
+                    "branch": app.get("branch", "N/A"),
+                    "status": mapped_status,
+                    "email": app.get("email") or app.get("studentEmail"),
+                    "isCurrentStudent": is_current_student,
+                }
+                if is_current_student:
+                    current_student_info["isListed"] = True
+                    current_student_info["status"] = mapped_status
+                round_candidates.append(row)
+
+        rounds_data.append({
+            "roundIndex": round_idx,
+            "roundName": stage_name,
+            "totalCandidates": len(round_candidates),
+            "candidates": round_candidates,
+            "currentStudent": current_student_info,
+        })
+
+    return {
+        "driveId": drive_id,
+        "company": drive.get("company"),
+        "position": drive.get("role"),
+        "totalRounds": len(rounds_data),
+        "rounds": rounds_data,
     }

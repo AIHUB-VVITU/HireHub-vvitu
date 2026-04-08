@@ -13,6 +13,8 @@ from utils.profile_utils import calculate_profile_completion, calculate_profile_
 from typing import List
 import uuid
 from datetime import datetime
+from bson import ObjectId
+import re
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
@@ -43,6 +45,57 @@ def get_profile(user=Depends(student_auth)):
     })
     resume_url = f"/documents/{str(resume_doc['_id'])}/download" if resume_doc else None
 
+    user_email = str(user_data.get("email") or "").strip()
+    email_regex = {"$regex": f"^{re.escape(user_email)}$", "$options": "i"} if user_email else None
+
+    counselor_details = None
+    counselor_id = str(profile.get("counselorId") or "").strip() if profile else ""
+    counselor_user = None
+
+    if counselor_id:
+      if ObjectId.is_valid(counselor_id):
+          counselor_user = users.find_one({"_id": ObjectId(counselor_id), "role": "counselor"}, {"_id": 1, "password": 0})
+      elif "@" in counselor_id:
+          counselor_user = users.find_one({"email": {"$regex": f"^{re.escape(counselor_id)}$", "$options": "i"}, "role": "counselor"}, {"_id": 1, "password": 0})
+
+    if counselor_user:
+        counselor_details = {
+            "id": str(counselor_user.get("_id")),
+            "name": (
+                f"{counselor_user.get('firstName', '')} {counselor_user.get('lastName', '')}".strip()
+                or counselor_user.get("name")
+                or ""
+            ),
+            "email": counselor_user.get("email"),
+            "phone": counselor_user.get("phone"),
+            "department": counselor_user.get("department") or counselor_user.get("branch")
+        }
+
+    parent_details = None
+    parent_user = users.find_one(
+        {
+            "role": "parent",
+            "$or": [
+                {"childEmail": email_regex} if email_regex else {"childEmail": "__missing__"},
+                {"studentEmail": email_regex} if email_regex else {"studentEmail": "__missing__"}
+            ]
+        },
+        {"_id": 1, "password": 0}
+    )
+
+    if parent_user:
+        parent_details = {
+            "id": str(parent_user.get("_id")),
+            "name": (
+                f"{parent_user.get('firstName', '')} {parent_user.get('lastName', '')}".strip()
+                or parent_user.get("name")
+                or ""
+            ),
+            "email": parent_user.get("email"),
+            "phone": parent_user.get("phone"),
+            "relation": parent_user.get("relation")
+        }
+
     profile_data = {
         "firstName": user_data.get("firstName"),
         "lastName": user_data.get("lastName"),
@@ -68,6 +121,8 @@ def get_profile(user=Depends(student_auth)):
         "achievements": profile.get("achievements", []) if profile else [],
         "certifications": profile.get("certifications", []) if profile else [],
         "settings": profile.get("settings", {"profileVisible": True, "showContact": True}) if profile else {"profileVisible": True, "showContact": True},
+        "counselorDetails": counselor_details,
+        "parentDetails": parent_details,
     }
     
     # Prepare profile dict with resume for calculations

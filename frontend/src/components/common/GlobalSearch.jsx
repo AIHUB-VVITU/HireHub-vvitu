@@ -22,7 +22,6 @@ import {
   Close,
   Business,
   Assignment,
-  Description,
   Person,
   Event,
   History as HistoryIcon,
@@ -32,7 +31,6 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { driveService } from '../../services/driveService';
 import { applicationService } from '../../services/applicationService';
-import { documentService } from '../../services/documentService';
 import { useDebounce } from '../../utils/hooks/useDebounce';
 import { useAuth } from '../../context/AuthContext';
 
@@ -90,12 +88,6 @@ const GlobalSearch = ({ open, onClose }) => {
     enabled: user?.role === 'student'
   });
 
-  const { data: documents = [] } = useQuery({
-    queryKey: ['documents'],
-    queryFn: documentService.getMyDocuments,
-    enabled: user?.role === 'student'
-  });
-
   // Fetch calendar events (mock for now - replace with actual API)
   const { data: calendarEvents = [] } = useQuery({
     queryKey: ['calendar-events'],
@@ -110,7 +102,6 @@ const GlobalSearch = ({ open, onClose }) => {
     const icons = {
       drive: <Business color="primary" />,
       application: <Assignment color="info" />,
-      document: <Description color="success" />,
       calendar: <Event color="warning" />
     };
     return icons[type] || <Business />;
@@ -118,7 +109,7 @@ const GlobalSearch = ({ open, onClose }) => {
 
   const searchHints = [
     'Try searching for company names like "Google", "Amazon"',
-    'Search document types: "Resume", "Marksheet", "Aadhar"',
+    'Search skills or roles: "Developer", "Analyst", "Intern"',
     'Find roles: "Software Engineer", "Analyst", "Developer"',
     'Look up locations: "Hyderabad", "Bangalore", "Remote"'
   ];
@@ -162,23 +153,6 @@ const GlobalSearch = ({ open, onClose }) => {
           title: `${app.companyName || app.company || 'Unknown'} - ${app.role || app.position || 'Unknown Role'}`,
           subtitle: `Status: ${app.status || 'Unknown'}`,
           link: `/student/applications`
-        });
-      }
-    });
-
-    // Search documents
-    documents.forEach(doc => {
-      if (!doc) return;
-      const name = (doc.name || '').toLowerCase();
-      const type = (doc.documentType || '').toLowerCase();
-      
-      if (name.includes(term) || type.includes(term)) {
-        searchResults.push({
-          type: 'document',
-          id: doc.id,
-          title: doc.name || 'Unknown Document',
-          subtitle: `${doc.documentType || 'Document'} • ${doc.verificationStatus || 'Pending'}`,
-          link: `/student/documents`
         });
       }
     });
