@@ -44,12 +44,6 @@ import {
   downloadCounselorStudentProfileDocument,
   getCounselorStudentRoundResults,
 } from '../../services/counselorService';
-import {
-  exportStudentProfileExcel,
-  exportStudentProfilePdf,
-  exportStudentsExcel,
-  exportDetailedStudentsExcel,
-} from '../../utils/exportReports';
 import EducationTimeline from '../../components/profile/EducationTimeline';
 import SkillsManager from '../../components/profile/SkillsManager';
 import ProjectsSection from '../../components/profile/ProjectsSection';
@@ -61,6 +55,7 @@ import {
   elevatedSurfaceStyle,
   interactiveLiftStyle,
 } from '../../theme/designSystem';
+import { downloadCounselorOfficialWorkbook } from '../../services/officialWorkbookExports';
 
 const InfoRow = ({ icon: Icon, label, value }) => {
   if (!value) return null;
@@ -197,74 +192,19 @@ export default function CounselorStudents() {
     setDownloadAnchorEl(null);
   };
 
-  const handleExportStudentProfile = async (format) => {
-    if (!selectedStudentData?.student) {
-      toast.error('Select a student first');
-      return;
-    }
-
-    const payload = {
-      roleLabel: 'Counselor',
-      student,
-      parent,
-      counselor: student?.counselor || {},
-      appStats,
-    };
-
+  const handleExportOfficialCsv = async () => {
     try {
-      if (format === 'excel') {
-        await exportStudentProfileExcel(payload);
-      } else {
-        exportStudentProfilePdf(payload);
-      }
-      toast.success(`Student profile exported as ${format.toUpperCase()}`);
-    } catch (err) {
-      console.error('Failed to export student profile:', err);
-      toast.error('Failed to export student profile');
-    } finally {
-      handleDownloadMenuClose();
-    }
-  };
-
-  const handleExportAllStudents = async () => {
-    if (students.length === 0) {
-      toast.error('No assigned students to export');
-      return;
-    }
-
-    try {
-      await exportStudentsExcel({
-        roleLabel: 'Counselor',
-        title: 'Counselor Assigned Students',
-        students,
-      });
-      toast.success('All students exported as Excel');
-    } catch (err) {
-      console.error('Failed to export all students:', err);
-      toast.error('Failed to export students list');
-    } finally {
-      handleDownloadMenuClose();
-    }
-  };
-
-  const handleExportAllStudentsDetailed = async () => {
-    if (students.length === 0) {
-      toast.error('No assigned students to export');
-      return;
-    }
-
-    try {
-      await exportDetailedStudentsExcel({
-        roleLabel: 'Counselor',
-        title: 'Counselor Assigned Students Detailed',
+      await downloadCounselorOfficialWorkbook({
+        title: 'Counselor Assigned Students BI Workbook',
+        selectedStudentData,
         students,
         fetchStudentDetails: getStudentDetails,
         fetchRoundResults: getCounselorStudentRoundResults,
       });
-      toast.success('Detailed students export completed');
+      toast.success('Assigned students BI workbook downloaded');
     } catch (err) {
-      console.error('Failed to export detailed students data:', err);
-      toast.error('Failed to export detailed students data');
+      console.error('Failed to export assigned students Excel:', err);
+      toast.error(err.message || 'Failed to export assigned students workbook');
     } finally {
       handleDownloadMenuClose();
     }
@@ -369,10 +309,7 @@ export default function CounselorStudents() {
                   open={Boolean(downloadAnchorEl)}
                   onClose={handleDownloadMenuClose}
                 >
-                  <MenuItem onClick={() => handleExportStudentProfile('pdf')}>Download as PDF</MenuItem>
-                  <MenuItem onClick={() => handleExportStudentProfile('excel')}>Download as Excel</MenuItem>
-                  <MenuItem onClick={handleExportAllStudents}>Download All Students (Excel)</MenuItem>
-                  <MenuItem onClick={handleExportAllStudentsDetailed}>Download All Students Detailed (Excel)</MenuItem>
+                  <MenuItem onClick={handleExportOfficialCsv}>Export BI Workbook</MenuItem>
                 </Menu>
               </Box>
             </Box>

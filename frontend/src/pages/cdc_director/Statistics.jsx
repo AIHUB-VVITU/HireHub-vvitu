@@ -3,6 +3,7 @@ import {
   Alert,
   alpha,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -14,6 +15,7 @@ import {
 import {
   Assessment as AssessmentIcon,
   CheckCircle as CheckCircleIcon,
+  Download as DownloadIcon,
   PendingActions as PendingActionsIcon,
   TrendingUp as TrendingUpIcon,
   Workspaces as WorkspacesIcon,
@@ -42,6 +44,7 @@ import {
   pageBackgroundStyle,
 } from '../../theme/designSystem';
 import { getDirectorAnalyticsOverview } from '../../services/directorDashboardService';
+import { downloadDirectorOfficialWorkbook } from '../../services/officialWorkbookExports';
 
 const STATUS_COLORS = {
   Active: '#2563eb',
@@ -68,6 +71,7 @@ const Statistics = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [analytics, setAnalytics] = useState(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const fetchStatistics = async () => {
@@ -106,6 +110,18 @@ const Statistics = () => {
   const branchOutcomes = Array.isArray(analytics?.branchOutcomes) ? analytics.branchOutcomes.slice(0, 8) : [];
   const companyPerformance = Array.isArray(analytics?.companyPerformance) ? analytics.companyPerformance.slice(0, 8) : [];
   const drivePerformance = Array.isArray(analytics?.drivePerformance) ? analytics.drivePerformance.slice(0, 10) : [];
+
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadDirectorOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -161,6 +177,16 @@ const Statistics = () => {
                 <Chip size="small" icon={<AssessmentIcon sx={{ color: '#fff !important' }} />} label={`Rejection Rate: ${formatPercent(kpis.rejectionRate)}`} sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               </Stack>
             </Box>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<DownloadIcon />}
+              onClick={handleExportWorkbook}
+              disabled={isExporting}
+              sx={{ color: '#0F172A', fontWeight: 700 }}
+            >
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
           </Stack>
         </Box>
 

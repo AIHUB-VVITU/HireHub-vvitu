@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTheme } from '@mui/material/styles';
-import { Alert, Box, Card, CardContent, Chip, CircularProgress, Grid, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Grid, Stack, Typography } from '@mui/material';
 import { BarChart as BarChartIcon } from '@mui/icons-material';
 import { getMyPostAnalytics } from '../../services/alumniService';
 import { elevatedSurfaceStyle, heroSectionStyle, pageBackgroundStyle } from '../../theme/designSystem';
@@ -17,12 +17,16 @@ import {
   XAxis,
   YAxis
 } from 'recharts';
+import { Download as DownloadIcon } from '@mui/icons-material';
+import toast from 'react-hot-toast';
+import { downloadAlumniOfficialWorkbook } from '../../services/officialWorkbookExports';
 
 const AlumniAnalytics = () => {
   const theme = useTheme();
   const [loading, setLoading] = useState(true);
   const [analytics, setAnalytics] = useState(null);
   const [error, setError] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -50,6 +54,18 @@ const AlumniAnalytics = () => {
   if (error) {
     return <Alert severity="error">{error}</Alert>;
   }
+
+  const handleExportAnalyticsCsv = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadAlumniOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export analytics');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const typeBreakdownData = Object.entries(analytics?.postTypeBreakdown || {}).map(([type, count]) => ({
     name: type.replaceAll('_', ' '),
@@ -86,7 +102,8 @@ const AlumniAnalytics = () => {
     <Box sx={{ ...pageBackgroundStyle(theme), py: { xs: 1, md: 1.75 } }}>
       <Box sx={{ maxWidth: 1440, mx: 'auto', px: { xs: 1.5, md: 2.5 }, pb: 4 }}>
         <Box sx={heroSectionStyle(theme)}>
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" useFlexGap flexWrap="wrap">
+            <Stack direction="row" spacing={2} alignItems="center">
             <BarChartIcon sx={{ color: '#fff', fontSize: 36 }} />
             <Box>
               <Typography variant="h4" fontWeight={700} sx={{ color: '#fff' }}>My Post Analytics</Typography>
@@ -100,6 +117,18 @@ const AlumniAnalytics = () => {
                 <Chip size="small" label={`Comments: ${analytics?.totalComments || 0}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
               </Stack>
             </Box>
+            </Stack>
+
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<DownloadIcon />}
+              onClick={handleExportAnalyticsCsv}
+              disabled={isExporting}
+              sx={{ color: '#0F172A', fontWeight: 700 }}
+            >
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
           </Stack>
         </Box>
 

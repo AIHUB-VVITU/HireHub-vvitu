@@ -772,13 +772,13 @@ const ApplicationsList = ({
                             </TableCell>
                           </TableRow>
                         ) : (
-                          metrics.rows.map((row) => (
-                            <TableRow key={`${app.id}-${row.label}`} hover>
+                          metrics.rows.map((row, rowIndex) => (
+                            <TableRow key={`${app.id}-metric-${rowIndex}-${row.label}-${row.total}`} hover>
                               <TableCell title={row.label} sx={{ py: 0.45, px: 0.8, fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {row.label}
                               </TableCell>
-                              {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
-                                <TableCell key={`${row.label}-${branch}`} align="center" sx={{ py: 0.45, px: 0.8, fontSize: 10, whiteSpace: 'nowrap' }}>
+                              {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch, branchIndex) => (
+                                <TableCell key={`${app.id}-metric-${rowIndex}-branch-${branchIndex}-${branch}`} align="center" sx={{ py: 0.45, px: 0.8, fontSize: 10, whiteSpace: 'nowrap' }}>
                                   {row.data[branch] || 0}
                                 </TableCell>
                               ))}

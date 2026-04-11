@@ -135,6 +135,18 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
+    title: 'Manage Students',
+    path: '/director/manage-students',
+    icon: <PeopleIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Manage Staff',
+    path: '/director/manage-staff',
+    icon: <AdminIcon />,
+    section: 'main'
+  },
+  {
     title: 'Pending Approvals',
     path: '/director/pending-approvals',
     icon: <PendingActionsIcon />,

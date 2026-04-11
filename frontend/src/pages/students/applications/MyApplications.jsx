@@ -1,8 +1,11 @@
 import { Box, Typography, Button, Chip, useTheme } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Business as BusinessIcon, Work as WorkIcon } from '@mui/icons-material';
+import { Business as BusinessIcon, Work as WorkIcon, Download as DownloadIcon } from '@mui/icons-material';
+import { useState } from 'react';
+import toast from 'react-hot-toast';
 import { applicationService } from '../../../services/applicationService';
+import { downloadStudentOfficialWorkbook } from '../../../services/officialWorkbookExports';
 import ApplicationsList from '../../../components/applications/ApplicationsList';
 import EmptyState from '../../../components/common/EmptyState';
 import {
@@ -13,6 +16,7 @@ import {
 const MyApplications = () => {
   const navigate = useNavigate();
   const theme = useTheme();
+  const [isExporting, setIsExporting] = useState(false);
   
   // Fetch applications
   const { data: applications = [], isLoading } = useQuery({
@@ -26,11 +30,23 @@ const MyApplications = () => {
     queryFn: applicationService.getApplicationStats
   });
 
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadStudentOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <Box sx={pageBackgroundStyle(theme)}>
       {/* Gradient Hero Section */}
       <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3 }}>
+        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
           <Box
             sx={{
               width: 80,
@@ -67,6 +83,17 @@ const MyApplications = () => {
               </Box>
             )}
           </Box>
+
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportWorkbook}
+            disabled={isExporting}
+            sx={{ color: '#0F172A', fontWeight: 700 }}
+          >
+            {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+          </Button>
         </Box>
       </Box>
 

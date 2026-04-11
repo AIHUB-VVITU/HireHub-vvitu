@@ -39,18 +39,13 @@ import {
   Download,
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
+import { downloadHodOfficialWorkbook } from '../../services/officialWorkbookExports';
 import {
   getDepartmentStudents,
   getStudentDetails,
   downloadHODStudentProfileDocument,
   getHODStudentRoundResults,
 } from '../../services/hodService';
-import {
-  exportStudentProfileExcel,
-  exportStudentProfilePdf,
-  exportStudentsExcel,
-  exportDetailedStudentsExcel,
-} from '../../utils/exportReports';
 import EducationTimeline from '../../components/profile/EducationTimeline';
 import SkillsManager from '../../components/profile/SkillsManager';
 import ProjectsSection from '../../components/profile/ProjectsSection';
@@ -214,74 +209,19 @@ export default function HODStudents() {
     setDownloadAnchorEl(null);
   };
 
-  const handleExportStudentProfile = async (format) => {
-    if (!selectedStudentData?.student) {
-      toast.error('Select a student first');
-      return;
-    }
-
-    const payload = {
-      roleLabel: 'HOD',
-      student,
-      parent,
-      counselor,
-      appStats,
-    };
-
+  const handleExportOfficialCsv = async () => {
     try {
-      if (format === 'excel') {
-        await exportStudentProfileExcel(payload);
-      } else {
-        exportStudentProfilePdf(payload);
-      }
-      toast.success(`Student profile exported as ${format.toUpperCase()}`);
-    } catch (err) {
-      console.error('Failed to export student profile:', err);
-      toast.error('Failed to export student profile');
-    } finally {
-      handleDownloadMenuClose();
-    }
-  };
-
-  const handleExportAllStudents = async () => {
-    if (availableStudents.length === 0) {
-      toast.error('No department students to export');
-      return;
-    }
-
-    try {
-      await exportStudentsExcel({
-        roleLabel: 'HOD',
-        title: 'HOD Department Students',
-        students: availableStudents,
-      });
-      toast.success('All students exported as Excel');
-    } catch (err) {
-      console.error('Failed to export all students:', err);
-      toast.error('Failed to export students list');
-    } finally {
-      handleDownloadMenuClose();
-    }
-  };
-
-  const handleExportAllStudentsDetailed = async () => {
-    if (availableStudents.length === 0) {
-      toast.error('No department students to export');
-      return;
-    }
-
-    try {
-      await exportDetailedStudentsExcel({
-        roleLabel: 'HOD',
-        title: 'HOD Department Students Detailed',
+      await downloadHodOfficialWorkbook({
+        title: 'HOD Department Performance BI Workbook',
+        selectedStudentData,
         students: availableStudents,
         fetchStudentDetails: getStudentDetails,
         fetchRoundResults: getHODStudentRoundResults,
       });
-      toast.success('Detailed students export completed');
+      toast.success('Department performance BI workbook downloaded');
     } catch (err) {
-      console.error('Failed to export detailed students data:', err);
-      toast.error('Failed to export detailed students data');
+      console.error('Failed to export department Excel:', err);
+      toast.error(err.message || 'Failed to export department workbook');
     } finally {
       handleDownloadMenuClose();
     }
@@ -386,10 +326,7 @@ export default function HODStudents() {
                   open={Boolean(downloadAnchorEl)}
                   onClose={handleDownloadMenuClose}
                 >
-                  <MenuItem onClick={() => handleExportStudentProfile('pdf')}>Download as PDF</MenuItem>
-                  <MenuItem onClick={() => handleExportStudentProfile('excel')}>Download as Excel</MenuItem>
-                  <MenuItem onClick={handleExportAllStudents}>Download All Students (Excel)</MenuItem>
-                  <MenuItem onClick={handleExportAllStudentsDetailed}>Download All Students Detailed (Excel)</MenuItem>
+                  <MenuItem onClick={handleExportOfficialCsv}>Export BI Workbook</MenuItem>
                 </Menu>
               </Box>
             </Box>

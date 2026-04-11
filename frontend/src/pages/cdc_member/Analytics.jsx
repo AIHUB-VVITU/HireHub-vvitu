@@ -3,6 +3,7 @@ import {
   Alert,
   alpha,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -15,6 +16,7 @@ import {
 import {
   Assessment as AssessmentIcon,
   CheckCircle as CheckCircleIcon,
+  Download as DownloadIcon,
   PendingActions as PendingActionsIcon,
   Workspaces as WorkspacesIcon,
   TrendingUp as TrendingUpIcon
@@ -43,6 +45,7 @@ import {
   pageBackgroundStyle
 } from '../../theme/designSystem';
 import { getCDCAnalyticsOverview } from '../../services/dashboardService';
+import { downloadCdcMemberOfficialWorkbook } from '../../services/officialWorkbookExports';
 
 const STATUS_COLORS = {
   Active: '#2563eb',
@@ -69,6 +72,7 @@ export default function Analytics() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [analytics, setAnalytics] = useState(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const run = async () => {
@@ -104,6 +108,18 @@ export default function Analytics() {
     background: theme.palette.background.paper,
     boxShadow: theme.shadows[3]
   }), [theme]);
+
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadCdcMemberOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -158,6 +174,16 @@ export default function Analytics() {
                 <Chip size="small" icon={<AssessmentIcon sx={{ color: '#fff !important' }} />} label={`Rejection Rate: ${formatPercent(kpis.rejectionRate)}`} sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               </Stack>
             </Box>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<DownloadIcon />}
+              onClick={handleExportWorkbook}
+              disabled={isExporting}
+              sx={{ color: '#0F172A', fontWeight: 700 }}
+            >
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
           </Stack>
         </Box>
 

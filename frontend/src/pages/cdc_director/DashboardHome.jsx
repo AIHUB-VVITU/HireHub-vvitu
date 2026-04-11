@@ -10,20 +10,25 @@ import {
   Paper,
   Typography,
   Alert,
+  Button,
   useTheme,
 } from '@mui/material';
 import {
   AccessTime as AccessTimeIcon,
   Assessment as AssessmentIcon,
   Dashboard as DashboardIcon,
+  Download as DownloadIcon,
+  People as PeopleIcon,
   Forum as ForumIcon,
   PendingActions as PendingActionsIcon,
+  AdminPanelSettings as AdminIcon,
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import {
   getDirectorDashboardStats,
   getPendingApprovals,
 } from '../../services/directorDashboardService';
+import { downloadDirectorOfficialWorkbook } from '../../services/officialWorkbookExports';
 import {
   pageBackgroundStyle,
   pageContainerStyle,
@@ -51,6 +56,7 @@ const DashboardHome = () => {
     placementRate: 0,
   });
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -101,7 +107,35 @@ const DashboardHome = () => {
     { label: 'Total Students', value: stats.totalStudents || 0 },
   ];
 
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadDirectorOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const quickActions = [
+    {
+      id: 'students',
+      title: 'Manage Students',
+      description: 'Review student records and export the director workbook.',
+      icon: PeopleIcon,
+      color: 'success',
+      path: '/director/manage-students',
+    },
+    {
+      id: 'staff',
+      title: 'Manage Staff',
+      description: 'Review staff assignments and oversight status.',
+      icon: AdminIcon,
+      color: 'warning',
+      path: '/director/manage-staff',
+    },
     {
       id: 'approvals',
       title: 'Pending Approval Approve',
@@ -190,6 +224,17 @@ const DashboardHome = () => {
               ))}
             </Box>
           </Box>
+
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportWorkbook}
+            disabled={isExporting}
+            sx={{ color: '#0F172A', fontWeight: 700 }}
+          >
+            {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+          </Button>
         </Box>
       </Box>
 

@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
-import { Box, Typography, Chip, useTheme } from '@mui/material';
+import { useMemo, useState } from 'react';
+import { Box, Typography, Chip, useTheme, Button } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { Work as WorkIcon } from '@mui/icons-material';
+import { Work as WorkIcon, Download as DownloadIcon } from '@mui/icons-material';
+import toast from 'react-hot-toast';
 import { getChildApplications, getChildApplicationRoundResults } from '../../services/parentService';
+import { downloadParentOfficialWorkbook } from '../../services/officialWorkbookExports';
 import ApplicationsList from '../../components/applications/ApplicationsList';
 import EmptyState from '../../components/common/EmptyState';
 import {
@@ -24,6 +26,7 @@ const mapParentApplication = (app) => ({
 
 const ParentApplications = () => {
   const theme = useTheme();
+  const [isExporting, setIsExporting] = useState(false);
 
   const { data: applications = [], isLoading } = useQuery({
     queryKey: ['parent-child-applications'],
@@ -51,10 +54,22 @@ const ParentApplications = () => {
     selected: scopedApplications.filter((app) => String(app.status || '').toLowerCase() === 'selected').length,
   };
 
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadParentOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <Box sx={pageBackgroundStyle(theme)}>
       <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3 }}>
+        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
           <Box
             sx={{
               width: 80,
@@ -89,6 +104,17 @@ const ParentApplications = () => {
               <Chip label={`Selected: ${stats.selected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
             </Box>
           </Box>
+
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportWorkbook}
+            disabled={isExporting}
+            sx={{ color: '#0F172A', fontWeight: 700 }}
+          >
+            {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+          </Button>
         </Box>
       </Box>
 

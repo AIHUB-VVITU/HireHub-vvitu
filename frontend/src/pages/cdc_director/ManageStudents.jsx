@@ -50,6 +50,7 @@ import {
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import { getDirectorStudents } from '../../services/directorDashboardService';
+import { downloadDirectorOfficialWorkbook } from '../../services/officialWorkbookExports';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
@@ -74,6 +75,7 @@ const ManageStudents = () => {
     active: 0,
     placementRate: 0
   });
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     fetchStudents();
@@ -126,8 +128,17 @@ const ManageStudents = () => {
     setSelectedStudent(null);
   };
 
-  const handleExportData = () => {
-    toast.success('Export functionality coming soon');
+  const handleExportData = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadDirectorOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      console.error('Failed to export director overview:', err);
+      toast.error(err.message || 'Failed to export data');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   // Filter students based on search and status
@@ -267,11 +278,10 @@ const ManageStudents = () => {
             variant="outlined"
             startIcon={<DownloadIcon />}
             onClick={handleExportData}
-            disabled
-            title="Export functionality coming in a future release"
+            disabled={isExporting}
             sx={{ minWidth: 150 }}
           >
-            Export
+            {isExporting ? 'Exporting...' : 'Export BI Workbook'}
           </Button>
         </Stack>
       </Paper>

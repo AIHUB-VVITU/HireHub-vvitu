@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
+  Button,
   Grid,
   Card,
   CardContent,
@@ -17,6 +18,7 @@ import {
   School as SchoolIcon,
   Business as BusinessIcon,
   Timeline as TimelineIcon,
+  Download as DownloadIcon,
 } from '@mui/icons-material';
 import {
   BarChart,
@@ -33,6 +35,7 @@ import {
 } from 'recharts';
 import toast from 'react-hot-toast';
 import { getDepartmentStudents, getHODAnalytics } from '../../services/hodService';
+import { downloadHodOfficialWorkbook } from '../../services/officialWorkbookExports';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
@@ -67,6 +70,7 @@ export default function Analytics() {
   const [students, setStudents] = useState([]);
   const [error, setError] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -157,6 +161,18 @@ export default function Analytics() {
       .slice(0, 8);
   }, [allDepartmentsComparison]);
 
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadHodOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={pageBackgroundStyle(theme)}>
@@ -219,6 +235,16 @@ export default function Analytics() {
                 <Chip label={`Peers Tracked: ${benchmarkData.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               </Box>
             </Box>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<DownloadIcon />}
+              onClick={handleExportWorkbook}
+              disabled={isExporting}
+              sx={{ color: '#0F172A', fontWeight: 700 }}
+            >
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
           </Box>
         </Box>
 

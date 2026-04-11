@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
+  Button,
   Grid,
   Paper,
   Typography,
@@ -9,7 +10,7 @@ import {
   Alert,
   useTheme,
 } from '@mui/material';
-import { Assessment as AssessmentIcon } from '@mui/icons-material';
+import { Assessment as AssessmentIcon, Download as DownloadIcon } from '@mui/icons-material';
 import {
   ResponsiveContainer,
   CartesianGrid,
@@ -23,12 +24,14 @@ import {
 } from 'recharts';
 import { getCounselorAnalytics } from '../../services/counselorService';
 import toast from 'react-hot-toast';
+import { downloadCounselorOfficialWorkbook } from '../../services/officialWorkbookExports';
 
 export default function CounselorAnalytics() {
   const theme = useTheme();
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const chartTooltipProps = {
     cursor: false,
@@ -81,6 +84,18 @@ export default function CounselorAnalytics() {
   const topCompanies = analytics?.topCompanies || [];
   const placementTrend = analytics?.placementTrends || [];
 
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadCounselorOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (loading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="60vh">
@@ -107,11 +122,21 @@ export default function CounselorAnalytics() {
           bgcolor: 'background.paper',
         }}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', mb: 1 }}>
-          <AssessmentIcon color="primary" />
-          <Typography variant="h5" sx={{ fontWeight: 800 }}>
-            Counselor Analytics
-          </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap', mb: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <AssessmentIcon color="primary" />
+            <Typography variant="h5" sx={{ fontWeight: 800 }}>
+              Counselor Analytics
+            </Typography>
+          </Box>
+          <Button
+            variant="contained"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportWorkbook}
+            disabled={isExporting}
+          >
+            {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+          </Button>
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           Focused view with only the required visualizations

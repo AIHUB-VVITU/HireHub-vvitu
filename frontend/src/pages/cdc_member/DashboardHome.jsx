@@ -38,6 +38,7 @@ import {
   Forum as ForumIcon
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
+import { downloadCdcMemberOfficialWorkbook } from '../../services/officialWorkbookExports';
 import {
   getDashboardStats,
   getRecentNotifications,
@@ -70,6 +71,7 @@ const DashboardHome = () => {
   });
   const [recentNotifications, setRecentNotifications] = useState([]);
   const [recentApplications, setRecentApplications] = useState([]);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Fetch dashboard data
   useEffect(() => {
@@ -105,6 +107,18 @@ const DashboardHome = () => {
     if (hour < 12) return 'Good Morning';
     if (hour < 17) return 'Good Afternoon';
     return 'Good Evening';
+  };
+
+  const handleExportPipeline = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadCdcMemberOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export pipeline');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const sectionSurfaceSx = {
@@ -312,6 +326,35 @@ const DashboardHome = () => {
                     aria-label="Open alumni talks"
                   >
                     Open
+                  </Button>
+                </CardActions>
+              </Card>
+
+              <Card variant="outlined" sx={quickActionCardSx}>
+                <CardContent>
+                  <Stack direction="row" spacing={2} alignItems="center">
+                    <Avatar sx={{ bgcolor: theme.palette.secondary.main }}>
+                      <AssignmentIcon />
+                    </Avatar>
+                    <Box sx={{ flex: 1 }}>
+                      <Typography variant="subtitle1" sx={{ ...TYPOGRAPHY_SCALE.subtitle1, fontWeight: 600 }}>
+                        Export Pipeline BI Workbook
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                        Download drive conversion metrics for review meetings
+                      </Typography>
+                    </Box>
+                  </Stack>
+                </CardContent>
+                <CardActions>
+                  <Button
+                    size="small"
+                    endIcon={<ArrowForwardIcon />}
+                    onClick={handleExportPipeline}
+                    disabled={isExporting}
+                    aria-label="Export CDC drive pipeline as Excel"
+                  >
+                    {isExporting ? 'Exporting...' : 'Export BI Workbook'}
                   </Button>
                 </CardActions>
               </Card>

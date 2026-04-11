@@ -196,6 +196,11 @@ from modules.alumni.routes.dashboard import router as alumni_dashboard_router
 from modules.alumni.routes.posts import router as alumni_posts_router
 
 # ============================
+# UNIFIED EXPORTS ROUTES
+# ============================
+from modules.exports.routes import router as exports_router
+
+# ============================
 # SEED SCRIPTS (OPTIONAL)
 # ============================
 from scripts.seed.seed_drives import seed_drives
@@ -311,6 +316,11 @@ app.include_router(parent_notifications_router, tags=["Parent Notifications"])
 app.include_router(alumni_auth_router, prefix="/api/alumni", tags=["Alumni Auth"])
 app.include_router(alumni_dashboard_router, prefix="/api/alumni", tags=["Alumni Dashboard"])
 app.include_router(alumni_posts_router, prefix="/api/alumni", tags=["Alumni Posts"])
+
+# ============================
+# ROLE-BASED EXPORTS API ROUTES
+# ============================
+app.include_router(exports_router, tags=["Role Exports"])
 
 # ============================
 # HEALTH CHECK

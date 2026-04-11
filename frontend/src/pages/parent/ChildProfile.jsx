@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Box,
@@ -28,8 +28,10 @@ import {
   YouTube,
   Description,
   OpenInNew,
+  Download,
 } from '@mui/icons-material';
 import { getChildProfile, downloadChildProfileDocument } from '../../services/parentService';
+import { downloadParentOfficialWorkbook } from '../../services/officialWorkbookExports';
 import EducationTimeline from '../../components/profile/EducationTimeline';
 import SkillsManager from '../../components/profile/SkillsManager';
 import ProjectsSection from '../../components/profile/ProjectsSection';
@@ -82,6 +84,7 @@ const ChildProfile = () => {
 
   const profile = profileData?.profile || {};
   const profileDocuments = Array.isArray(profileData?.profileDocuments) ? profileData.profileDocuments : [];
+  const [isExporting, setIsExporting] = useState(false);
 
   const initials = useMemo(() => {
     const parts = String(profile.name || '').trim().split(/\s+/).filter(Boolean);
@@ -120,6 +123,19 @@ const ChildProfile = () => {
       window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
     } catch {
       // Keep this silent to preserve read-only browsing experience.
+    }
+  };
+
+  const handleExportChildProgress = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadParentOfficialWorkbook({ profileData });
+      // Keep silent UX for parent; this mirrors existing read-only style with minimal toast noise.
+      console.info('Parent export downloaded:', result.fileName);
+    } catch (err) {
+      console.error('Failed to export child progress:', err);
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -173,6 +189,21 @@ const ChildProfile = () => {
                 </Stack>
               </Box>
             </Box>
+
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<Download />}
+              onClick={handleExportChildProgress}
+              disabled={isExporting}
+              sx={{
+                color: '#0F172A',
+                fontWeight: 700,
+                px: 2,
+              }}
+            >
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
           </Box>
         </Box>
 

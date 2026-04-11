@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Box,
   Typography,
@@ -6,6 +6,7 @@ import {
   Alert,
   Chip,
   Paper,
+  Button,
 } from '@mui/material';
 import {
   BarChart,
@@ -25,13 +26,16 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import analyticsService from '../services/analyticsService';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
+import DownloadIcon from '@mui/icons-material/Download';
 import SchoolIcon from '@mui/icons-material/School';
 import BusinessIcon from '@mui/icons-material/Business';
 import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import InsightsIcon from '@mui/icons-material/Insights';
 import PaidIcon from '@mui/icons-material/Paid';
+import toast from 'react-hot-toast';
 import { useTheme } from '@mui/material/styles';
 import useMediaQuery from '@mui/material/useMediaQuery';
+import { downloadStudentOfficialWorkbook } from '../services/officialWorkbookExports';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
@@ -42,6 +46,7 @@ const COLORS = ['#4F46E5', '#06B6D4', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'
 
 function Analytics() {
   const theme = useTheme();
+  const [isExporting, setIsExporting] = useState(false);
   const isCompact = useMediaQuery(theme.breakpoints.down('lg'));
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const chartHeights = {
@@ -169,6 +174,18 @@ function Analytics() {
 
   const heroTopSkill = topSkills[0]?.skill || 'N/A';
 
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadStudentOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (hasAnyError) {
     return (
       <Box sx={pageBackgroundStyle(theme)}>
@@ -219,6 +236,16 @@ function Analytics() {
               <Chip label={`Top Skill: ${heroTopSkill}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
             </Box>
           </Box>
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportWorkbook}
+            disabled={isExporting}
+            sx={{ color: '#0F172A', fontWeight: 700 }}
+          >
+            {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+          </Button>
         </Box>
       </Box>
 

@@ -3,6 +3,7 @@ import { useTheme } from '@mui/material/styles';
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -17,8 +18,10 @@ import {
   TableRow,
   Paper
 } from '@mui/material';
-import { Assessment as AssessmentIcon } from '@mui/icons-material';
+import { Assessment as AssessmentIcon, Download as DownloadIcon } from '@mui/icons-material';
+import toast from 'react-hot-toast';
 import { getCollegeAnalytics } from '../../services/parentService';
+import { downloadParentOfficialWorkbook } from '../../services/officialWorkbookExports';
 import { elevatedSurfaceStyle, heroSectionStyle, pageBackgroundStyle } from '../../theme/designSystem';
 import {
   Bar,
@@ -39,6 +42,7 @@ const CollegeAnalytics = () => {
   const [loading, setLoading] = useState(true);
   const [analyticsData, setAnalyticsData] = useState(null);
   const [error, setError] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -106,6 +110,18 @@ const CollegeAnalytics = () => {
     minWidth: 0,
   };
 
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadParentOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
@@ -122,21 +138,33 @@ const CollegeAnalytics = () => {
     <Box sx={{ ...pageBackgroundStyle(theme), py: { xs: 1, md: 1.75 } }}>
       <Box sx={{ maxWidth: 1440, mx: 'auto', px: { xs: 1.5, md: 2.5 }, pb: 4 }}>
         <Box sx={heroSectionStyle(theme)}>
-          <Stack direction="row" spacing={2} alignItems="center">
-            <AssessmentIcon sx={{ color: '#fff', fontSize: 36 }} />
-            <Box>
-              <Typography variant="h4" fontWeight={700} sx={{ color: '#fff' }}>College Placement Analytics</Typography>
-              <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)' }}>
-                Alumni-style analytics view adapted for parent insights.
-              </Typography>
-              <Stack direction="row" spacing={1} sx={{ mt: 1.4 }} useFlexGap flexWrap="wrap">
-                <Chip size="small" label={`Students: ${overallStats.totalStudents || 0}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
-                <Chip size="small" label={`Placed: ${overallStats.placedStudents || 0}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
-                <Chip size="small" label={`Placement Rate: ${overallStats.placementRate || 0}%`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
-                <Chip size="small" label={`Avg Package: ${overallStats.averagePackage || 0} LPA`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
-                <Chip size="small" label={`Highest: ${overallStats.highestPackage || 0} LPA`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
-              </Stack>
-            </Box>
+          <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between" useFlexGap flexWrap="wrap">
+            <Stack direction="row" spacing={2} alignItems="center">
+              <AssessmentIcon sx={{ color: '#fff', fontSize: 36 }} />
+              <Box>
+                <Typography variant="h4" fontWeight={700} sx={{ color: '#fff' }}>College Placement Analytics</Typography>
+                <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)' }}>
+                  Alumni-style analytics view adapted for parent insights.
+                </Typography>
+                <Stack direction="row" spacing={1} sx={{ mt: 1.4 }} useFlexGap flexWrap="wrap">
+                  <Chip size="small" label={`Students: ${overallStats.totalStudents || 0}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+                  <Chip size="small" label={`Placed: ${overallStats.placedStudents || 0}`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+                  <Chip size="small" label={`Placement Rate: ${overallStats.placementRate || 0}%`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+                  <Chip size="small" label={`Avg Package: ${overallStats.averagePackage || 0} LPA`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+                  <Chip size="small" label={`Highest: ${overallStats.highestPackage || 0} LPA`} sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: '#fff' }} />
+                </Stack>
+              </Box>
+            </Stack>
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<DownloadIcon />}
+              onClick={handleExportWorkbook}
+              disabled={isExporting}
+              sx={{ color: '#0F172A', fontWeight: 700 }}
+            >
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
           </Stack>
         </Box>
 

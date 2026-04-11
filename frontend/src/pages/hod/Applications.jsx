@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { Box, Typography, Chip, useTheme, MenuItem, TextField, Alert, Menu, IconButton, Tooltip } from '@mui/material';
 import { Work as WorkIcon, Download } from '@mui/icons-material';
 import toast from 'react-hot-toast';
+import { downloadHodOfficialWorkbook } from '../../services/officialWorkbookExports';
 import ApplicationsList from '../../components/applications/ApplicationsList';
 import EmptyState from '../../components/common/EmptyState';
 import {
@@ -11,10 +12,6 @@ import {
   getHODDrivesWithSchedules,
   getHODStudentRoundResults,
 } from '../../services/hodService';
-import {
-  exportApplicationsExcel,
-  exportApplicationsPdf,
-} from '../../utils/exportReports';
 import { pageBackgroundStyle, heroSectionStyle } from '../../theme/designSystem';
 
 const normalizeStatus = (value) =>
@@ -181,30 +178,19 @@ export default function Applications() {
     setDownloadAnchorEl(null);
   };
 
-  const handleExportApplications = async (format) => {
-    if (!selectedStudentId) {
-      toast.error('Select a student first');
-      return;
-    }
-
-    const studentName = `${selectedStudent.firstName || ''} ${selectedStudent.lastName || ''}`.trim() || 'Student';
-    const payload = {
-      roleLabel: 'HOD',
-      studentName,
-      applications: scopedApplications,
-      stats,
-    };
-
+  const handleExportOfficialCsv = async () => {
     try {
-      if (format === 'excel') {
-        await exportApplicationsExcel(payload);
-      } else {
-        exportApplicationsPdf(payload);
-      }
-      toast.success(`Applications exported as ${format.toUpperCase()}`);
+      await downloadHodOfficialWorkbook({
+        title: 'HOD Department Applications BI Workbook',
+        selectedStudentData,
+        students,
+        fetchStudentDetails: getStudentDetails,
+        fetchRoundResults: getHODStudentRoundResults,
+      });
+      toast.success('Department applications BI workbook downloaded');
     } catch (err) {
-      console.error('Failed to export applications:', err);
-      toast.error('Failed to export applications');
+      console.error('Failed to export department Excel:', err);
+      toast.error(err.message || 'Failed to export department workbook');
     } finally {
       handleDownloadMenuClose();
     }
@@ -333,8 +319,7 @@ export default function Applications() {
                   open={Boolean(downloadAnchorEl)}
                   onClose={handleDownloadMenuClose}
                 >
-                  <MenuItem onClick={() => handleExportApplications('pdf')}>Download as PDF</MenuItem>
-                  <MenuItem onClick={() => handleExportApplications('excel')}>Download as Excel</MenuItem>
+                  <MenuItem onClick={handleExportOfficialCsv}>Export BI Workbook</MenuItem>
                 </Menu>
               </Box>
               {selectedStudentId && (

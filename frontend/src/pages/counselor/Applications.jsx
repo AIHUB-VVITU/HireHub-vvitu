@@ -4,17 +4,15 @@ import { Work as WorkIcon, Download } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { downloadCounselorOfficialWorkbook } from '../../services/officialWorkbookExports';
 import ApplicationsList from '../../components/applications/ApplicationsList';
 import EmptyState from '../../components/common/EmptyState';
 import {
   getAssignedStudents,
   getCounselorStudentApplications,
+  getStudentDetails,
   getCounselorStudentRoundResults,
 } from '../../services/counselorService';
-import {
-  exportApplicationsExcel,
-  exportApplicationsPdf,
-} from '../../utils/exportReports';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
@@ -112,29 +110,20 @@ export default function CounselorApplications() {
     setDownloadAnchorEl(null);
   };
 
-  const handleExportApplications = async (format) => {
-    if (!selectedStudentId || !selectedStudent) {
-      toast.error('Select a student first');
-      return;
-    }
-
-    const payload = {
-      roleLabel: 'Counselor',
-      studentName: selectedStudent.name,
-      applications: scopedApplications,
-      stats,
-    };
-
+  const handleExportOfficialCsv = async () => {
     try {
-      if (format === 'excel') {
-        await exportApplicationsExcel(payload);
-      } else {
-        exportApplicationsPdf(payload);
-      }
-      toast.success(`Applications exported as ${format.toUpperCase()}`);
+      const selectedStudentData = await getStudentDetails(selectedStudentId);
+      await downloadCounselorOfficialWorkbook({
+        title: 'Counselor Applications BI Workbook',
+        selectedStudentData,
+        students,
+        fetchStudentDetails: getStudentDetails,
+        fetchRoundResults: getCounselorStudentRoundResults,
+      });
+      toast.success('Assigned students BI workbook downloaded');
     } catch (err) {
-      console.error('Failed to export applications:', err);
-      toast.error('Failed to export applications');
+      console.error('Failed to export assigned students Excel:', err);
+      toast.error(err.message || 'Failed to export assigned students workbook');
     } finally {
       handleDownloadMenuClose();
     }
@@ -239,8 +228,7 @@ export default function CounselorApplications() {
                 open={Boolean(downloadAnchorEl)}
                 onClose={handleDownloadMenuClose}
               >
-                <MenuItem onClick={() => handleExportApplications('pdf')}>Download as PDF</MenuItem>
-                <MenuItem onClick={() => handleExportApplications('excel')}>Download as Excel</MenuItem>
+                <MenuItem onClick={handleExportOfficialCsv}>Export BI Workbook</MenuItem>
               </Menu>
             </Box>
             {selectedStudent && (
