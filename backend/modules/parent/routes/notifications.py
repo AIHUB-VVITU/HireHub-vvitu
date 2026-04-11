@@ -6,11 +6,99 @@ from fastapi import APIRouter, Depends, HTTPException
 from bson import ObjectId
 from datetime import datetime
 from typing import Optional
+import re
 
 from shared.middleware.auth import require_parent
 from shared.core.database import db, users, profiles
 
 router = APIRouter(prefix="/api/parent")
+
+
+def build_email_match_query(email: str):
+    normalized = str(email or "").strip().lower()
+    if not normalized:
+        return {"email": "__missing__"}
+    return {
+        "$or": [
+            {"email": normalized},
+            {"email": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}}
+        ]
+    }
+
+
+def resolve_parent_context(current_user: dict):
+    parent_user = None
+
+    parent_id = current_user.get("sub")
+    parent_email = str(current_user.get("email") or "").strip().lower()
+
+    if parent_id:
+        try:
+            parent_user = users.find_one({"_id": ObjectId(parent_id), "role": "parent"})
+        except Exception:
+            parent_user = None
+
+    if not parent_user and parent_email:
+        parent_user = users.find_one({**build_email_match_query(parent_email), "role": "parent"})
+
+    child_email = str(current_user.get("childEmail") or "").strip().lower()
+    if not child_email and parent_user:
+        child_email = str(parent_user.get("childEmail") or "").strip().lower()
+
+    return parent_user, child_email
+
+
+def resolve_counselor_user(counselor_ref):
+    if not counselor_ref:
+        return None
+
+    if isinstance(counselor_ref, ObjectId):
+        return users.find_one({"_id": counselor_ref, "role": "counselor"})
+
+    if isinstance(counselor_ref, str):
+        value = counselor_ref.strip()
+        if not value:
+            return None
+
+        try:
+            by_id = users.find_one({"_id": ObjectId(value), "role": "counselor"})
+            if by_id:
+                return by_id
+        except Exception:
+            pass
+
+        return users.find_one({**build_email_match_query(value), "role": "counselor"})
+
+    return None
+
+
+def pick_best_counselor(student_profile: dict):
+    student_branch = str(student_profile.get("branch") or student_profile.get("department") or "").strip()
+    scoped_query = {"role": "counselor"}
+    if student_branch:
+        scoped_query["$or"] = [
+            {"department": student_branch},
+            {"branch": student_branch},
+        ]
+
+    counselors = list(users.find(scoped_query))
+    active_counselors = [c for c in counselors if c.get("isActive", True)]
+    if active_counselors:
+        counselors = active_counselors
+    if not counselors:
+        counselors = list(users.find({"role": "counselor"}))
+        active_fallback = [c for c in counselors if c.get("isActive", True)]
+        if active_fallback:
+            counselors = active_fallback
+    if not counselors:
+        return None
+
+    def assigned_count(c):
+        assigned = c.get("assignedStudents")
+        return len(assigned) if isinstance(assigned, list) else 0
+
+    counselors.sort(key=assigned_count)
+    return counselors[0]
 
 @router.get("/notifications")
 async def get_parent_notifications(
@@ -23,10 +111,7 @@ async def get_parent_notifications(
     Shows placement updates related to their child
     """
     try:
-        parent_email = current_user.get("sub")
-
-        # Get parent's child email from user record
-        parent_user = users.find_one({"email": parent_email})
+        parent_user, child_email = resolve_parent_context(current_user)
         if not parent_user:
             return {
                 "success": False,
@@ -36,7 +121,6 @@ async def get_parent_notifications(
                 "message": "Parent not found"
             }
 
-        child_email = parent_user.get("childEmail")
         if not child_email:
             return {
                 "success": False,
@@ -49,7 +133,7 @@ async def get_parent_notifications(
         # Get notifications for this child
         try:
             notifications = list(db.notifications.find(
-                {"email": child_email}
+                build_email_match_query(child_email)
             ).sort("createdAt", -1).skip(skip).limit(limit))
         except Exception as query_err:
             print(f"[NOTIFICATION QUERY ERROR] {query_err}")
@@ -78,10 +162,10 @@ async def get_parent_notifications(
         # Get unread count
         try:
             unread_count = db.notifications.count_documents({
-                "email": child_email,
+                **build_email_match_query(child_email),
                 "isRead": False
             })
-            total = db.notifications.count_documents({"email": child_email})
+            total = db.notifications.count_documents(build_email_match_query(child_email))
         except Exception as count_err:
             print(f"[NOTIFICATION COUNT ERROR] {count_err}")
             unread_count = 0
@@ -114,10 +198,7 @@ async def get_child_counselor(
     Returns counselor contact information
     """
     try:
-        parent_email = current_user.get("sub")
-
-        # Get parent's child email
-        parent_user = users.find_one({"email": parent_email})
+        parent_user, child_email = resolve_parent_context(current_user)
         if not parent_user:
             return {
                 "success": False,
@@ -125,7 +206,6 @@ async def get_child_counselor(
                 "message": "Parent not found"
             }
 
-        child_email = parent_user.get("childEmail")
         if not child_email:
             return {
                 "success": True,
@@ -134,7 +214,7 @@ async def get_child_counselor(
             }
 
         # Get student profile to find counselor
-        student_profile = profiles.find_one({"email": child_email})
+        student_profile = profiles.find_one(build_email_match_query(child_email))
         if not student_profile:
             return {
                 "success": True,
@@ -142,28 +222,30 @@ async def get_child_counselor(
                 "message": "No student profile found for child"
             }
 
-        counselor_id = student_profile.get("counselorId")
-        if not counselor_id:
-            return {
-                "success": True,
-                "counselor": None,
-                "message": "No counselor assigned yet"
-            }
+        counselor_user = resolve_counselor_user(student_profile.get("counselorId"))
 
-        # Get counselor user record
-        # Handle both string and ObjectId formats
-        counselor_user = None
-        try:
-            if isinstance(counselor_id, str) and counselor_id.strip():
-                counselor_user = users.find_one({"_id": ObjectId(counselor_id)})
-            elif not isinstance(counselor_id, str):
-                counselor_user = users.find_one({"_id": counselor_id})
-        except Exception as lookup_error:
-            # If ObjectId conversion fails, try to find by counselor id as string
-            try:
-                counselor_user = users.find_one({"email": counselor_id}) if isinstance(counselor_id, str) else None
-            except:
-                counselor_user = None
+        # Fallback support for legacy profile linkage by counselor email
+        if not counselor_user:
+            counselor_user = resolve_counselor_user(student_profile.get("counselorEmail"))
+
+        # Auto-map a counselor if missing/invalid, so parent can contact one
+        if not counselor_user:
+            chosen = pick_best_counselor(student_profile)
+            if chosen:
+                counselor_user = chosen
+                profiles.update_one(
+                    {"_id": student_profile["_id"]},
+                    {
+                        "$set": {
+                            "counselorId": str(chosen.get("_id")),
+                            "counselorEmail": chosen.get("email", "")
+                        }
+                    }
+                )
+                users.update_one(
+                    {"_id": chosen.get("_id")},
+                    {"$addToSet": {"assignedStudents": child_email}}
+                )
 
         if not counselor_user:
             return {
@@ -176,7 +258,12 @@ async def get_child_counselor(
             "success": True,
             "counselor": {
                 "id": str(counselor_user.get("_id")),
-                "name": counselor_user.get("displayName") or counselor_user.get("name", ""),
+                "name": (
+                    counselor_user.get("displayName")
+                    or counselor_user.get("name")
+                    or f"{counselor_user.get('firstName', '')} {counselor_user.get('lastName', '')}".strip()
+                    or "Counselor"
+                ),
                 "email": counselor_user.get("email", ""),
                 "phone": counselor_user.get("phone", ""),
                 "role": counselor_user.get("role", ""),
@@ -205,20 +292,18 @@ async def mark_notification_read(
     Mark a notification as read
     """
     try:
-        parent_email = current_user.get("sub")
-
-        # Verify parent's child owns this notification
-        parent_user = users.find_one({"email": parent_email})
+        parent_user, child_email = resolve_parent_context(current_user)
         if not parent_user:
             raise HTTPException(status_code=404, detail="Parent not found")
 
-        child_email = parent_user.get("childEmail")
+        if not child_email:
+            raise HTTPException(status_code=400, detail="No child linked to this parent account")
 
         # Update notification
         result = db.notifications.update_one(
             {
                 "_id": ObjectId(notification_id),
-                "email": child_email
+                **build_email_match_query(child_email)
             },
             {"$set": {"isRead": True, "readAt": datetime.utcnow()}}
         )
@@ -239,19 +324,17 @@ async def delete_notification(
     Delete a notification
     """
     try:
-        parent_email = current_user.get("sub")
-
-        # Verify parent's child owns this notification
-        parent_user = users.find_one({"email": parent_email})
+        parent_user, child_email = resolve_parent_context(current_user)
         if not parent_user:
             raise HTTPException(status_code=404, detail="Parent not found")
 
-        child_email = parent_user.get("childEmail")
+        if not child_email:
+            raise HTTPException(status_code=400, detail="No child linked to this parent account")
 
         # Delete notification
         result = db.notifications.delete_one({
             "_id": ObjectId(notification_id),
-            "email": child_email
+            **build_email_match_query(child_email)
         })
 
         if result.deleted_count == 0:
@@ -269,18 +352,16 @@ async def mark_all_notifications_read(
     Mark all notifications as read for parent's child
     """
     try:
-        parent_email = current_user.get("sub")
-
-        # Get parent's child email
-        parent_user = users.find_one({"email": parent_email})
+        parent_user, child_email = resolve_parent_context(current_user)
         if not parent_user:
             raise HTTPException(status_code=404, detail="Parent not found")
 
-        child_email = parent_user.get("childEmail")
+        if not child_email:
+            raise HTTPException(status_code=400, detail="No child linked to this parent account")
 
         # Update all unread notifications
         result = db.notifications.update_many(
-            {"email": child_email, "isRead": False},
+            {**build_email_match_query(child_email), "isRead": False},
             {"$set": {"isRead": True, "readAt": datetime.utcnow()}}
         )
 

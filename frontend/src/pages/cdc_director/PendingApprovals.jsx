@@ -22,11 +22,9 @@ import {
   DialogContent,
   DialogActions,
   TextField,
-  Card,
-  CardContent,
-  Grid,
   Tabs,
   Tab,
+  Divider,
   useTheme
 } from '@mui/material';
 import {
@@ -44,7 +42,6 @@ import {
   pageBackgroundStyle,
   heroSectionStyle,
   elevatedSurfaceStyle,
-  interactiveLiftStyle,
 } from '../../theme/designSystem';
 
 const PendingApprovals = () => {
@@ -60,6 +57,7 @@ const PendingApprovals = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
+  const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
 
   const [stats, setStats] = useState({
     pending: 0,
@@ -106,6 +104,15 @@ const PendingApprovals = () => {
   const handleApproveClick = (drive) => {
     setSelectedDrive(drive);
     setApproveDialogOpen(true);
+  };
+
+  const handleViewDetails = (drive) => {
+    setSelectedDrive(drive);
+    setDetailsDialogOpen(true);
+  };
+
+  const handleDetailsClose = () => {
+    setDetailsDialogOpen(false);
   };
 
   const handleApproveConfirm = async () => {
@@ -162,7 +169,9 @@ const PendingApprovals = () => {
   };
 
   const formatDate = (dateString) => {
+    if (!dateString) return 'N/A';
     const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return 'N/A';
     return date.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
@@ -170,6 +179,67 @@ const PendingApprovals = () => {
       hour: '2-digit',
       minute: '2-digit'
     });
+  };
+
+  const fieldLabels = {
+    company: 'Company',
+    jobRole: 'Job Role',
+    jobDescription: 'Job Description',
+    jobType: 'Job Type',
+    location: 'Location',
+    salaryLpa: 'Salary (LPA)',
+    applicationDeadline: 'Application Deadline',
+    status: 'Status',
+    requiredSkills: 'Required Skills',
+    benefits: 'Benefits',
+    eligibilityCriteria: 'Eligibility Criteria',
+    requiredDocuments: 'Required Documents',
+    selectionProcess: 'Selection Process',
+    contactName: 'Contact Name',
+    contactDesignation: 'Contact Designation',
+    contactEmail: 'Contact Email',
+    contactPhone: 'Contact Phone',
+    contactOfficeHours: 'Contact Office Hours'
+  };
+
+  const formatValue = (value, key = '') => {
+    if (value === null || value === undefined) return 'N/A';
+    if (key === 'applicationDeadline') return formatDate(value);
+    if (Array.isArray(value)) return value.length ? value.join(', ') : 'N/A';
+    if (typeof value === 'object') {
+      const entries = Object.entries(value);
+      if (!entries.length) return 'N/A';
+      return entries.map(([k, v]) => `${k}: ${v}`).join(', ');
+    }
+    const normalized = String(value).trim();
+    return normalized || 'N/A';
+  };
+
+  const getComparisonRows = (drive) => {
+    const request = drive?.approvalRequest || {};
+    const before = request.beforeSnapshot || null;
+    const after = request.afterSnapshot || null;
+
+    if (!before && !after) {
+      return [];
+    }
+
+    const fields = Array.from(new Set([
+      ...Object.keys(before || {}),
+      ...Object.keys(after || {})
+    ]));
+
+    const changed = new Set((request.changedFields || []).map((item) => item.field));
+
+    return fields
+      .sort((a, b) => (fieldLabels[a] || a).localeCompare(fieldLabels[b] || b))
+      .map((field) => ({
+        field,
+        label: fieldLabels[field] || field,
+        previousValue: before ? before[field] : null,
+        newValue: after ? after[field] : null,
+        changed: changed.has(field)
+      }));
   };
 
   if (isLoading) {
@@ -260,9 +330,9 @@ const PendingApprovals = () => {
       {/* Tabs */}
       <Paper sx={{ ...elevatedSurfaceStyle(theme), mb: 3, borderRadius: 2 }}>
         <Tabs value={activeTab} onChange={(e, newValue) => setActiveTab(newValue)} variant="fullWidth">
-          <Tab label={`Pending (${stats.pending})`} />
-          <Tab label={`Approved (${stats.approved})`} />
-          <Tab label={`Rejected (${stats.rejected})`} />
+          <Tab label="Pending" />
+          <Tab label="Approved" />
+          <Tab label="Rejected" />
         </Tabs>
       </Paper>
 
@@ -327,6 +397,16 @@ const PendingApprovals = () => {
                         </TableCell>
                         <TableCell align="center">
                           <Stack direction="row" spacing={1} justifyContent="center">
+                            <Tooltip title="View Details">
+                              <IconButton
+                                color="primary"
+                                onClick={() => handleViewDetails(drive)}
+                                disabled={actionLoading}
+                                size="small"
+                              >
+                                <ViewIcon />
+                              </IconButton>
+                            </Tooltip>
                             <Tooltip title="Approve Drive">
                               <IconButton
                                 color="success"
@@ -575,6 +655,86 @@ const PendingApprovals = () => {
           >
             {actionLoading ? 'Approving...' : 'Approve Drive'}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={detailsDialogOpen} onClose={handleDetailsClose} maxWidth="lg" fullWidth>
+        <DialogTitle>Drive Approval Details</DialogTitle>
+        <DialogContent>
+          {selectedDrive && (
+            <Box sx={{ pt: 1 }}>
+              <Stack spacing={1.5} sx={{ mb: 2 }}>
+                <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                  {selectedDrive.company} - {selectedDrive.jobRole}
+                </Typography>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  <Chip
+                    size="small"
+                    color="info"
+                    label={`Request: ${selectedDrive.approvalRequest?.requestType || selectedDrive.pendingAction || 'N/A'}`}
+                  />
+                  <Chip
+                    size="small"
+                    color="default"
+                    label={`Submitted by: ${selectedDrive.approvalRequest?.submittedBy || selectedDrive.cdcMember || 'N/A'}`}
+                  />
+                  <Chip
+                    size="small"
+                    color="warning"
+                    label={`Submitted on: ${formatDate(selectedDrive.approvalRequest?.submittedAt || selectedDrive.updatedAt || selectedDrive.createdAt)}`}
+                  />
+                  <Chip
+                    size="small"
+                    color="success"
+                    label={`Changes: ${selectedDrive.approvalRequest?.changedFieldCount ?? getComparisonRows(selectedDrive).filter((row) => row.changed).length}`}
+                  />
+                </Stack>
+              </Stack>
+
+              <Divider sx={{ mb: 2 }} />
+
+              {getComparisonRows(selectedDrive).length === 0 ? (
+                <Alert severity="info">No structured comparison data found for this request.</Alert>
+              ) : (
+                <TableContainer sx={{ border: `1px solid ${theme.palette.divider}`, borderRadius: 2 }}>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ width: '26%' }}><strong>Field</strong></TableCell>
+                        <TableCell sx={{ width: '34%' }}><strong>Existing</strong></TableCell>
+                        <TableCell sx={{ width: '34%' }}><strong>Proposed</strong></TableCell>
+                        <TableCell sx={{ width: '6%' }}><strong>Diff</strong></TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {getComparisonRows(selectedDrive).map((row) => (
+                        <TableRow
+                          key={row.field}
+                          sx={{
+                            bgcolor: row.changed ? 'warning.50' : 'transparent'
+                          }}
+                        >
+                          <TableCell sx={{ fontWeight: 600 }}>{row.label}</TableCell>
+                          <TableCell sx={{ color: row.changed ? 'text.secondary' : 'text.primary' }}>
+                            {formatValue(row.previousValue, row.field)}
+                          </TableCell>
+                          <TableCell sx={{ color: row.changed ? 'primary.main' : 'text.primary', fontWeight: row.changed ? 600 : 400 }}>
+                            {formatValue(row.newValue, row.field)}
+                          </TableCell>
+                          <TableCell>
+                            {row.changed ? <Chip label="Changed" size="small" color="warning" variant="filled" /> : '—'}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleDetailsClose}>Close</Button>
         </DialogActions>
       </Dialog>
     </Container>

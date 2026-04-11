@@ -29,6 +29,15 @@ export const getChildProfile = async () => {
 };
 
 /**
+ * Download child's profile document (parent read-only context)
+ */
+export const downloadChildProfileDocument = async (documentId) => {
+  return fetchClient(`${BASE_URL}/child-profile/documents/${documentId}/download`, {
+    method: 'GET',
+  });
+};
+
+/**
  * Get Child's Applications
  * @param {string} status - Optional filter: 'pending', 'shortlisted', 'selected', 'rejected'
  * @returns List of applications with company and drive details
@@ -49,6 +58,15 @@ export const getChildApplications = async (status = null) => {
  */
 export const getApplicationDetails = async (applicationId) => {
   return fetchClient(`${BASE_URL}/applications/${applicationId}`, {
+    method: 'GET',
+  });
+};
+
+/**
+ * Get round-wise results for a drive (parent child context)
+ */
+export const getChildApplicationRoundResults = async (driveId) => {
+  return fetchClient(`${BASE_URL}/applications/drive/${driveId}/round-results`, {
     method: 'GET',
   });
 };
@@ -164,8 +182,10 @@ export const getChildCounselor = async () => {
 export default {
   getParentDashboard,
   getChildProfile,
+  downloadChildProfileDocument,
   getChildApplications,
   getApplicationDetails,
+  getChildApplicationRoundResults,
   getCollegeAnalytics,
   getPlacementDrives,
   getParentCalendarEvents,

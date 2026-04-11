@@ -1,41 +1,41 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Container,
-  Typography,
   Box,
+  Button,
   Grid,
   Card,
   CardContent,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
+  Typography,
   Chip,
   CircularProgress,
-  Tabs,
-  Tab,
   Alert,
-  useTheme
+  useTheme,
+  Stack,
 } from '@mui/material';
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  Legend, 
-  ResponsiveContainer 
-} from 'recharts';
-import { 
+import {
   Assessment as AssessmentIcon,
-  TrendingUp as TrendingUpIcon
+  TrendingUp as TrendingUpIcon,
+  School as SchoolIcon,
+  Business as BusinessIcon,
+  Timeline as TimelineIcon,
+  Download as DownloadIcon,
 } from '@mui/icons-material';
-import { fetchClient } from '../../services/apiClient';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
 import toast from 'react-hot-toast';
+import { getDepartmentStudents, getHODAnalytics } from '../../services/hodService';
+import { downloadHodOfficialWorkbook } from '../../services/officialWorkbookExports';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
@@ -43,15 +43,35 @@ import {
   interactiveLiftStyle,
 } from '../../theme/designSystem';
 
+const STATUS_COLORS = {
+  placed: '#16a34a',
+  selected: '#16a34a',
+  shortlisted: '#f59e0b',
+  interview: '#3b82f6',
+  active: '#8b5cf6',
+  unplaced: '#ef4444',
+  other: '#64748b',
+};
+
+const PACKAGE_COLORS = ['#1d4ed8', '#0ea5e9', '#10b981', '#f59e0b'];
+
+const normalizeStatus = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[-\s]+/g, '_');
+
+const formatNumber = (value) => Number(value || 0).toFixed(1);
+
 export default function Analytics() {
   const theme = useTheme();
   const [loading, setLoading] = useState(true);
   const [analytics, setAnalytics] = useState(null);
-  const [tabValue, setTabValue] = useState(0);
+  const [students, setStudents] = useState([]);
   const [error, setError] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [isExporting, setIsExporting] = useState(false);
 
-  // Update time every second
   useEffect(() => {
     const interval = setInterval(() => {
       setCurrentTime(new Date());
@@ -60,21 +80,96 @@ export default function Analytics() {
   }, []);
 
   useEffect(() => {
+    const fetchAnalytics = async () => {
+      setLoading(true);
+      try {
+        const [analyticsResponse, studentsResponse] = await Promise.all([
+          getHODAnalytics(),
+          getDepartmentStudents(),
+        ]);
+
+        setAnalytics(analyticsResponse);
+        setStudents(Array.isArray(studentsResponse?.students) ? studentsResponse.students : []);
+        setError(null);
+      } catch (err) {
+        console.error('Failed to fetch analytics:', err);
+        setError(err.message || 'Failed to load analytics');
+        toast.error('Failed to load analytics');
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchAnalytics();
   }, []);
 
-  const fetchAnalytics = async () => {
-    setLoading(true);
+  const myDepartment = analytics?.myDepartment || {};
+  const allDepartmentsComparison = Array.isArray(analytics?.allDepartmentsComparison)
+    ? analytics.allDepartmentsComparison
+    : [];
+
+  const packageData = useMemo(() => {
+    const distribution = myDepartment.packageDistribution || {};
+    return [
+      { range: '0-5', value: distribution['0-5'] || 0 },
+      { range: '5-10', value: distribution['5-10'] || 0 },
+      { range: '10-15', value: distribution['10-15'] || 0 },
+      { range: '15+', value: distribution['15+'] || 0 },
+    ];
+  }, [myDepartment]);
+
+  const statusData = useMemo(() => {
+    const counts = {
+      placed: 0,
+      shortlisted: 0,
+      interview: 0,
+      active: 0,
+      unplaced: 0,
+      other: 0,
+    };
+
+    students.forEach((student) => {
+      const status = normalizeStatus(student?.placementStatus);
+      if (status === 'placed' || status === 'selected') counts.placed += 1;
+      else if (status === 'shortlisted') counts.shortlisted += 1;
+      else if (status === 'interview' || status === 'interview_scheduled') counts.interview += 1;
+      else if (status === 'active') counts.active += 1;
+      else if (status === 'unplaced') counts.unplaced += 1;
+      else counts.other += 1;
+    });
+
+    return [
+      { name: 'Placed', value: counts.placed, color: STATUS_COLORS.placed },
+      { name: 'Shortlisted', value: counts.shortlisted, color: STATUS_COLORS.shortlisted },
+      { name: 'Interview', value: counts.interview, color: STATUS_COLORS.interview },
+      { name: 'Active', value: counts.active, color: STATUS_COLORS.active },
+      { name: 'Unplaced', value: counts.unplaced, color: STATUS_COLORS.unplaced },
+      { name: 'Other', value: counts.other, color: STATUS_COLORS.other },
+    ].filter((item) => item.value > 0);
+  }, [students]);
+
+  const recruiterData = useMemo(() => {
+    return (myDepartment.topRecruiters || []).slice(0, 6).map((item) => ({
+      company: item.company,
+      studentsApplied: item.studentsApplied || 0,
+    }));
+  }, [myDepartment]);
+
+  const benchmarkData = useMemo(() => {
+    return [...allDepartmentsComparison]
+      .sort((a, b) => (b.placementPercentage || 0) - (a.placementPercentage || 0))
+      .slice(0, 8);
+  }, [allDepartmentsComparison]);
+
+  const handleExportWorkbook = async () => {
     try {
-      const response = await fetchClient('/api/hod/analytics');
-      setAnalytics(response);
-      setError(null);
-    } catch (error) {
-      console.error('Failed to fetch analytics:', error);
-      setError(error.message || 'Failed to load analytics');
-      toast.error('Failed to load analytics');
+      setIsExporting(true);
+      const result = await downloadHodOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
     } finally {
-      setLoading(false);
+      setIsExporting(false);
     }
   };
 
@@ -88,267 +183,218 @@ export default function Analytics() {
     );
   }
 
-  const { myDepartment, allDepartmentsComparison } = analytics || {};
-
   return (
     <Box sx={pageBackgroundStyle(theme)}>
-    <Box sx={{ width: '100%', p: 3 }}>
-      {/* Error Alert */}
-      {error && (
-        <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+      <Box sx={{ maxWidth: 'lg', mx: 'auto', px: { xs: 2, md: 3 }, pb: 5 }}>
+        {error && (
+          <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
+            {error}
+          </Alert>
+        )}
 
-      {/* Gradient Hero Section */}
-      <Box
-        sx={{
-          ...heroSectionStyle(theme),
-          px: 4,
-          position: 'relative',
-        }}
-      >
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-          <Box
-            sx={{
-              width: 80,
-              height: 80,
-              borderRadius: '50%',
-              background: (theme) => theme.palette.mode === 'dark'
-                ? 'rgba(96, 165, 250, 0.2)'
-                : 'rgba(255, 255, 255, 0.25)',
-              backdropFilter: 'blur(10px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: (theme) => theme.palette.mode === 'dark'
-                ? '2px solid rgba(96, 165, 250, 0.3)'
-                : '2px solid rgba(255, 255, 255, 0.3)',
-            }}
-          >
-            <AssessmentIcon sx={{ fontSize: 40, color: '#fff' }} />
-          </Box>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 0.5 }}>
-              Department Analytics
-            </Typography>
-            <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)' }}>
-              Comprehensive placement statistics and insights • {currentTime.toLocaleDateString('en-IN', { 
-                year: 'numeric', 
-                month: 'long', 
-                day: 'numeric' 
-              })}
-            </Typography>
-            <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={`Students: ${myDepartment?.totalStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Placed: ${myDepartment?.placedStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Placement: ${myDepartment?.placementPercentage || 0}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Avg Package: ${myDepartment?.averagePackage || 0} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+        <Box sx={{ ...heroSectionStyle(theme), px: { xs: 2, md: 4 }, position: 'relative' }}>
+          <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
+            <Box
+              sx={{
+                width: 80,
+                height: 80,
+                borderRadius: '50%',
+                background: theme.palette.mode === 'dark'
+                  ? 'rgba(96, 165, 250, 0.2)'
+                  : 'rgba(255, 255, 255, 0.25)',
+                backdropFilter: 'blur(10px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: theme.palette.mode === 'dark'
+                  ? '2px solid rgba(96, 165, 250, 0.3)'
+                  : '2px solid rgba(255, 255, 255, 0.3)',
+              }}
+            >
+              <AssessmentIcon sx={{ fontSize: 40, color: '#fff' }} />
             </Box>
-          </Box>
-        </Box>
-      </Box>
-
-      <Tabs 
-        value={tabValue} 
-        onChange={(e, newValue) => setTabValue(newValue)} 
-        sx={{ 
-          mb: 3,
-          '& .MuiTab-root': {
-            fontWeight: 600,
-            fontSize: '0.95rem'
-          }
-        }}
-      >
-        <Tab label="My Department" />
-        <Tab label="All Departments Comparison" />
-      </Tabs>
-
-      {/* My Department Tab */}
-      {tabValue === 0 && (
-        <Box>
-          {/* Package Distribution */}
-          {myDepartment?.packageDistribution && (
-            <Box sx={{ mb: 3 }}>
-              <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
-                📦 Package Distribution
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 0.5 }}>
+                Department Analytics
               </Typography>
-              <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3 }}>
-                  <Grid container spacing={2}>
-                    <Grid item xs={6} sm={3}>
-                      <Box sx={{ textAlign: 'center', p: 1 }}>
-                        <Typography variant="body2" color="text.secondary" gutterBottom>
-                          0-5 LPA
-                        </Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                          {myDepartment.packageDistribution['0-5'] || 0}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          students
-                        </Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={6} sm={3}>
-                      <Box sx={{ textAlign: 'center', p: 1 }}>
-                        <Typography variant="body2" color="text.secondary" gutterBottom>
-                          5-10 LPA
-                        </Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 600, color: 'primary.main' }}>
-                          {myDepartment.packageDistribution['5-10'] || 0}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          students
-                        </Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={6} sm={3}>
-                      <Box sx={{ textAlign: 'center', p: 1 }}>
-                        <Typography variant="body2" color="text.secondary" gutterBottom>
-                          10-15 LPA
-                        </Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 600, color: 'success.main' }}>
-                          {myDepartment.packageDistribution['10-15'] || 0}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          students
-                        </Typography>
-                      </Box>
-                    </Grid>
-                    <Grid item xs={6} sm={3}>
-                      <Box sx={{ textAlign: 'center', p: 1 }}>
-                        <Typography variant="body2" color="text.secondary" gutterBottom>
-                          15+ LPA
-                        </Typography>
-                        <Typography variant="h5" sx={{ fontWeight: 600, color: 'warning.main' }}>
-                          {myDepartment.packageDistribution['15+'] || 0}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          students
-                        </Typography>
-                      </Box>
-                    </Grid>
-                  </Grid>
-                </Paper>
+              <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)' }}>
+                Placement insights, recruiter activity, and department benchmarks • {currentTime.toLocaleDateString('en-IN', {
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric'
+                })}
+              </Typography>
+              <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                <Chip label={`Students: ${myDepartment.totalStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Placed: ${myDepartment.placedStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Placement: ${formatNumber(myDepartment.placementPercentage)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Avg Package: ${formatNumber(myDepartment.averagePackage)} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Highest: ${formatNumber(myDepartment.highestPackage)} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Lowest: ${formatNumber(myDepartment.lowestPackage)} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Recruiters: ${(myDepartment.topRecruiters || []).length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Peers Tracked: ${benchmarkData.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               </Box>
-            )}
-
-          {/* Top Recruiters */}
-          {myDepartment?.topRecruiters && myDepartment.topRecruiters.length > 0 && (
-            <Box>
-              <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
-                💼 Top Recruiters
-              </Typography>
-              <TableContainer component={Paper} sx={{ ...elevatedSurfaceStyle(theme) }}>
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell><strong>Rank</strong></TableCell>
-                      <TableCell><strong>Company</strong></TableCell>
-                      <TableCell align="center"><strong>Students Applied</strong></TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {myDepartment.topRecruiters.map((recruiter, index) => (
-                      <TableRow key={index} hover>
-                        <TableCell>
-                          <Chip 
-                            label={index + 1} 
-                            size="small" 
-                            color={index === 0 ? 'success' : 'default'}
-                          />
-                        </TableCell>
-                        <TableCell><strong>{recruiter.company}</strong></TableCell>
-                        <TableCell align="center">
-                          <Chip 
-                            label={recruiter.studentsApplied} 
-                            size="small" 
-                            color="primary" 
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
             </Box>
-          )}
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<DownloadIcon />}
+              onClick={handleExportWorkbook}
+              disabled={isExporting}
+              sx={{ color: '#0F172A', fontWeight: 700 }}
+            >
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
+          </Box>
         </Box>
-      )}
 
-      {/* All Departments Comparison Tab */}
-      {tabValue === 1 && (
-        <Box>
-          <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
-            🏢 All Departments Comparison 2026
-          </Typography>
+        <Grid container spacing={3}>
+          <Grid size={{ xs: 12, lg: 6 }}>
+            <Card
+              elevation={0}
+              sx={{
+                ...elevatedSurfaceStyle(theme),
+                ...interactiveLiftStyle(theme),
+                borderRadius: 3,
+                height: '100%',
+              }}
+            >
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Package Distribution</Typography>
+                    <Typography variant="body2" color="text.secondary">Selected offer spread within your department.</Typography>
+                  </Box>
+                  <TimelineIcon color="primary" />
+                </Box>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={packageData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="range" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip cursor={false} />
+                    <Bar dataKey="value" radius={[8, 8, 0, 0]}>
+                      {packageData.map((entry, index) => (
+                        <Cell key={`pkg-${entry.range}`} fill={PACKAGE_COLORS[index % PACKAGE_COLORS.length]} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </Grid>
 
-          {/* Bar Chart */}
-          <Card sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), mb: 3 }}>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={allDepartmentsComparison}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="department" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="placementPercentage" fill="#8884d8" name="Placement %" />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
+          <Grid size={{ xs: 12, lg: 6 }}>
+            <Card
+              elevation={0}
+              sx={{
+                ...elevatedSurfaceStyle(theme),
+                ...interactiveLiftStyle(theme),
+                borderRadius: 3,
+                height: '100%',
+              }}
+            >
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Student Status Mix</Typography>
+                    <Typography variant="body2" color="text.secondary">Placement progress across department students.</Typography>
+                  </Box>
+                  <TrendingUpIcon color="primary" />
+                </Box>
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Tooltip />
+                    <Legend />
+                    <Pie
+                      data={statusData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={65}
+                      outerRadius={105}
+                      paddingAngle={3}
+                    >
+                      {statusData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </Grid>
 
-          {/* Comparison Table */}
-          <TableContainer component={Paper} sx={{ ...elevatedSurfaceStyle(theme) }}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell><strong>Department</strong></TableCell>
-                  <TableCell align="center"><strong>Total Students</strong></TableCell>
-                  <TableCell align="center"><strong>Placed</strong></TableCell>
-                  <TableCell align="center"><strong>Placement %</strong></TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {allDepartmentsComparison?.map((dept) => (
-                  <TableRow 
-                    key={dept.department}
-                    sx={{
-                      backgroundColor: dept.department === myDepartment?.name 
-                        ? (theme) => theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.1)' : 'rgba(27, 54, 93, 0.05)'
-                        : 'transparent',
-                      '&:hover': {
-                        backgroundColor: (theme) => theme.palette.mode === 'dark' 
-                          ? 'rgba(255, 255, 255, 0.05)' 
-                          : 'rgba(0, 0, 0, 0.02)'
-                      }
-                    }}
-                  >
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        {dept.department}
-                        {dept.department === myDepartment?.name && (
-                          <Chip label="Your Dept" size="small" color="primary" />
-                        )}
-                      </Box>
-                    </TableCell>
-                    <TableCell align="center"><strong>{dept.totalStudents}</strong></TableCell>
-                    <TableCell align="center"><strong>{dept.placedStudents}</strong></TableCell>
-                    <TableCell align="center">
-                      <Chip
-                        label={`${dept.placementPercentage}%`}
-                        size="small"
-                        color={dept.placementPercentage >= 60 ? 'success' : dept.placementPercentage >= 40 ? 'warning' : 'error'}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Box>
-      )}
-    </Box>
+          <Grid size={{ xs: 12, lg: 6 }}>
+            <Card
+              elevation={0}
+              sx={{
+                ...elevatedSurfaceStyle(theme),
+                ...interactiveLiftStyle(theme),
+                borderRadius: 3,
+                height: '100%',
+              }}
+            >
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Top Recruiters</Typography>
+                    <Typography variant="body2" color="text.secondary">Companies drawing the most department applications.</Typography>
+                  </Box>
+                  <BusinessIcon color="primary" />
+                </Box>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={recruiterData} layout="vertical" margin={{ left: 16 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" allowDecimals={false} />
+                    <YAxis type="category" dataKey="company" width={140} />
+                    <Tooltip cursor={false} />
+                    <Bar dataKey="studentsApplied" radius={[0, 8, 8, 0]} fill="#2563eb" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </Grid>
+
+          <Grid size={{ xs: 12, lg: 6 }}>
+            <Card
+              elevation={0}
+              sx={{
+                ...elevatedSurfaceStyle(theme),
+                ...interactiveLiftStyle(theme),
+                borderRadius: 3,
+                height: '100%',
+              }}
+            >
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Department Benchmark</Typography>
+                    <Typography variant="body2" color="text.secondary">Placement percentage across departments, ranked top to bottom.</Typography>
+                  </Box>
+                  <AssessmentIcon color="primary" />
+                </Box>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={benchmarkData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="department" />
+                    <YAxis />
+                    <Tooltip cursor={false} />
+                    <Legend />
+                    <Bar dataKey="placementPercentage" name="Placement %" radius={[8, 8, 0, 0]}>
+                      {benchmarkData.map((entry) => (
+                        <Cell
+                          key={entry.department}
+                          fill={entry.department === myDepartment.name ? '#0f766e' : '#94a3b8'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          </Grid>
+        </Grid>
+      </Box>
     </Box>
   );
 }

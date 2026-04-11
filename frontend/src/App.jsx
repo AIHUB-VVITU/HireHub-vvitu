@@ -34,15 +34,13 @@ import DriveDetail from './pages/DriveDetail';
 import ProfileView from './pages/students/profile/ProfileView';
 import MyApplications from './pages/students/applications/MyApplications';
 import ApplicationDetail from './pages/ApplicationDetail';
-import DocumentLibrary from './pages/students/documents/DocumentLibrary';
-import NotificationCenter from './pages/students/notifications/NotificationCenter';
 import AnalyticsPage from './pages/Analytics';
-import SupportDirectory from './pages/SupportDirectory';
 import NotFound from './pages/NotFound';
 
 // Components
 import ErrorBoundary from './components/common/ErrorBoundary';
 import ProtectedRoute from './components/common/ProtectedRoute';
+import GlobalWheelBackground from './components/common/GlobalWheelBackground';
 
 // Layout
 import MainLayout from './components/layout/MainLayout';
@@ -112,6 +110,8 @@ function App() {
                   },
                 }}
               />
+
+              <GlobalWheelBackground />
 
               <Routes>
                 {/* ---------- Public ---------- */}

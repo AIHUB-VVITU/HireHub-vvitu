@@ -17,7 +17,10 @@ placement_contacts = db.placement_contacts
 # INTERNAL HELPERS
 # -----------------------------------------
 def normalize_status(status: str) -> str:
+    raw = str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
     mapping = {
+        "pending": "applied",
+        "in_review": "applied",
         "applied": "applied",
         "shortlisted": "shortlisted",
         "interview_scheduled": "interview",
@@ -26,7 +29,7 @@ def normalize_status(status: str) -> str:
         "rejected": "rejected",
         "withdrawn": "withdrawn"
     }
-    return mapping.get(status, status)
+    return mapping.get(raw, raw)
 
 
 def serialize_application(app, drive=None):
@@ -105,15 +108,15 @@ def get_my_applications(payload=Depends(student_auth)):
 def get_application_stats(payload=Depends(student_auth)):
     email = payload["email"]
     apps = list(applications.find({"email": email}))
+    normalized_statuses = [normalize_status(a.get("status", "applied")) for a in apps]
 
     return {
         "total": len(apps),
-        "applied": len([a for a in apps if a["status"] == "applied"]),
-        "shortlisted": len([a for a in apps if a["status"] == "shortlisted"]),
-        # ✅ fixed interview status
-        "interview": len([a for a in apps if a["status"] == "interview"]),
-        "selected": len([a for a in apps if a["status"] == "selected"]),
-        "rejected": len([a for a in apps if a["status"] == "rejected"])
+        "applied": len([s for s in normalized_statuses if s == "applied"]),
+        "shortlisted": len([s for s in normalized_statuses if s == "shortlisted"]),
+        "interview": len([s for s in normalized_statuses if s == "interview"]),
+        "selected": len([s for s in normalized_statuses if s == "selected"]),
+        "rejected": len([s for s in normalized_statuses if s == "rejected"])
     }
 
 
@@ -396,7 +399,7 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
     
     def map_round_result(result: str, app_status: str) -> str:
         value = str(result or "").lower()
-        status_value = str(app_status or "").lower()
+        status_value = normalize_status(app_status)
 
         if value == "selected":
             return "Selected"
@@ -417,10 +420,41 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
             return "Withdrawn"
         return "Appeared"
     
+    current_student_email = str(payload.get("email", "")).lower()
+    current_student_app = next(
+        (app for app in all_apps if str(app.get("email", "")).lower() == current_student_email),
+        None,
+    )
+
+    def get_completed_steps_from_status(status: str, total_rounds: int) -> int:
+        value = normalize_status(status)
+        if value in {"withdrawn"}:
+            return 0
+        if value in {"applied", "pending"}:
+            return 1
+        if value in {"shortlisted"}:
+            return min(2, total_rounds)
+        if value in {"interview", "interview_scheduled"}:
+            return min(3, total_rounds)
+        if value in {"selected", "rejected"}:
+            return total_rounds
+        return 1
+
+    total_rounds = len(selection_process)
+
     # Build candidate lists for each round
     rounds_data = []
     for round_idx, stage_name in enumerate(selection_process):
         round_candidates = []
+        current_student_info = {
+            "isListed": False,
+            "status": None,
+            "reachedByOverallStatus": False,
+        }
+
+        if current_student_app:
+            completed_steps = get_completed_steps_from_status(current_student_app.get("status"), total_rounds)
+            current_student_info["reachedByOverallStatus"] = completed_steps > round_idx
         
         for app in all_apps:
             app_status = app.get("status", "applied")
@@ -433,34 +467,47 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
             )
 
             if progress_for_round:
+                is_current_student = str(app.get("email", "")).lower() == current_student_email
+                mapped_status = map_round_result(progress_for_round.get("result"), app_status)
                 student = {
                     "sNo": len(round_candidates) + 1,
                     "regdNo": app.get("rollno", "N/A"),
                     "name": app.get("studentName", "Unknown"),
                     "branch": app.get("branch", "N/A"),
-                    "status": map_round_result(progress_for_round.get("result"), app_status),
+                    "status": mapped_status,
                     "email": app.get("email"),
+                    "isCurrentStudent": is_current_student,
                 }
+                if is_current_student:
+                    current_student_info["isListed"] = True
+                    current_student_info["status"] = mapped_status
                 round_candidates.append(student)
                 continue
 
             # Fallback for legacy applications without roundProgress
             if round_idx == 0 and app_status not in {"withdrawn"}:
+                is_current_student = str(app.get("email", "")).lower() == current_student_email
+                mapped_status = map_round_result("appeared", app_status)
                 student = {
                     "sNo": len(round_candidates) + 1,
                     "regdNo": app.get("rollno", "N/A"),
                     "name": app.get("studentName", "Unknown"),
                     "branch": app.get("branch", "N/A"),
-                    "status": map_round_result("appeared", app_status),
+                    "status": mapped_status,
                     "email": app.get("email"),
+                    "isCurrentStudent": is_current_student,
                 }
+                if is_current_student:
+                    current_student_info["isListed"] = True
+                    current_student_info["status"] = mapped_status
                 round_candidates.append(student)
         
         rounds_data.append({
             "roundIndex": round_idx,
             "roundName": stage_name,
             "totalCandidates": len(round_candidates),
-            "candidates": round_candidates
+            "candidates": round_candidates,
+            "currentStudent": current_student_info,
         })
     
     return {

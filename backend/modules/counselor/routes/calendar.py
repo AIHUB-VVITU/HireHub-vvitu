@@ -7,6 +7,8 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from datetime import datetime, timedelta
 from bson import ObjectId
+from datetime import timezone
+import re
 
 from shared.core.database import db
 from shared.middleware.auth import require_counselor
@@ -18,6 +20,59 @@ counselor_events = db["counselor_events"]
 calendar_events = db["calendar_events"]
 profiles = db["profiles"]
 users = db["users"]
+applications = db["applications"]
+drives = db["drives"]
+
+
+def normalize_status(status: str) -> str:
+    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
+def parse_datetime(value):
+    def to_naive_utc(dt: datetime) -> datetime:
+        if dt.tzinfo is not None and dt.utcoffset() is not None:
+            return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
+
+    if isinstance(value, datetime):
+        return to_naive_utc(value)
+    if value is None:
+        return None
+
+    text = str(value).strip()
+    if not text:
+        return None
+
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return to_naive_utc(parsed)
+    except Exception:
+        return None
+
+
+def is_within_range(value, start_date: Optional[datetime], end_date: Optional[datetime]) -> bool:
+    when = parse_datetime(value)
+    if not when:
+        return False
+    if start_date and when < start_date:
+        return False
+    if end_date and when > end_date:
+        return False
+    return True
+
+
+def build_application_match_query(email: str):
+    normalized = str(email or "").strip().lower()
+    if not normalized:
+        return {"email": "__missing__"}
+    return {
+        "$or": [
+            {"email": normalized},
+            {"studentEmail": normalized},
+            {"email": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+            {"studentEmail": {"$regex": f"^{re.escape(normalized)}$", "$options": "i"}},
+        ]
+    }
 
 
 @router.get("/events")
@@ -32,29 +87,101 @@ async def get_counselor_events(
     """
     try:
         counselor_id = current_user.get("sub")
-
-        # Build query
-        query = {
-            "counselorId": counselor_id,
-            "eventType": {"$in": ["session", "meeting", "blocked"]}
-        }
+        counselor_email = current_user.get("email")
 
         # Add date range filter if provided
-        if start_date and end_date:
-            query["startTime"] = {
-                "$gte": datetime.fromisoformat(start_date),
-                "$lte": datetime.fromisoformat(end_date)
-            }
+        start_dt = parse_datetime(start_date) if start_date else None
+        end_dt = parse_datetime(end_date) if end_date else None
 
-        # Fetch events
-        events = list(calendar_events.find(query).sort("startTime", 1))
+        counselor = users.find_one({"_id": ObjectId(counselor_id)})
+        assigned_emails = counselor.get("assignedStudents", []) if counselor else []
+        assigned_emails = [str(e).strip().lower() for e in assigned_emails if str(e).strip()]
+
+        # Add derived student interview/deadline events from applications.
+        derived_events = []
+        drive_cache = {}
+        for student_email in assigned_emails:
+            student_apps = list(applications.find(build_application_match_query(student_email)).sort("appliedDate", -1))
+            for app in student_apps:
+                drive = None
+                drive_id = app.get("driveId")
+                if drive_id:
+                    drive_key = str(drive_id)
+                    if drive_key in drive_cache:
+                        drive = drive_cache[drive_key]
+                    else:
+                        try:
+                            drive = drives.find_one({"_id": ObjectId(drive_id)})
+                        except Exception:
+                            drive = None
+                        drive_cache[drive_key] = drive
+
+                company_name = (
+                    app.get("companyName")
+                    or app.get("company")
+                    or (drive or {}).get("company")
+                    or (drive or {}).get("companyName")
+                    or "Placement"
+                )
+                status_value = normalize_status(app.get("status"))
+                student_name = app.get("studentName") or student_email
+
+                if status_value in {"interview", "interview_scheduled", "interviewed"}:
+                    interview_time = (
+                        app.get("interviewDate")
+                        or (drive or {}).get("interviewDate")
+                        or app.get("appliedDate")
+                    )
+                    if is_within_range(interview_time, start_dt, end_dt):
+                        dt = parse_datetime(interview_time)
+                        if dt:
+                            derived_events.append({
+                                "_id": f"derived-interview-{str(app.get('_id'))}",
+                                "title": f"Interview Update - {company_name}",
+                                "description": f"{student_name} is in interview stage",
+                                "eventType": "interview",
+                                "type": "interview",
+                                "companyName": company_name,
+                                "startTime": dt,
+                                "endTime": dt,
+                                "studentEmail": student_email,
+                                "studentName": student_name,
+                                "driveId": str(drive_id) if drive_id else None,
+                                "source": "application",
+                            })
+
+                deadline_time = (drive or {}).get("lastDate") or (drive or {}).get("deadline")
+                if deadline_time and is_within_range(deadline_time, start_dt, end_dt):
+                    dt = parse_datetime(deadline_time)
+                    if dt:
+                        derived_events.append({
+                            "_id": f"derived-deadline-{str(app.get('_id'))}",
+                            "title": f"Application Deadline - {company_name}",
+                            "description": f"Deadline relevant for {student_name}",
+                            "eventType": "deadline",
+                            "type": "deadline",
+                            "companyName": company_name,
+                            "startTime": dt,
+                            "endTime": dt,
+                            "studentEmail": student_email,
+                            "studentName": student_name,
+                            "driveId": str(drive_id) if drive_id else None,
+                            "source": "application",
+                        })
+
+        deduped = {}
+        for event in derived_events:
+            event_id = str(event.get("_id"))
+            if event_id:
+                deduped[event_id] = event
+        events = sorted(deduped.values(), key=lambda e: parse_datetime(e.get("startTime")) or datetime.max)
 
         # Convert ObjectId to string
         for event in events:
-            event["_id"] = str(event["_id"])
-            if "studentId" in event and event["studentId"]:
+            event["_id"] = str(event.get("_id"))
+            if "studentId" in event and event.get("studentId"):
                 # Get student details
-                student = profiles.find_one({"_id": ObjectId(event["studentId"])})
+                student = profiles.find_one({"_id": ObjectId(event.get("studentId"))})
                 if student:
                     event["studentName"] = f"{student.get('firstName', '')} {student.get('lastName', '')}"
                     event["studentEmail"] = student.get("email", "")
@@ -325,9 +452,16 @@ async def get_assigned_students(
     try:
         counselor_id = current_user.get("sub")
 
+        counselor = users.find_one({"_id": ObjectId(counselor_id)})
+        assigned_emails = counselor.get("assignedStudents", []) if counselor else []
+        assigned_emails = [str(e).strip().lower() for e in assigned_emails if str(e).strip()]
+
         # Get assigned students
         students = list(profiles.find({
-            "counselorId": counselor_id
+            "$or": [
+                {"counselorId": counselor_id},
+                {"email": {"$in": assigned_emails}},
+            ]
         }).sort("firstName", 1))
 
         # Format for dropdown

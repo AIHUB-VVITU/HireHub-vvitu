@@ -5,22 +5,14 @@ import {
   Paper,
   Typography,
   Button,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   TextField,
-  MenuItem,
   Chip,
   CircularProgress,
   Alert,
   ToggleButtonGroup,
   ToggleButton,
-  FormControlLabel,
-  Switch,
-  Tabs,
-  Tab,
+  Stack,
+  Collapse,
   useTheme,
   InputAdornment
 } from '@mui/material';
@@ -28,17 +20,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Today,
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
   CalendarMonth,
-  ViewWeek,
   ViewDay,
-  List as ListIcon,
   Person as PersonIcon,
-  VideoCall as VideoCallIcon,
   LocationOn as LocationOnIcon,
   Search,
+  FilterList,
   Event as EventIcon,
   ExpandMore as ExpandMoreIcon,
   ExpandLess as ExpandLessIcon
@@ -50,18 +37,15 @@ import {
   pageBackgroundStyle,
   heroSectionStyle,
   elevatedSurfaceStyle,
-  interactiveLiftStyle,
   SPACING,
   BORDERS,
   TYPOGRAPHY_SCALE
 } from '../../theme/designSystem';
 import {
   getCounselorEvents,
-  createCounselorEvent,
-  updateCounselorEvent,
-  deleteCounselorEvent,
-  getCounselorCalendarStudents
 } from '../../services/counselorService';
+import CalendarGrid from '../../components/calendar/CalendarGrid';
+import EventsList from '../../components/calendar/EventsList';
 
 export default function CounselorCalendar() {
   const theme = useTheme();
@@ -69,33 +53,25 @@ export default function CounselorCalendar() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [events, setEvents] = useState([]);
-  const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState(null);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTypes, setSelectedTypes] = useState(['all']);
+  const [selectedTypes, setSelectedTypes] = useState(['All']);
+  const [showFilters, setShowFilters] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
-
-  // Form state
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    eventType: 'session',
-    startTime: '',
-    endTime: '',
-    location: '',
-    isOnline: false,
-    meetingLink: '',
-    studentId: '',
-    notes: ''
-  });
 
   useEffect(() => {
     fetchEvents();
-    fetchStudents();
-  }, [currentDate]);
+  }, [currentDate, view]);
+
+  const normalizeEventType = (rawType) => {
+    const value = String(rawType || '').toLowerCase().trim();
+    if (value === 'interview' || value === 'session') return 'Interview';
+    if (value === 'deadline' || value === 'blocked') return 'Deadline';
+    if (value === 'announcement' || value === 'important') return 'Announcement';
+    if (value === 'drive' || value === 'meeting') return 'Drive';
+    return 'Announcement';
+  };
 
   const fetchEvents = async () => {
     setLoading(true);
@@ -118,7 +94,12 @@ export default function CounselorCalendar() {
         end_date: endDate.toISOString()
       });
 
-      setEvents(data.events || []);
+      const normalizedEvents = Array.isArray(data.events) ? data.events.map((event) => ({
+        ...event,
+        type: normalizeEventType(event.eventType || event.type),
+      })) : [];
+
+      setEvents(normalizedEvents);
     } catch (error) {
       console.error('Error fetching events:', error);
       toast.error('Failed to load calendar events');
@@ -127,109 +108,41 @@ export default function CounselorCalendar() {
     }
   };
 
-  const fetchStudents = async () => {
-    try {
-      const data = await getCounselorCalendarStudents();
-      setStudents(data.students || []);
-    } catch (error) {
-      console.error('Error fetching students:', error);
-    }
-  };
-
-  const handleCreateEvent = async () => {
-    try {
-      // Validate required fields
-      if (!formData.title || !formData.startTime || !formData.endTime) {
-        toast.error('Please fill in all required fields');
-        return;
-      }
-
-      if (selectedEvent) {
-        await updateCounselorEvent(selectedEvent._id, formData);
-        toast.success('Event updated successfully');
-      } else {
-        await createCounselorEvent(formData);
-        toast.success('Event created successfully');
-      }
-
-      setDialogOpen(false);
-      resetForm();
-      fetchEvents();
-    } catch (error) {
-      console.error('Error saving event:', error);
-      toast.error(error.message || 'Failed to save event');
-    }
-  };
-
-  const handleDeleteEvent = async (eventId) => {
-    if (!window.confirm('Are you sure you want to delete this event?')) return;
-
-    try {
-      await deleteCounselorEvent(eventId);
-      toast.success('Event deleted successfully');
-      fetchEvents();
-    } catch (error) {
-      console.error('Error deleting event:', error);
-      toast.error('Failed to delete event');
-    }
-  };
-
-  const handleEditEvent = (event) => {
-    setSelectedEvent(event);
-    setFormData({
-      title: event.title,
-      description: event.description || '',
-      eventType: event.eventType,
-      startTime: format(parseISO(event.startTime), "yyyy-MM-dd'T'HH:mm"),
-      endTime: format(parseISO(event.endTime), "yyyy-MM-dd'T'HH:mm"),
-      location: event.location || '',
-      isOnline: event.isOnline || false,
-      meetingLink: event.meetingLink || '',
-      studentId: event.studentId || '',
-      notes: event.notes || ''
-    });
-    setDialogOpen(true);
-  };
-
-  const resetForm = () => {
-    setSelectedEvent(null);
-    setFormData({
-      title: '',
-      description: '',
-      eventType: 'session',
-      startTime: '',
-      endTime: '',
-      location: '',
-      isOnline: false,
-      meetingLink: '',
-      studentId: '',
-      notes: ''
-    });
-  };
 
   const getEventColor = (eventType) => {
     const colors = {
-      session: 'primary',
-      meeting: 'secondary',
-      blocked: 'error'
+      Interview: 'success',
+      Deadline: 'error',
+      Announcement: 'warning',
+      Drive: 'primary'
     };
     return colors[eventType] || 'default';
   };
 
+  const getEventTypeLabel = (eventType) => {
+    const labels = {
+      Interview: 'Interview',
+      Deadline: 'Deadline',
+      Announcement: 'Announcement',
+      Drive: 'Drive'
+    };
+    return labels[eventType] || 'Event';
+  };
+
   const handleTypeToggle = (type) => {
-    if (type === 'all') {
-      setSelectedTypes(['all']);
+    if (type === 'All') {
+      setSelectedTypes(['All']);
     } else {
       const newTypes = selectedTypes.includes(type)
         ? selectedTypes.filter(t => t !== type)
-        : [...selectedTypes.filter(t => t !== 'all'), type];
-      setSelectedTypes(newTypes.length === 0 ? ['all'] : newTypes);
+        : [...selectedTypes.filter(t => t !== 'All'), type];
+      setSelectedTypes(newTypes.length === 0 ? ['All'] : newTypes);
     }
   };
 
   // Filter events based on search and type
   const filteredEvents = events.filter(event => {
-    const typeMatch = selectedTypes.includes('all') || selectedTypes.includes(event.eventType);
+    const typeMatch = selectedTypes.includes('All') || selectedTypes.includes(event.type);
     const searchMatch = !searchQuery ||
       event.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       event.studentName?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -307,12 +220,8 @@ export default function CounselorCalendar() {
                           key={idx}
                           label={event.title}
                           size="small"
-                          color={getEventColor(event.eventType)}
+                          color={getEventColor(event.type)}
                           sx={{ mb: 0.75, width: '100%', justifyContent: 'flex-start', fontSize: '0.75rem' }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleEditEvent(event);
-                          }}
                         />
                       ))}
                       {dayEvents.length > 4 && (
@@ -362,7 +271,7 @@ export default function CounselorCalendar() {
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <Box sx={{ flex: 1 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <Chip label={event.eventType} size="small" color={getEventColor(event.eventType)} />
+                      <Chip label={getEventTypeLabel(event.type)} size="small" color={getEventColor(event.type)} />
                     <Typography variant="h6">{event.title}</Typography>
                   </Box>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
@@ -384,18 +293,10 @@ export default function CounselorCalendar() {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                       <VideoCallIcon fontSize="small" />
                       <Typography variant="body2" component="a" href={event.meetingLink} target="_blank">
-                        Join Meeting
+                        Open Link
                       </Typography>
                     </Box>
                   )}
-                </Box>
-                <Box>
-                  <IconButton size="small" onClick={() => handleEditEvent(event)} aria-label="Edit event">
-                    <EditIcon />
-                  </IconButton>
-                  <IconButton size="small" onClick={() => handleDeleteEvent(event._id)} aria-label="Delete event">
-                    <DeleteIcon />
-                  </IconButton>
                 </Box>
               </Box>
             </Paper>
@@ -415,161 +316,101 @@ export default function CounselorCalendar() {
 
   return (
     <Box sx={pageBackgroundStyle(theme)}>
-      {/* Hero Section */}
-      <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              <Box
-                sx={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.2)' : 'rgba(255, 255, 255, 0.2)',
-                  backdropFilter: 'blur(10px)',
-                  border: theme.palette.mode === 'dark' ? '2px solid rgba(96, 165, 250, 0.3)' : '2px solid rgba(255, 255, 255, 0.3)'
-                }}
-              >
-                <CalendarMonth sx={{ fontSize: 48, color: theme.palette.mode === 'dark' ? '#60A5FA' : '#fff' }} />
+      <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, pb: 6 }}>
+        <Box sx={heroSectionStyle(theme)}>
+          <Box sx={{ position: 'relative', zIndex: 1 }}>
+            <Box
+              sx={{
+                display: { xs: 'flex', lg: 'grid' },
+                flexDirection: { xs: 'column', lg: 'unset' },
+                gridTemplateColumns: { lg: 'minmax(0, 1fr) 340px' },
+                alignItems: { xs: 'stretch', lg: 'start' },
+                gap: 3,
+                mb: 2,
+              }}
+            >
+              <Box sx={{ flex: 1, width: '100%' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                  <Box
+                    sx={{
+                      width: 80,
+                      height: 80,
+                      borderRadius: '50%',
+                      background: theme.palette.mode === 'dark'
+                        ? 'rgba(96, 165, 250, 0.2)'
+                        : 'rgba(255, 255, 255, 0.25)',
+                      backdropFilter: 'blur(10px)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: theme.palette.mode === 'dark'
+                        ? '2px solid rgba(96, 165, 250, 0.3)'
+                        : '2px solid rgba(255, 255, 255, 0.3)',
+                      boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)'
+                    }}
+                  >
+                    <CalendarMonth sx={{ fontSize: 40, color: '#fff' }} />
+                  </Box>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 0.5 }}>
+                      Counselor Calendar
+                    </Typography>
+                    <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)' }}>
+                      Track student-linked events and placement milestones.
+                    </Typography>
+                  </Box>
+                </Box>
               </Box>
-              <Box>
-                <Typography
-                  variant="h3"
-                  sx={{
-                    fontWeight: 800,
-                    color: theme.palette.mode === 'dark' ? '#fff' : '#fff',
-                    textShadow: theme.palette.mode === 'dark' ? '0 2px 10px rgba(0,0,0,0.3)' : '0 2px 10px rgba(0,0,0,0.2)',
-                    mb: 1
-                  }}
-                >
-                  Counselor Calendar
-                </Typography>
-                <Typography
-                  variant="h6"
-                  sx={{
-                    color: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.95)',
-                    fontWeight: 400
-                  }}
-                >
-                  Schedule and manage student counseling sessions
-                </Typography>
-              </Box>
-            </Box>
 
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={() => {
-                  resetForm();
-                  setDialogOpen(true);
-                }}
-                aria-label="Create new event"
-                sx={{
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.9)' : 'rgba(255, 255, 255, 0.95)',
-                  color: theme.palette.mode === 'dark' ? '#0A0E1A' : 'primary.main',
-                  borderRadius: 2,
-                  textTransform: 'none',
-                  fontWeight: 700,
-                  px: 3,
-                  '&:hover': {
-                    bgcolor: theme.palette.mode === 'dark' ? '#60A5FA' : '#fff',
-                    transform: 'translateY(-2px)',
-                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.15)'
-                  }
-                }}
-              >
-                New Event
-              </Button>
-
-              {/* View Toggle */}
-              <ToggleButtonGroup
-                value={view}
-                exclusive
-                onChange={(e, newView) => newView && setView(newView)}
-                size="small"
-                sx={{
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(26, 31, 46, 0.6)' : 'rgba(255, 255, 255, 0.9)',
-                  borderRadius: 2,
-                  '& .MuiToggleButton-root': {
-                    color: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.7)' : 'rgba(0, 0, 0, 0.6)',
-                    border: 'none',
+              <Box sx={{ width: '100%', maxWidth: { xs: '100%', lg: 360 }, display: 'flex', justifyContent: 'flex-end', gap: 1.5, flexWrap: 'wrap' }}>
+                <ToggleButtonGroup
+                  value={view}
+                  exclusive
+                  onChange={(e, newView) => newView && setView(newView)}
+                  size="small"
+                  sx={{
+                    bgcolor: 'rgba(255, 255, 255, 0.88)',
                     borderRadius: 2,
-                    fontWeight: 600,
-                    '&.Mui-selected': {
-                      bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.3)' : 'rgba(102, 126, 234, 0.15)',
-                      color: theme.palette.mode === 'dark' ? '#60A5FA' : '#667eea'
+                    '& .MuiToggleButton-root': {
+                      color: 'rgba(0, 0, 0, 0.6)',
+                      border: 'none',
+                      borderRadius: 2,
+                      fontWeight: 600,
+                      '&.Mui-selected': {
+                        bgcolor: 'rgba(102, 126, 234, 0.15)',
+                        color: '#667eea'
+                      }
                     }
-                  }
-                }}
-              >
-                <ToggleButton value="month">
-                  <CalendarMonth sx={{ mr: 0.5 }} />
-                  Month
-                </ToggleButton>
-                <ToggleButton value="list">
-                  <ListIcon sx={{ mr: 0.5 }} />
-                  List
-                </ToggleButton>
-              </ToggleButtonGroup>
+                  }}
+                >
+                  <ToggleButton value="month">
+                    <CalendarMonth sx={{ mr: 0.5 }} />
+                    Month
+                  </ToggleButton>
+                  <ToggleButton value="list">
+                    <ViewDay sx={{ mr: 0.5 }} />
+                    List
+                  </ToggleButton>
+                </ToggleButtonGroup>
+              </Box>
             </Box>
           </Box>
         </Box>
-      </Box>
 
-      <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, pb: 6 }}>
-        {/* Search and Filters */}
-        <Paper
-          sx={{
-            ...elevatedSurfaceStyle(theme),
-            p: 3,
-            mb: 3,
-            borderRadius: 3,
-          }}
-        >
-          {/* Icon Header */}
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              mb: 3,
-              pb: 2,
-              borderBottom: '1px solid',
-              borderColor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.1)' : 'divider'
-            }}
-          >
-            <Box
-              sx={{
-                p: 1.5,
-                borderRadius: 2,
-                background: theme.palette.mode === 'dark'
-                  ? 'linear-gradient(135deg, rgba(96, 165, 250, 0.2) 0%, rgba(52, 211, 153, 0.2) 100%)'
-                  : 'linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
+        <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3, mb: 3, borderRadius: 3 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3, pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
+            <Box sx={{ p: 1.5, borderRadius: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Search sx={{ fontSize: 28, color: theme.palette.mode === 'dark' ? '#60A5FA' : '#667eea' }} />
             </Box>
             <Box>
-              <Typography variant="h6" sx={{ fontWeight: 700, color: theme.palette.mode === 'dark' ? '#fff' : 'text.primary' }}>
-                Filter Sessions
-              </Typography>
-              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                Search and filter your counseling sessions
-              </Typography>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>Search & Filter Events</Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>Find and organize counselor calendar events</Typography>
             </Box>
           </Box>
 
-          {/* Search Field */}
           <TextField
             fullWidth
-            placeholder="Search sessions or student names..."
+            placeholder="Search events or student names..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             InputProps={{
@@ -588,37 +429,75 @@ export default function CounselorCalendar() {
             }}
           />
 
-          {/* Filter Chips */}
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            <Chip
-              label="All Sessions"
-              onClick={() => handleTypeToggle('all')}
-              color={selectedTypes.includes('all') ? 'primary' : 'default'}
-              variant={selectedTypes.includes('all') ? 'filled' : 'outlined'}
-              size="small"
-            />
-            <Chip
-              label="Sessions"
-              onClick={() => handleTypeToggle('session')}
-              color={selectedTypes.includes('session') ? 'primary' : 'default'}
-              variant={selectedTypes.includes('session') ? 'filled' : 'outlined'}
-              size="small"
-            />
-            <Chip
-              label="Meetings"
-              onClick={() => handleTypeToggle('meeting')}
-              color={selectedTypes.includes('meeting') ? 'primary' : 'default'}
-              variant={selectedTypes.includes('meeting') ? 'filled' : 'outlined'}
-              size="small"
-            />
-            <Chip
-              label="Blocked Time"
-              onClick={() => handleTypeToggle('blocked')}
-              color={selectedTypes.includes('blocked') ? 'primary' : 'default'}
-              variant={selectedTypes.includes('blocked') ? 'filled' : 'outlined'}
-              size="small"
-            />
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              cursor: 'pointer',
+              mb: 1,
+              p: 1.5,
+              borderRadius: 2,
+              bgcolor: theme.palette.mode === 'dark' ? 'rgba(10, 14, 26, 0.4)' : 'grey.50'
+            }}
+            onClick={() => setShowFilters((prev) => !prev)}
+          >
+            <FilterList sx={{ color: theme.palette.mode === 'dark' ? '#60A5FA' : '#667eea' }} />
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+              {showFilters ? 'Hide Filters' : 'Show Filters'}
+            </Typography>
+            {showFilters ? <ExpandLessIcon /> : <ExpandMoreIcon />}
           </Box>
+
+          <Collapse in={showFilters}>
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="caption" sx={{ display: 'block', mb: 1.5, fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase' }}>
+                Event Types:
+              </Typography>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Chip
+                  label="All Items"
+                  onClick={() => handleTypeToggle('All')}
+                  color={selectedTypes.includes('All') ? 'primary' : 'default'}
+                  variant={selectedTypes.includes('All') ? 'filled' : 'outlined'}
+                  size="medium"
+                  sx={{ borderRadius: 2, fontWeight: 600 }}
+                />
+                <Chip
+                  label="Interview"
+                  onClick={() => handleTypeToggle('Interview')}
+                  color={selectedTypes.includes('Interview') ? 'success' : 'default'}
+                  variant={selectedTypes.includes('Interview') ? 'filled' : 'outlined'}
+                  size="medium"
+                  sx={{ borderRadius: 2, fontWeight: 600 }}
+                />
+                <Chip
+                  label="Drive"
+                  onClick={() => handleTypeToggle('Drive')}
+                  color={selectedTypes.includes('Drive') ? 'primary' : 'default'}
+                  variant={selectedTypes.includes('Drive') ? 'filled' : 'outlined'}
+                  size="medium"
+                  sx={{ borderRadius: 2, fontWeight: 600 }}
+                />
+                <Chip
+                  label="Deadline"
+                  onClick={() => handleTypeToggle('Deadline')}
+                  color={selectedTypes.includes('Deadline') ? 'error' : 'default'}
+                  variant={selectedTypes.includes('Deadline') ? 'filled' : 'outlined'}
+                  size="medium"
+                  sx={{ borderRadius: 2, fontWeight: 600 }}
+                />
+                <Chip
+                  label="Announcement"
+                  onClick={() => handleTypeToggle('Announcement')}
+                  color={selectedTypes.includes('Announcement') ? 'warning' : 'default'}
+                  variant={selectedTypes.includes('Announcement') ? 'filled' : 'outlined'}
+                  size="medium"
+                  sx={{ borderRadius: 2, fontWeight: 600 }}
+                />
+              </Stack>
+            </Box>
+          </Collapse>
         </Paper>
 
         {error && (
@@ -627,58 +506,45 @@ export default function CounselorCalendar() {
           </Alert>
         )}
 
-        {/* Two-Column Layout */}
         <Box sx={{ maxWidth: 'lg', mx: 'auto' }}>
           <Grid container spacing={3}>
-            {/* Main Calendar */}
             <Grid size={{ xs: 12, lg: view === 'month' ? 8 : 12 }}>
-              <Paper elevation={0} sx={{ ...elevatedSurfaceStyle(theme), p: 2 }}>
-                {view === 'month' && renderMonthView()}
-                {view === 'list' && renderListView()}
-              </Paper>
+              {view === 'month' && (
+                <CalendarGrid
+                  currentDate={currentDate}
+                  selectedDate={selectedDate}
+                  events={filteredEvents}
+                  onDateClick={setSelectedDate}
+                  onMonthChange={setCurrentDate}
+                />
+              )}
+
+              {view === 'list' && (
+                <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3, borderRadius: 3 }}>
+                  <EventsList events={filteredEvents} selectedDate={selectedDate} />
+                </Paper>
+              )}
             </Grid>
 
-            {/* Sidebar */}
             {view === 'month' && (
               <Grid size={{ xs: 12, lg: 4 }}>
+                <EventsList events={filteredEvents} selectedDate={selectedDate} />
+
                 {upcomingEvents.length > 0 ? (
-                  <Paper
-                    sx={{
-                      ...elevatedSurfaceStyle(theme),
-                      p: 3,
-                      borderRadius: 3,
-                    }}
-                  >
+                  <Paper sx={{ ...elevatedSurfaceStyle(theme), mt: 3, p: 3, borderRadius: 3 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                        <Box
-                          sx={{
-                            p: 1,
-                            borderRadius: 2,
-                            background: theme.palette.mode === 'dark'
-                              ? 'linear-gradient(135deg, rgba(96, 165, 250, 0.2) 0%, rgba(52, 211, 153, 0.2) 100%)'
-                              : 'linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                        >
-                          <EventIcon sx={{ fontSize: 24, color: theme.palette.mode === 'dark' ? '#60A5FA' : '#667eea' }} />
-                        </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        <EventIcon color="primary" />
                         <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                          Upcoming Sessions ({upcomingEvents.length})
+                          Upcoming Events ({upcomingEvents.length})
                         </Typography>
                       </Box>
                       {upcomingEvents.length > 10 && (
                         <Button
                           size="small"
-                          onClick={() => setShowAllUpcoming(!showAllUpcoming)}
+                          onClick={() => setShowAllUpcoming((prev) => !prev)}
                           endIcon={showAllUpcoming ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                          sx={{
-                            borderRadius: 2,
-                            textTransform: 'none',
-                            fontWeight: 600
-                          }}
+                          sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
                         >
                           {showAllUpcoming ? 'Show Less' : 'View All'}
                         </Button>
@@ -687,24 +553,9 @@ export default function CounselorCalendar() {
 
                     <Box sx={{ maxHeight: showAllUpcoming ? 'none' : 600, overflowY: 'auto' }}>
                       {displayedUpcomingEvents.map((event) => (
-                        <Paper
-                          key={event._id}
-                          elevation={0}
-                          sx={{
-                            ...elevatedSurfaceStyle(theme),
-                            ...interactiveLiftStyle(theme),
-                            p: 2,
-                            mb: 2,
-                            cursor: 'pointer',
-                          }}
-                          onClick={() => handleEditEvent(event)}
-                        >
+                        <Paper key={event._id} elevation={0} sx={{ ...elevatedSurfaceStyle(theme), p: 2, mb: 2 }}>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                            <Chip
-                              label={event.eventType}
-                              size="small"
-                              color={getEventColor(event.eventType)}
-                            />
+                            <Chip label={getEventTypeLabel(event.type)} size="small" color={getEventColor(event.type)} />
                             <Typography variant="subtitle2" sx={{ fontWeight: 600, flex: 1 }}>
                               {event.title}
                             </Typography>
@@ -723,17 +574,10 @@ export default function CounselorCalendar() {
                     </Box>
                   </Paper>
                 ) : (
-                  <Paper
-                    sx={{
-                      ...elevatedSurfaceStyle(theme),
-                      p: 3,
-                      borderRadius: 3,
-                      textAlign: 'center',
-                    }}
-                  >
+                  <Paper sx={{ ...elevatedSurfaceStyle(theme), mt: 3, p: 3, borderRadius: 3, textAlign: 'center' }}>
                     <EventIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 1, opacity: 0.5 }} />
                     <Typography variant="body2" color="text.secondary">
-                      No upcoming sessions
+                      No upcoming events
                     </Typography>
                   </Paper>
                 )}
@@ -743,146 +587,6 @@ export default function CounselorCalendar() {
         </Box>
       </Box>
 
-      {/* Event Dialog */}
-      <Dialog
-        open={dialogOpen}
-        onClose={() => {
-          setDialogOpen(false);
-          resetForm();
-        }}
-        maxWidth="sm"
-        fullWidth
-        aria-labelledby="event-dialog-title"
-      >
-        <DialogTitle id="event-dialog-title">
-          {selectedEvent ? 'Edit Event' : 'Create New Event'}
-        </DialogTitle>
-        <DialogContent>
-          <Box sx={{ pt: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <TextField
-              label="Title"
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              fullWidth
-              required
-              aria-label="Event title"
-            />
-
-            <TextField
-              select
-              label="Event Type"
-              value={formData.eventType}
-              onChange={(e) => setFormData({ ...formData, eventType: e.target.value })}
-              fullWidth
-              required
-              aria-label="Event type"
-            >
-              <MenuItem value="session">Counseling Session</MenuItem>
-              <MenuItem value="meeting">Meeting</MenuItem>
-              <MenuItem value="blocked">Blocked Time</MenuItem>
-            </TextField>
-
-            {formData.eventType === 'session' && (
-              <TextField
-                select
-                label="Student"
-                value={formData.studentId}
-                onChange={(e) => setFormData({ ...formData, studentId: e.target.value })}
-                fullWidth
-                aria-label="Select student"
-              >
-                <MenuItem value="">None</MenuItem>
-                {students.map(student => (
-                  <MenuItem key={student.id} value={student.id}>
-                    {student.name} ({student.rollNumber})
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-
-            <TextField
-              label="Start Time"
-              type="datetime-local"
-              value={formData.startTime}
-              onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-              fullWidth
-              required
-              InputLabelProps={{ shrink: true }}
-              aria-label="Event start time"
-            />
-
-            <TextField
-              label="End Time"
-              type="datetime-local"
-              value={formData.endTime}
-              onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-              fullWidth
-              required
-              InputLabelProps={{ shrink: true }}
-              aria-label="Event end time"
-            />
-
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={formData.isOnline}
-                  onChange={(e) => setFormData({ ...formData, isOnline: e.target.checked })}
-                />
-              }
-              label="Online Meeting"
-            />
-
-            {formData.isOnline ? (
-              <TextField
-                label="Meeting Link"
-                value={formData.meetingLink}
-                onChange={(e) => setFormData({ ...formData, meetingLink: e.target.value })}
-                fullWidth
-                placeholder="https://meet.google.com/..."
-                aria-label="Meeting link"
-              />
-            ) : (
-              <TextField
-                label="Location"
-                value={formData.location}
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                fullWidth
-                placeholder="Room 301, Counseling Office"
-                aria-label="Event location"
-              />
-            )}
-
-            <TextField
-              label="Description"
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              fullWidth
-              multiline
-              rows={2}
-              aria-label="Event description"
-            />
-
-            <TextField
-              label="Notes"
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              fullWidth
-              multiline
-              rows={3}
-              placeholder="Private notes (not visible to students)"
-              aria-label="Private notes"
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => { setDialogOpen(false); resetForm(); }}>
-            Cancel
-          </Button>
-          <Button onClick={handleCreateEvent} variant="contained">
-            {selectedEvent ? 'Update' : 'Create'}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

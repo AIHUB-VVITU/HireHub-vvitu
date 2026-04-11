@@ -9,6 +9,8 @@ class DashboardStats(BaseModel):
     activeNotifications: int = 0
     closedNotifications: int = 0
     draftNotifications: int = 0
+    approvedNotifications: int = 0
+    rejectedNotifications: int = 0
     totalApplications: int = 0
     pendingApplications: int = 0
     shortlistedApplications: int = 0

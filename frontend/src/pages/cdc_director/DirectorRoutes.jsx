@@ -12,9 +12,9 @@ export default function DirectorRoutes() {
   return (
     <Routes>
       <Route path="dashboard" element={<DashboardHome />} />
-      <Route path="statistics" element={<Statistics />} />
       <Route path="manage-students" element={<ManageStudents />} />
       <Route path="manage-staff" element={<ManageStaff />} />
+      <Route path="statistics" element={<Statistics />} />
       <Route path="pending-approvals" element={<PendingApprovals />} />
       <Route path="alumni-talks" element={<AlumniTalksPublic />} />
 

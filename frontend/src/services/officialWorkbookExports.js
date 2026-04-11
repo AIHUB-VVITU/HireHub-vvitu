@@ -1,0 +1,1192 @@
+import ExcelJS from 'exceljs';
+import { fetchClient } from './apiClient';
+import { getDepartmentStudents, getStudentDetails as getHodStudentDetails, getHODStudentRoundResults } from './hodService';
+import { getAssignedStudents, getStudentDetails as getCounselorStudentDetails, getCounselorStudentRoundResults } from './counselorService';
+import { getChildProfile, getChildApplications, getChildApplicationRoundResults } from './parentService';
+import {
+  getDashboardStats,
+  getRecentNotifications,
+  getRecentApplications,
+  getCompanyStats,
+  getEligibilityStats,
+  getCDCAnalyticsOverview,
+} from './dashboardService';
+import { getDrives, getCDCDashboard } from './cdcService';
+import {
+  getDirectorDashboardOverview,
+  getDirectorStudents,
+  getDirectorStaff,
+  getDirectorRecentApplications,
+  getDirectorRecentActivity,
+  getPendingApprovals,
+} from './directorDashboardService';
+import { getAlumniProfile, getMyPosts, getMyPostAnalytics } from './alumniService';
+
+const safeText = (value) => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+};
+
+const safeNumber = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const safeValue = (value) => {
+  if (value === null || value === undefined || value === '') return 'N/A';
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+};
+
+const pickArray = (...candidates) => {
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate;
+  }
+  return [];
+};
+
+const normalizeListResponse = (response, keys = []) => {
+  const fromRoot = pickArray(response);
+  if (fromRoot.length > 0) return fromRoot;
+
+  const fromData = pickArray(response?.data);
+  if (fromData.length > 0) return fromData;
+
+  for (const key of keys) {
+    const list = pickArray(response?.[key], response?.data?.[key]);
+    if (list.length > 0) return list;
+  }
+
+  return [];
+};
+
+const normalizeObjectResponse = (response) => {
+  if (response && typeof response === 'object' && !Array.isArray(response)) {
+    if (response.data && typeof response.data === 'object' && !Array.isArray(response.data)) {
+      return response.data;
+    }
+    return response;
+  }
+  return {};
+};
+
+const jsonText = (value) => {
+  if (value === null || value === undefined) return '';
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+};
+
+const toArray = (value) => (Array.isArray(value) ? value : []);
+
+const displayName = (value) => {
+  const first = safeText(value?.firstName);
+  const last = safeText(value?.lastName);
+  const full = `${first} ${last}`.trim();
+  return full || safeText(value?.name) || 'N/A';
+};
+
+const sanitizeFilePart = (value) => {
+  const text = safeText(value).replace(/[^a-zA-Z0-9-_ ]/g, '').trim();
+  return text.replace(/\s+/g, '_') || 'export';
+};
+
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+
+const triggerBrowserDownload = (blob, fileName) => {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 30000);
+};
+
+const createWorkbook = () => {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'HireHub';
+  workbook.created = new Date();
+  return workbook;
+};
+
+const finalizeWorkbook = async (workbook, filePrefix, title) => {
+  const buffer = await workbook.xlsx.writeBuffer();
+  const fileName = `${sanitizeFilePart(filePrefix)}_${sanitizeFilePart(title)}_${stamp()}.xlsx`;
+  triggerBrowserDownload(
+    new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    fileName
+  );
+  return { fileName };
+};
+
+const styleTitleRow = (row) => {
+  row.font = { bold: true, size: 16 };
+  row.alignment = { horizontal: 'left', vertical: 'middle' };
+};
+
+const styleHeaderRow = (row) => {
+  row.font = { bold: true };
+  row.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+};
+
+const addSummarySheet = (workbook, { title, roleLabel, exportedAt, sections = [] }) => {
+  const sheet = workbook.addWorksheet('Summary');
+  sheet.mergeCells('A1:B1');
+  sheet.getCell('A1').value = title;
+  styleTitleRow(sheet.getRow(1));
+
+  sheet.addRow([]);
+  sheet.addRow(['Field', 'Value']);
+  styleHeaderRow(sheet.getRow(3));
+
+  const rows = [
+    ['Generated By', roleLabel],
+    ['Generated At', exportedAt],
+  ];
+
+  sections.forEach((section) => {
+    rows.push(['', '']);
+    rows.push([section.label, section.value]);
+  });
+
+  rows.forEach((row) => sheet.addRow(row));
+  sheet.columns = [{ width: 28 }, { width: 90 }];
+  return sheet;
+};
+
+const addKeyValueSheet = (workbook, sheetName, title, sections) => {
+  const sheet = workbook.addWorksheet(sheetName);
+  sheet.mergeCells('A1:B1');
+  sheet.getCell('A1').value = title;
+  styleTitleRow(sheet.getRow(1));
+
+  let currentRow = 3;
+  sheet.getCell(`A${currentRow}`).value = 'Field';
+  sheet.getCell(`B${currentRow}`).value = 'Value';
+  styleHeaderRow(sheet.getRow(currentRow));
+  currentRow += 1;
+
+  sections.forEach((section) => {
+    if (section.heading) {
+      sheet.mergeCells(`A${currentRow}:B${currentRow}`);
+      sheet.getCell(`A${currentRow}`).value = section.heading;
+      sheet.getRow(currentRow).font = { bold: true };
+      currentRow += 1;
+    }
+
+    toArray(section.rows).forEach(([label, value]) => {
+      sheet.getCell(`A${currentRow}`).value = safeText(label);
+      sheet.getCell(`B${currentRow}`).value = safeValue(value);
+      currentRow += 1;
+    });
+
+    currentRow += 1;
+  });
+
+  sheet.columns = [{ width: 34 }, { width: 90 }];
+  return sheet;
+};
+
+const addTableSheet = (workbook, sheetName, title, columns, rows) => {
+  const sheet = workbook.addWorksheet(sheetName);
+  const columnCount = Math.max(columns.length, 1);
+  sheet.mergeCells(1, 1, 1, columnCount);
+  sheet.getCell(1, 1).value = title;
+  styleTitleRow(sheet.getRow(1));
+
+  sheet.addRow([]);
+  const headerRow = sheet.addRow(columns.map((column) => column.header));
+  styleHeaderRow(headerRow);
+
+  if (rows.length === 0) {
+    const noDataRow = sheet.addRow(columns.map((_, index) => (index === 0 ? 'No data available' : '')));
+    noDataRow.eachCell((cell) => {
+      cell.font = { italic: true };
+    });
+  } else {
+    rows.forEach((row) => {
+      sheet.addRow(columns.map((column) => safeValue(row?.[column.key])));
+    });
+  }
+
+  sheet.columns = columns.map((column) => ({
+    width: column.width || Math.max(14, Math.min(40, String(column.header || column.key || '').length + 6)),
+  }));
+
+  sheet.views = [{ state: 'frozen', ySplit: 3 }];
+  if (rows.length > 0) {
+    sheet.autoFilter = {
+      from: { row: 3, column: 1 },
+      to: { row: 3, column: columnCount },
+    };
+
+    const lastRow = sheet.lastRow?.number || 3;
+    for (let rowNumber = 4; rowNumber <= lastRow; rowNumber += 1) {
+      const row = sheet.getRow(rowNumber);
+      row.eachCell((cell) => {
+        cell.alignment = { vertical: 'top', wrapText: true };
+      });
+    }
+  }
+
+  return sheet;
+};
+
+const buildStudentWorkbookData = async ({ students, fetchStudentDetails, fetchRoundResults }) => {
+  if (typeof fetchStudentDetails !== 'function') {
+    throw new Error('fetchStudentDetails callback is required');
+  }
+
+  const studentRows = [];
+  const contactRows = [];
+  const applicationRows = [];
+  const roundRows = [];
+  const documentRows = [];
+  let processed = 0;
+  let failed = 0;
+
+  for (const item of toArray(students)) {
+    const studentId = item?.id || item?._id;
+    if (!studentId) {
+      failed += 1;
+      continue;
+    }
+
+    try {
+      const detail = await fetchStudentDetails(String(studentId));
+      const profile = detail?.student || item || {};
+      const parent = detail?.parent || {};
+      const counselor = profile?.counselor || item?.counselor || {};
+      const appStats = detail?.applicationStats || {};
+      const applications = toArray(detail?.applications);
+      const documents = toArray(detail?.profileDocuments);
+
+      studentRows.push({
+        studentId: String(studentId),
+        name: displayName(profile),
+        rollNumber: safeText(profile?.rollNumber || profile?.rollno),
+        email: safeText(profile?.email),
+        phone: safeText(profile?.phone),
+        branch: safeText(profile?.branch || profile?.department),
+        batch: safeText(profile?.batch || profile?.currentYear || profile?.year),
+        cgpa: safeText(profile?.cgpa),
+        placementStatus: safeText(profile?.placementStatus),
+        appliedDrives: safeNumber(appStats?.total || applications.length || 0),
+        counselorName: safeText(counselor?.name),
+        counselorEmail: safeText(counselor?.email),
+        parentName: safeText(parent?.name),
+        parentEmail: safeText(parent?.email),
+      });
+
+      contactRows.push({
+        studentId: String(studentId),
+        name: displayName(profile),
+        parentName: safeText(parent?.name),
+        parentEmail: safeText(parent?.email),
+        parentPhone: safeText(parent?.phone),
+        counselorName: safeText(counselor?.name),
+        counselorEmail: safeText(counselor?.email),
+        counselorPhone: safeText(counselor?.phone),
+      });
+
+      applications.forEach((app) => {
+        applicationRows.push({
+          studentId: String(studentId),
+          name: displayName(profile),
+          applicationId: safeText(app?.id || app?._id),
+          driveId: safeText(app?.driveId),
+          companyName: safeText(app?.companyName || app?.company),
+          role: safeText(app?.role),
+          package: safeText(app?.package),
+          status: safeText(app?.status),
+          appliedDate: safeText(app?.appliedDate || app?.createdAt),
+          applicationJson: jsonText(app),
+        });
+      });
+
+      if (typeof fetchRoundResults === 'function') {
+        for (const app of applications) {
+          const driveId = safeText(app?.driveId).trim();
+          if (!driveId || driveId.toLowerCase() === 'none' || driveId.toLowerCase() === 'null') {
+            continue;
+          }
+
+          try {
+            const roundData = await fetchRoundResults(String(studentId), driveId);
+            const rounds = toArray(roundData?.rounds);
+            const previewCandidates = (candidates) => toArray(candidates)
+              .slice(0, 5)
+              .map((candidate) => `${safeText(candidate?.name)} (${safeText(candidate?.status)})`)
+              .join(' | ');
+
+            if (rounds.length === 0) {
+              roundRows.push({
+                studentId: String(studentId),
+                name: displayName(profile),
+                driveId,
+                company: safeText(roundData?.company || app?.companyName || app?.company),
+                position: safeText(roundData?.position || app?.role),
+                roundIndex: 'N/A',
+                roundName: 'No rounds found',
+                totalCandidates: 0,
+                isListed: 'No',
+                currentStatus: 'N/A',
+                reachedByOverallStatus: 'N/A',
+                candidatesPreview: '',
+                roundJson: jsonText(roundData),
+              });
+            } else {
+              rounds.forEach((round) => {
+                const current = round?.currentStudent || {};
+                roundRows.push({
+                  studentId: String(studentId),
+                  name: displayName(profile),
+                  driveId,
+                  company: safeText(roundData?.company || app?.companyName || app?.company),
+                  position: safeText(roundData?.position || app?.role),
+                  roundIndex: Number(round?.roundIndex ?? -1),
+                  roundName: safeText(round?.roundName),
+                  totalCandidates: safeNumber(round?.totalCandidates),
+                  isListed: current?.isListed ? 'Yes' : 'No',
+                  currentStatus: safeText(current?.status),
+                  reachedByOverallStatus: current?.reachedByOverallStatus ? 'Yes' : 'No',
+                  candidatesPreview: previewCandidates(round?.candidates),
+                  roundJson: jsonText(round),
+                });
+              });
+            }
+          } catch {
+            roundRows.push({
+              studentId: String(studentId),
+              name: displayName(profile),
+              driveId,
+              company: safeText(app?.companyName || app?.company),
+              position: safeText(app?.role),
+              roundIndex: 'N/A',
+              roundName: 'Round fetch failed',
+              totalCandidates: 0,
+              isListed: 'N/A',
+              currentStatus: 'N/A',
+              reachedByOverallStatus: 'N/A',
+              candidatesPreview: '',
+              roundJson: '',
+            });
+          }
+        }
+      }
+
+      documents.forEach((doc) => {
+        documentRows.push({
+          studentId: String(studentId),
+          name: displayName(profile),
+          documentId: safeText(doc?.id || doc?._id),
+          documentName: safeText(doc?.name || doc?.originalName || doc?.filename),
+          documentType: safeText(doc?.documentType || doc?.type),
+          uploadedAt: safeText(doc?.uploadedAt || doc?.createdAt),
+          documentJson: jsonText(doc),
+        });
+      });
+
+      processed += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+
+  return {
+    studentRows,
+    contactRows,
+    applicationRows,
+    roundRows,
+    documentRows,
+    processed,
+    failed,
+  };
+};
+
+const buildDetailedStudentWorkbook = async ({
+  roleLabel,
+  title,
+  selectedStudentData,
+  students,
+  fetchStudentDetails,
+  fetchRoundResults,
+}) => {
+  const workbook = createWorkbook();
+  const exportedAt = new Date().toISOString();
+  const data = await buildStudentWorkbookData({ students, fetchStudentDetails, fetchRoundResults });
+  const selectedStudent = selectedStudentData?.student || {};
+  const parent = selectedStudentData?.parent || {};
+  const counselor = selectedStudent?.counselor || {};
+  const appStats = selectedStudentData?.applicationStats || {};
+
+  addSummarySheet(workbook, {
+    title,
+    roleLabel,
+    exportedAt,
+    sections: [
+      { label: 'Students Requested', value: toArray(students).length },
+      { label: 'Students Exported', value: data.processed },
+      { label: 'Students Failed', value: data.failed },
+      { label: 'Applications Rows', value: data.applicationRows.length },
+      { label: 'Round Results Rows', value: data.roundRows.length },
+      { label: 'Documents Rows', value: data.documentRows.length },
+    ],
+  });
+
+  addKeyValueSheet(workbook, 'Selected Profile', `${title} - Selected Profile`, [
+    {
+      heading: 'Student',
+      rows: [
+        ['Name', displayName(selectedStudent)],
+        ['Roll Number', selectedStudent?.rollNumber || selectedStudent?.rollno],
+        ['Email', selectedStudent?.email],
+        ['Phone', selectedStudent?.phone],
+        ['Branch', selectedStudent?.branch || selectedStudent?.department],
+        ['Batch', selectedStudent?.batch || selectedStudent?.currentYear],
+        ['CGPA', selectedStudent?.cgpa],
+        ['Placement Status', selectedStudent?.placementStatus],
+        ['Skills', toArray(selectedStudent?.skills).join(', ')],
+      ],
+    },
+    {
+      heading: 'Parent',
+      rows: [
+        ['Name', parent?.name],
+        ['Email', parent?.email],
+        ['Phone', parent?.phone],
+        ['Relation', parent?.relation],
+      ],
+    },
+    {
+      heading: 'Counselor',
+      rows: [
+        ['Name', counselor?.name],
+        ['Email', counselor?.email],
+        ['Phone', counselor?.phone],
+        ['Specialization', counselor?.specialization],
+      ],
+    },
+    {
+      heading: 'Applications Summary',
+      rows: [
+        ['Total', appStats?.total],
+        ['Shortlisted', appStats?.shortlisted],
+        ['Interviews', appStats?.interviews],
+        ['Selected', appStats?.selected],
+      ],
+    },
+  ]);
+
+  addTableSheet(workbook, 'Students', `${title} - Students`, [
+    { header: 'Student ID', key: 'studentId', width: 28 },
+    { header: 'Name', key: 'name', width: 24 },
+    { header: 'Roll Number', key: 'rollNumber', width: 16 },
+    { header: 'Email', key: 'email', width: 28 },
+    { header: 'Phone', key: 'phone', width: 16 },
+    { header: 'Branch', key: 'branch', width: 18 },
+    { header: 'Batch', key: 'batch', width: 14 },
+    { header: 'CGPA', key: 'cgpa', width: 10 },
+    { header: 'Placement Status', key: 'placementStatus', width: 18 },
+    { header: 'Applied Drives', key: 'appliedDrives', width: 14 },
+    { header: 'Counselor Name', key: 'counselorName', width: 22 },
+    { header: 'Counselor Email', key: 'counselorEmail', width: 28 },
+    { header: 'Parent Name', key: 'parentName', width: 22 },
+    { header: 'Parent Email', key: 'parentEmail', width: 28 },
+  ], data.studentRows);
+
+  addTableSheet(workbook, 'Contacts', `${title} - Contacts`, [
+    { header: 'Student ID', key: 'studentId', width: 28 },
+    { header: 'Student Name', key: 'name', width: 24 },
+    { header: 'Parent Name', key: 'parentName', width: 22 },
+    { header: 'Parent Email', key: 'parentEmail', width: 28 },
+    { header: 'Parent Phone', key: 'parentPhone', width: 16 },
+    { header: 'Counselor Name', key: 'counselorName', width: 22 },
+    { header: 'Counselor Email', key: 'counselorEmail', width: 28 },
+    { header: 'Counselor Phone', key: 'counselorPhone', width: 16 },
+  ], data.contactRows);
+
+  addTableSheet(workbook, 'Applications', `${title} - Applications`, [
+    { header: 'Student ID', key: 'studentId', width: 28 },
+    { header: 'Student Name', key: 'name', width: 24 },
+    { header: 'Application ID', key: 'applicationId', width: 28 },
+    { header: 'Drive ID', key: 'driveId', width: 28 },
+    { header: 'Company', key: 'companyName', width: 24 },
+    { header: 'Role', key: 'role', width: 22 },
+    { header: 'Package', key: 'package', width: 12 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Applied Date', key: 'appliedDate', width: 22 },
+    { header: 'Application JSON', key: 'applicationJson', width: 60 },
+  ], data.applicationRows);
+
+  addTableSheet(workbook, 'Round Results', `${title} - Round Results`, [
+    { header: 'Student ID', key: 'studentId', width: 28 },
+    { header: 'Student Name', key: 'name', width: 24 },
+    { header: 'Drive ID', key: 'driveId', width: 28 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Position', key: 'position', width: 22 },
+    { header: 'Round Index', key: 'roundIndex', width: 12 },
+    { header: 'Round Name', key: 'roundName', width: 24 },
+    { header: 'Total Candidates', key: 'totalCandidates', width: 14 },
+    { header: 'Listed', key: 'isListed', width: 10 },
+    { header: 'Current Status', key: 'currentStatus', width: 18 },
+    { header: 'Reached By Overall Status', key: 'reachedByOverallStatus', width: 18 },
+    { header: 'Candidates Preview', key: 'candidatesPreview', width: 64 },
+    { header: 'Round JSON', key: 'roundJson', width: 60 },
+  ], data.roundRows);
+
+  addTableSheet(workbook, 'Documents', `${title} - Documents`, [
+    { header: 'Student ID', key: 'studentId', width: 28 },
+    { header: 'Student Name', key: 'name', width: 24 },
+    { header: 'Document ID', key: 'documentId', width: 28 },
+    { header: 'Document Name', key: 'documentName', width: 28 },
+    { header: 'Document Type', key: 'documentType', width: 20 },
+    { header: 'Uploaded At', key: 'uploadedAt', width: 22 },
+    { header: 'Document JSON', key: 'documentJson', width: 60 },
+  ], data.documentRows);
+
+  return finalizeWorkbook(workbook, roleLabel, title);
+};
+
+const buildParentWorkbook = async ({ profileData }) => {
+  const workbook = createWorkbook();
+  const exportedAt = new Date().toISOString();
+  const profile = profileData?.profile || {};
+  let applications = toArray(profileData?.applications || profile?.applications);
+  if (applications.length === 0) {
+    try {
+      const response = await getChildApplications();
+      applications = toArray(response?.applications || response);
+    } catch {
+      applications = [];
+    }
+  }
+  const documents = toArray(profileData?.profileDocuments || profile?.profileDocuments);
+  const stats = profileData?.applicationStats || profile?.applicationStats || {};
+  const childName = displayName(profile);
+
+  addSummarySheet(workbook, {
+    title: 'Parent Child Progress BI Workbook',
+    roleLabel: 'Parent',
+    exportedAt,
+    sections: [
+      { label: 'Child Name', value: childName },
+      { label: 'Applications', value: applications.length },
+      { label: 'Documents', value: documents.length },
+      { label: 'Selected', value: stats?.selected || 0 },
+      { label: 'Shortlisted', value: stats?.shortlisted || 0 },
+      { label: 'Interviews', value: stats?.interviews || 0 },
+    ],
+  });
+
+  addKeyValueSheet(workbook, 'Child Profile', 'Child Profile Overview', [
+    {
+      heading: 'Child',
+      rows: [
+        ['Name', childName],
+        ['Roll Number', profile?.rollNumber || profile?.rollno],
+        ['Email', profile?.email],
+        ['Phone', profile?.phone],
+        ['Branch', profile?.branch || profile?.department],
+        ['Batch', profile?.batch || profile?.currentYear],
+        ['CGPA', profile?.cgpa],
+        ['Placement Status', profile?.placementStatus],
+        ['Skills', toArray(profile?.skills).join(', ')],
+      ],
+    },
+    {
+      heading: 'Applications Summary',
+      rows: [
+        ['Total', stats?.total],
+        ['Shortlisted', stats?.shortlisted],
+        ['Interviews', stats?.interviews],
+        ['Selected', stats?.selected],
+        ['Rejected', stats?.rejected],
+      ],
+    },
+  ]);
+
+  addTableSheet(workbook, 'Applications', 'Child Applications', [
+    { header: 'Application ID', key: 'applicationId', width: 28 },
+    { header: 'Drive ID', key: 'driveId', width: 28 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Role', key: 'role', width: 22 },
+    { header: 'Package', key: 'package', width: 12 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Applied Date', key: 'appliedDate', width: 22 },
+    { header: 'Application JSON', key: 'applicationJson', width: 60 },
+  ], applications.map((app) => ({
+    applicationId: safeText(app?.id || app?._id),
+    driveId: safeText(app?.driveId),
+    company: safeText(app?.companyName || app?.company),
+    role: safeText(app?.role),
+    package: safeText(app?.package),
+    status: safeText(app?.status),
+    appliedDate: safeText(app?.appliedDate || app?.createdAt),
+    applicationJson: jsonText(app),
+  })));
+
+  addTableSheet(workbook, 'Documents', 'Child Documents', [
+    { header: 'Document ID', key: 'documentId', width: 28 },
+    { header: 'Document Name', key: 'documentName', width: 28 },
+    { header: 'Document Type', key: 'documentType', width: 20 },
+    { header: 'Uploaded At', key: 'uploadedAt', width: 22 },
+    { header: 'Document JSON', key: 'documentJson', width: 60 },
+  ], documents.map((doc) => ({
+    documentId: safeText(doc?.id || doc?._id),
+    documentName: safeText(doc?.name || doc?.originalName || doc?.filename),
+    documentType: safeText(doc?.documentType || doc?.type),
+    uploadedAt: safeText(doc?.uploadedAt || doc?.createdAt),
+    documentJson: jsonText(doc),
+  })));
+
+  const roundRows = [];
+  for (const app of applications) {
+    const driveId = safeText(app?.driveId).trim();
+    if (!driveId) continue;
+    try {
+      const roundData = await getChildApplicationRoundResults(driveId);
+      const rounds = toArray(roundData?.rounds);
+      rounds.forEach((round) => {
+        const current = round?.currentStudent || {};
+        roundRows.push({
+          driveId,
+          company: safeText(roundData?.company || app?.companyName || app?.company),
+          roundIndex: Number(round?.roundIndex ?? -1),
+          roundName: safeText(round?.roundName),
+          totalCandidates: safeNumber(round?.totalCandidates),
+          listed: current?.isListed ? 'Yes' : 'No',
+          currentStatus: safeText(current?.status),
+          reachedByOverallStatus: current?.reachedByOverallStatus ? 'Yes' : 'No',
+          candidatesPreview: toArray(round?.candidates)
+            .slice(0, 5)
+            .map((candidate) => `${safeText(candidate?.name)} (${safeText(candidate?.status)})`)
+            .join(' | '),
+          roundJson: jsonText(round),
+        });
+      });
+    } catch {
+      roundRows.push({
+        driveId,
+        company: safeText(app?.companyName || app?.company),
+        roundIndex: 'N/A',
+        roundName: 'Round fetch failed',
+        totalCandidates: 0,
+        listed: 'N/A',
+        currentStatus: 'N/A',
+        reachedByOverallStatus: 'N/A',
+        candidatesPreview: '',
+        roundJson: '',
+      });
+    }
+  }
+
+  addTableSheet(workbook, 'Round Results', 'Child Round Results', [
+    { header: 'Drive ID', key: 'driveId', width: 28 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Round Index', key: 'roundIndex', width: 12 },
+    { header: 'Round Name', key: 'roundName', width: 24 },
+    { header: 'Total Candidates', key: 'totalCandidates', width: 14 },
+    { header: 'Listed', key: 'listed', width: 10 },
+    { header: 'Current Status', key: 'currentStatus', width: 18 },
+    { header: 'Reached By Overall Status', key: 'reachedByOverallStatus', width: 18 },
+    { header: 'Candidates Preview', key: 'candidatesPreview', width: 64 },
+    { header: 'Round JSON', key: 'roundJson', width: 60 },
+  ], roundRows);
+
+  return finalizeWorkbook(workbook, 'parent', 'child_progress');
+};
+
+const buildCdcMemberWorkbook = async () => {
+  const workbook = createWorkbook();
+  const exportedAt = new Date().toISOString();
+
+  const [dashboardStats, drivesResponse, notificationsResponse, applicationsResponse, companyStats, eligibilityStats, analyticsOverview, cdcDashboard] = await Promise.all([
+    getDashboardStats(),
+    getDrives(),
+    getRecentNotifications(20),
+    getRecentApplications(25),
+    getCompanyStats(),
+    getEligibilityStats(),
+    getCDCAnalyticsOverview(),
+    getCDCDashboard(),
+  ]);
+
+  const drives = normalizeListResponse(drivesResponse, ['drives', 'notifications']);
+  const notifications = normalizeListResponse(notificationsResponse, ['notifications', 'recentNotifications']);
+  const applications = normalizeListResponse(applicationsResponse, ['applications', 'recentApplications']);
+  const stats = normalizeObjectResponse(dashboardStats);
+  const dashboard = normalizeObjectResponse(cdcDashboard?.stats || cdcDashboard);
+
+  addSummarySheet(workbook, {
+    title: 'CDC Member BI Workbook',
+    roleLabel: 'CDC Member',
+    exportedAt,
+    sections: [
+      { label: 'Drives', value: drives.length },
+      { label: 'Notifications', value: notifications.length },
+      { label: 'Applications', value: applications.length },
+      { label: 'Total Applications', value: stats?.totalApplications || dashboard?.totalApplications || 0 },
+      { label: 'Active Drives', value: stats?.activeNotifications || dashboard?.activeDrives || 0 },
+    ],
+  });
+
+  addKeyValueSheet(workbook, 'Dashboard Stats', 'CDC Dashboard Stats', [
+    {
+      heading: 'Stats',
+      rows: Object.entries(stats).map(([key, value]) => [key, value]),
+    },
+    {
+      heading: 'CDC Dashboard',
+      rows: Object.entries(dashboard).map(([key, value]) => [key, value]),
+    },
+  ]);
+
+  addTableSheet(workbook, 'Drives', 'Drive List', [
+    { header: 'Drive ID', key: 'driveId', width: 28 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Role', key: 'role', width: 22 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Location', key: 'location', width: 20 },
+    { header: 'Deadline', key: 'deadline', width: 22 },
+    { header: 'Posted Date', key: 'postedDate', width: 22 },
+    { header: 'Applicant Count', key: 'applicantCount', width: 14 },
+    { header: 'Eligible Count', key: 'eligibleCount', width: 14 },
+    { header: 'Approval Status', key: 'approvalStatus', width: 18 },
+  ], drives.map((drive) => ({
+    driveId: safeText(drive?.id || drive?._id),
+    company: safeText(drive?.companyName || drive?.company),
+    role: safeText(drive?.role),
+    status: safeText(drive?.status),
+    location: safeText(drive?.location),
+    deadline: safeText(drive?.deadline),
+    postedDate: safeText(drive?.postedDate || drive?.createdAt),
+    applicantCount: safeNumber(drive?.applicantCount),
+    eligibleCount: safeNumber(drive?.eligibleStudents),
+    approvalStatus: safeText(drive?.approvalStatus || drive?.status),
+  })));
+
+  addTableSheet(workbook, 'Notifications', 'Recent Notifications', [
+    { header: 'Notification ID', key: 'id', width: 24 },
+    { header: 'Title', key: 'title', width: 28 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Job Role', key: 'jobRole', width: 22 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Posted By', key: 'postedBy', width: 22 },
+    { header: 'Timestamp', key: 'timestamp', width: 22 },
+  ], notifications.map((notification) => ({
+    id: safeText(notification?.id || notification?._id),
+    title: safeText(notification?.title || notification?.jobRole),
+    company: safeText(notification?.company),
+    jobRole: safeText(notification?.jobRole),
+    status: safeText(notification?.status),
+    postedBy: safeText(notification?.postedBy),
+    timestamp: safeText(notification?.timestamp || notification?.createdAt),
+  })));
+
+  addTableSheet(workbook, 'Recent Applications', 'Recent Applications', [
+    { header: 'Application ID', key: 'id', width: 24 },
+    { header: 'Student Name', key: 'studentName', width: 24 },
+    { header: 'Roll No', key: 'rollNo', width: 16 },
+    { header: 'Job Role', key: 'jobRole', width: 22 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Applied Date', key: 'appliedDate', width: 22 },
+  ], applications.map((application) => ({
+    id: safeText(application?.id || application?._id),
+    studentName: safeText(application?.studentName),
+    rollNo: safeText(application?.rollNo),
+    jobRole: safeText(application?.jobRole),
+    company: safeText(application?.company),
+    status: safeText(application?.status),
+    appliedDate: safeText(application?.appliedDate),
+  })));
+
+  addTableSheet(workbook, 'Company Stats', 'Company Statistics', [
+    { header: 'Company', key: 'company', width: 28 },
+    { header: 'Offers', key: 'offers', width: 14 },
+    { header: 'Average Package', key: 'avgPackage', width: 16 },
+    { header: 'Selected', key: 'selected', width: 12 },
+    { header: 'Pending', key: 'pending', width: 12 },
+  ], normalizeListResponse(companyStats, ['companies', 'companyStats']).map((item) => ({
+    company: safeText(item?.company),
+    offers: safeNumber(item?.offers),
+    avgPackage: safeNumber(item?.avgPackage),
+    selected: safeNumber(item?.selected),
+    pending: safeNumber(item?.pending),
+  })));
+
+  addTableSheet(workbook, 'Eligibility Stats', 'Eligibility Statistics', [
+    { header: 'Label', key: 'label', width: 24 },
+    { header: 'Count', key: 'count', width: 12 },
+    { header: 'Percent', key: 'percent', width: 12 },
+  ], Object.entries(normalizeObjectResponse(eligibilityStats)).map(([label, value]) => ({
+    label,
+    count: safeNumber(value?.count ?? value),
+    percent: safeNumber(value?.percent),
+  })));
+
+  addKeyValueSheet(workbook, 'Analytics Overview', 'CDC Analytics Overview', [
+    {
+      heading: 'Overview',
+      rows: Object.entries(normalizeObjectResponse(analyticsOverview)).map(([key, value]) => [key, value]),
+    },
+  ]);
+
+  return finalizeWorkbook(workbook, 'cdc_member', 'dashboard_workbook');
+};
+
+const buildDirectorWorkbook = async () => {
+  const workbook = createWorkbook();
+  const exportedAt = new Date().toISOString();
+  const [overview, studentsResponse, staffResponse, applicationsResponse, activityResponse, approvalsResponse] = await Promise.all([
+    getDirectorDashboardOverview(),
+    getDirectorStudents(),
+    getDirectorStaff(),
+    getDirectorRecentApplications(25),
+    getDirectorRecentActivity(25),
+    getPendingApprovals(),
+  ]);
+
+  const overviewPayload = normalizeObjectResponse(overview?.overview || overview);
+  const students = normalizeListResponse(studentsResponse, ['students']);
+  const staff = normalizeListResponse(staffResponse, ['staff']);
+  const applications = normalizeListResponse(applicationsResponse, ['applications', 'recentApplications']);
+  const activity = normalizeListResponse(activityResponse, ['activity', 'recentActivity']);
+  const approvals = normalizeListResponse(approvalsResponse, ['approvals', 'pendingApprovals']);
+
+  addSummarySheet(workbook, {
+    title: 'CDC Director BI Workbook',
+    roleLabel: 'CDC Director',
+    exportedAt,
+    sections: [
+      { label: 'Students', value: students.length },
+      { label: 'Staff', value: staff.length },
+      { label: 'Recent Applications', value: applications.length },
+      { label: 'Recent Activity', value: activity.length },
+      { label: 'Pending Approvals', value: approvals.length },
+    ],
+  });
+
+  addKeyValueSheet(workbook, 'Overview', 'Director Overview', [
+    { heading: 'Overview Metrics', rows: Object.entries(overviewPayload).map(([key, value]) => [key, value]) },
+  ]);
+
+  addTableSheet(workbook, 'Students', 'Director Students', [
+    { header: 'Student ID', key: 'id', width: 28 },
+    { header: 'Name', key: 'name', width: 24 },
+    { header: 'Email', key: 'email', width: 28 },
+    { header: 'Roll Number', key: 'rollNumber', width: 16 },
+    { header: 'Branch', key: 'branch', width: 18 },
+    { header: 'CGPA', key: 'cgpa', width: 10 },
+    { header: 'Placement Status', key: 'placementStatus', width: 18 },
+  ], students.map((student) => ({
+    id: safeText(student?.id || student?._id),
+    name: displayName(student),
+    email: safeText(student?.email),
+    rollNumber: safeText(student?.rollNumber || student?.rollno),
+    branch: safeText(student?.branch || student?.department),
+    cgpa: safeText(student?.cgpa),
+    placementStatus: safeText(student?.placementStatus),
+  })));
+
+  addTableSheet(workbook, 'Staff', 'Director Staff', [
+    { header: 'Staff ID', key: 'id', width: 24 },
+    { header: 'Name', key: 'name', width: 24 },
+    { header: 'Email', key: 'email', width: 28 },
+    { header: 'Role', key: 'role', width: 18 },
+    { header: 'Status', key: 'status', width: 16 },
+  ], staff.map((member) => ({
+    id: safeText(member?.id || member?._id),
+    name: displayName(member),
+    email: safeText(member?.email),
+    role: safeText(member?.role),
+    status: safeText(member?.status),
+  })));
+
+  addTableSheet(workbook, 'Recent Applications', 'Director Recent Applications', [
+    { header: 'Application ID', key: 'id', width: 24 },
+    { header: 'Student Name', key: 'studentName', width: 24 },
+    { header: 'Job Role', key: 'jobRole', width: 22 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Applied Date', key: 'appliedDate', width: 22 },
+  ], applications.map((app) => ({
+    id: safeText(app?.id || app?._id),
+    studentName: safeText(app?.studentName),
+    jobRole: safeText(app?.jobRole),
+    company: safeText(app?.company),
+    status: safeText(app?.status),
+    appliedDate: safeText(app?.appliedDate),
+  })));
+
+  addTableSheet(workbook, 'Recent Activity', 'Director Recent Activity', [
+    { header: 'Activity ID', key: 'id', width: 24 },
+    { header: 'Title', key: 'title', width: 28 },
+    { header: 'Type', key: 'type', width: 16 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Job Role', key: 'jobRole', width: 22 },
+    { header: 'Posted By', key: 'postedBy', width: 20 },
+    { header: 'Timestamp', key: 'timestamp', width: 22 },
+  ], activity.map((entry) => ({
+    id: safeText(entry?.id || entry?._id),
+    title: safeText(entry?.title),
+    type: safeText(entry?.type),
+    company: safeText(entry?.company),
+    jobRole: safeText(entry?.jobRole),
+    postedBy: safeText(entry?.postedBy),
+    timestamp: safeText(entry?.timestamp || entry?.createdAt),
+  })));
+
+  addTableSheet(workbook, 'Pending Approvals', 'Pending Approvals', [
+    { header: 'Drive ID', key: 'id', width: 24 },
+    { header: 'Company', key: 'company', width: 24 },
+    { header: 'Job Role', key: 'jobRole', width: 22 },
+    { header: 'Status', key: 'status', width: 16 },
+    { header: 'Submitted By', key: 'submittedBy', width: 22 },
+  ], approvals.map((item) => ({
+    id: safeText(item?.id || item?._id),
+    company: safeText(item?.company),
+    jobRole: safeText(item?.jobRole),
+    status: safeText(item?.status),
+    submittedBy: safeText(item?.submittedBy),
+  })));
+
+  return finalizeWorkbook(workbook, 'cdc_director', 'overview_workbook');
+};
+
+const buildAlumniWorkbook = async () => {
+  const workbook = createWorkbook();
+  const exportedAt = new Date().toISOString();
+  const [profileResponse, postsResponse, analyticsResponse] = await Promise.all([
+    getAlumniProfile(),
+    getMyPosts(),
+    getMyPostAnalytics(),
+  ]);
+
+  const profile = normalizeObjectResponse(profileResponse?.profile || profileResponse);
+  const posts = normalizeListResponse(postsResponse, ['posts', 'myPosts']);
+  const analytics = normalizeObjectResponse(analyticsResponse?.analytics || analyticsResponse);
+
+  addSummarySheet(workbook, {
+    title: 'Alumni BI Workbook',
+    roleLabel: 'Alumni',
+    exportedAt,
+    sections: [
+      { label: 'Posts', value: posts.length },
+      { label: 'Total Views', value: analytics?.totalViews || 0 },
+      { label: 'Total Likes', value: analytics?.totalLikes || 0 },
+      { label: 'Total Comments', value: analytics?.totalComments || 0 },
+    ],
+  });
+
+  addKeyValueSheet(workbook, 'Profile', 'Alumni Profile', [
+    {
+      heading: 'Identity',
+      rows: [
+        ['Name', displayName(profile)],
+        ['Email', profile?.email],
+        ['Phone', profile?.phone],
+        ['Company', profile?.company || profile?.currentCompany],
+        ['Position', profile?.position || profile?.currentPosition],
+        ['Batch', profile?.batch || profile?.graduationYear],
+        ['LinkedIn', profile?.linkedinUrl || profile?.socialLinks?.linkedin],
+        ['GitHub', profile?.githubUrl || profile?.socialLinks?.github],
+        ['Portfolio', profile?.portfolioUrl || profile?.socialLinks?.portfolio],
+      ],
+    },
+  ]);
+
+  addTableSheet(workbook, 'My Posts', 'Alumni Posts', [
+    { header: 'Post ID', key: 'id', width: 24 },
+    { header: 'Title', key: 'title', width: 28 },
+    { header: 'Type', key: 'postType', width: 18 },
+    { header: 'Likes', key: 'likes', width: 10 },
+    { header: 'Comments', key: 'comments', width: 12 },
+    { header: 'Views', key: 'views', width: 10 },
+    { header: 'Shares', key: 'shares', width: 10 },
+    { header: 'Created At', key: 'createdAt', width: 22 },
+  ], posts.map((post) => ({
+    id: safeText(post?.id || post?._id),
+    title: safeText(post?.title || post?.topic || post?.question || post?.content),
+    postType: safeText(post?.postType),
+    likes: safeNumber(post?.likes),
+    comments: safeNumber(post?.commentsCount || post?.comments?.length),
+    views: safeNumber(post?.views),
+    shares: safeNumber(post?.shares),
+    createdAt: safeText(post?.createdAt),
+  })));
+
+  addTableSheet(workbook, 'Analytics Overview', 'Post Analytics Overview', [
+    { header: 'Metric', key: 'metric', width: 28 },
+    { header: 'Value', key: 'value', width: 20 },
+  ], [
+    { metric: 'Total Posts', value: analytics?.totalPosts || 0 },
+    { metric: 'Total Views', value: analytics?.totalViews || 0 },
+    { metric: 'Total Likes', value: analytics?.totalLikes || 0 },
+    { metric: 'Total Comments', value: analytics?.totalComments || 0 },
+    { metric: 'Average Views Per Post', value: analytics?.averageViewsPerPost || 0 },
+    { metric: 'Engagement Rate', value: analytics?.engagementRate || 0 },
+  ]);
+
+  addTableSheet(workbook, 'Top Posts', 'Top Performing Posts', [
+    { header: 'Post ID', key: 'id', width: 24 },
+    { header: 'Title', key: 'title', width: 28 },
+    { header: 'Views', key: 'views', width: 10 },
+    { header: 'Likes', key: 'likes', width: 10 },
+    { header: 'Comments', key: 'comments', width: 12 },
+  ], toArray(analytics?.topPosts).map((post) => ({
+    id: safeText(post?.id || post?._id),
+    title: safeText(post?.title),
+    views: safeNumber(post?.views),
+    likes: safeNumber(post?.likes),
+    comments: safeNumber(post?.comments || post?.commentsCount),
+  })));
+
+  addTableSheet(workbook, 'Post Breakdown', 'Post Type Breakdown', [
+    { header: 'Type', key: 'type', width: 28 },
+    { header: 'Count', key: 'count', width: 12 },
+  ], Object.entries(analytics?.postTypeBreakdown || {}).map(([type, count]) => ({
+    type,
+    count: safeNumber(count),
+  })));
+
+  return finalizeWorkbook(workbook, 'alumni', 'engagement_workbook');
+};
+
+export const getOfficialWorkbookExportCatalog = async () => {
+  return fetchClient('/api/exports/catalog');
+};
+
+export const downloadHodOfficialWorkbook = async ({
+  title = 'HOD Official BI Workbook',
+  selectedStudentData,
+  students,
+  fetchStudentDetails = getHodStudentDetails,
+  fetchRoundResults = getHODStudentRoundResults,
+} = {}) => {
+  let resolvedStudents = students;
+  if (!Array.isArray(resolvedStudents) || resolvedStudents.length === 0) {
+    const response = await getDepartmentStudents();
+    resolvedStudents = response?.students || [];
+  }
+
+  return buildDetailedStudentWorkbook({
+    roleLabel: 'HOD',
+    title,
+    selectedStudentData,
+    students: resolvedStudents,
+    fetchStudentDetails,
+    fetchRoundResults,
+  });
+};
+
+export const downloadCounselorOfficialWorkbook = async ({
+  title = 'Counselor Official BI Workbook',
+  selectedStudentData,
+  students,
+  fetchStudentDetails = getCounselorStudentDetails,
+  fetchRoundResults = getCounselorStudentRoundResults,
+} = {}) => {
+  let resolvedStudents = students;
+  if (!Array.isArray(resolvedStudents) || resolvedStudents.length === 0) {
+    const response = await getAssignedStudents();
+    resolvedStudents = response?.students || [];
+  }
+
+  return buildDetailedStudentWorkbook({
+    roleLabel: 'Counselor',
+    title,
+    selectedStudentData,
+    students: resolvedStudents,
+    fetchStudentDetails,
+    fetchRoundResults,
+  });
+};
+
+export const downloadParentOfficialWorkbook = async ({ profileData } = {}) => {
+  const data = profileData || await getChildProfile();
+  return buildParentWorkbook({ profileData: data });
+};
+
+export const downloadCdcMemberOfficialWorkbook = async () => buildCdcMemberWorkbook();
+
+export const downloadDirectorOfficialWorkbook = async () => buildDirectorWorkbook();
+
+export const downloadAlumniOfficialWorkbook = async () => buildAlumniWorkbook();
+
+export const downloadStudentOfficialWorkbook = async () => downloadDatasetWorkbook('student_my_applications');
+
+export const downloadDatasetWorkbook = async (datasetCode) => {
+  const response = await fetchClient(`/api/exports/data/${datasetCode}`);
+  const payload = response;
+  const workbook = createWorkbook();
+  const title = payload?.title || payload?.datasetCode || 'Export';
+  const description = payload?.description || 'Role-based BI-ready export';
+  const role = payload?.role || 'N/A';
+  const exportedAt = payload?.exportedAt || new Date().toISOString();
+  const rowCount = Number(payload?.rowCount || 0);
+  const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+  const columns = Array.isArray(payload?.columns) && payload.columns.length > 0
+    ? payload.columns
+    : rows.length > 0
+      ? Object.keys(rows[0])
+      : [];
+
+  addSummarySheet(workbook, {
+    title,
+    roleLabel: role,
+    exportedAt,
+    sections: [
+      { label: 'Dataset Code', value: payload?.datasetCode || 'N/A' },
+      { label: 'Description', value: description },
+      { label: 'Rows', value: rowCount },
+    ],
+  });
+
+  addTableSheet(workbook, 'Data', `${title} Data`, columns.map((column) => ({
+    header: safeText(column),
+    key: column,
+  })), rows);
+
+  return finalizeWorkbook(workbook, datasetCode, title);
+};
+
+export const getExportCatalog = getOfficialWorkbookExportCatalog;
+
+export const downloadDatasetExcel = downloadDatasetWorkbook;
+
+export default {
+  getOfficialWorkbookExportCatalog,
+  downloadHodOfficialWorkbook,
+  downloadCounselorOfficialWorkbook,
+  downloadParentOfficialWorkbook,
+  downloadCdcMemberOfficialWorkbook,
+  downloadDirectorOfficialWorkbook,
+  downloadAlumniOfficialWorkbook,
+  downloadStudentOfficialWorkbook,
+  downloadDatasetWorkbook,
+  getExportCatalog,
+  downloadDatasetExcel,
+};

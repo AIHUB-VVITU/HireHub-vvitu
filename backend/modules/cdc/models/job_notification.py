@@ -43,6 +43,7 @@ class JobNotificationBase(BaseModel):
     contactPhone: Optional[str] = None
     contactOfficeHours: Optional[str] = None
     status: Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"] = "Active"
+    pendingAction: Optional[Literal["update", "close"]] = None
     
     @field_validator('applicationDeadline')
     @classmethod
@@ -74,6 +75,7 @@ class JobNotificationCreate(BaseModel):
     contactPhone: Optional[str] = None
     contactOfficeHours: Optional[str] = None
     status: Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"] = "Active"
+    pendingAction: Optional[Literal["update", "close"]] = None
     
     # These fields are sent by frontend but not used (optional to accept and ignore)
     cdcMember: Optional[str] = None  # We override this with authenticated user
@@ -164,6 +166,7 @@ class JobNotificationUpdate(BaseModel):
     contactOfficeHours: Optional[str] = None
     cdcMember: Optional[str] = None
     status: Optional[Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"]] = None
+    pendingAction: Optional[Literal["update", "close"]] = None
     
     class Config:
         extra = "ignore"  # Ignore extra fields like dateCreated
@@ -231,6 +234,7 @@ class JobNotificationResponse(BaseModel):
     contactOfficeHours: Optional[str] = None
     cdcMember: Optional[str] = None
     status: Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"] = "Active"
+    pendingAction: Optional[Literal["update", "close"]] = None
     applicants: Union[int, List[str]] = 0  # Can be count (int) or list of IDs
     postedDate: Optional[datetime] = None
     createdAt: Optional[datetime] = None

@@ -12,12 +12,17 @@ import {
   MenuItem,
   Typography,
   Box,
+  Avatar,
   useMediaQuery,
-  useTheme
+  useTheme,
+  Autocomplete,
+  CircularProgress
 } from '@mui/material';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { profileUpdateSchema } from '../../utils/validators';
+import { useDebounce } from '../../utils/hooks/useDebounce';
+import { educationLookupService } from '../../services/educationLookupService';
 
 const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
   const theme = useTheme();
@@ -57,6 +62,34 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
         twitter: '',
         leetcode: '',
         youtube: ''
+      },
+      education: {
+        tenth: {
+          board: '',
+          school: '',
+          year: '',
+          percentage: '',
+          imageUrl: ''
+        },
+        twelfth: {
+          board: '',
+          school: '',
+          year: '',
+          percentage: '',
+          stream: '',
+          imageUrl: ''
+        },
+        graduation: {
+          college: '',
+          branch: '',
+          startYear: '',
+          expectedGraduation: '',
+          currentCgpa: '',
+          activeBacklogs: '',
+          clearedBacklogs: '',
+          totalBacklogs: '',
+          imageUrl: ''
+        }
       }
     }
   });
@@ -89,7 +122,40 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
           twitter: profile.socialLinks?.twitter || '',
           leetcode: profile.socialLinks?.leetcode || '',
           youtube: profile.socialLinks?.youtube || ''
+        },
+        education: {
+          tenth: {
+            board: profile.education?.tenth?.board || '',
+            school: profile.education?.tenth?.school || '',
+            year: profile.education?.tenth?.year || '',
+            percentage: profile.education?.tenth?.percentage || '',
+            imageUrl: profile.education?.tenth?.imageUrl || ''
+          },
+          twelfth: {
+            board: profile.education?.twelfth?.board || '',
+            school: profile.education?.twelfth?.school || '',
+            year: profile.education?.twelfth?.year || '',
+            percentage: profile.education?.twelfth?.percentage || '',
+            stream: profile.education?.twelfth?.stream || '',
+            imageUrl: profile.education?.twelfth?.imageUrl || ''
+          },
+          graduation: {
+            college: profile.education?.graduation?.college || '',
+            branch: profile.education?.graduation?.branch || '',
+            startYear: profile.education?.graduation?.startYear || '',
+            expectedGraduation: profile.education?.graduation?.expectedGraduation || '',
+            currentCgpa: profile.education?.graduation?.currentCgpa || '',
+            activeBacklogs: profile.education?.graduation?.activeBacklogs || '',
+            clearedBacklogs: profile.education?.graduation?.clearedBacklogs || '',
+            totalBacklogs: profile.education?.graduation?.totalBacklogs || '',
+            imageUrl: profile.education?.graduation?.imageUrl || ''
+          }
         }
+      });
+      setEducationPreviews({
+        tenth: profile.education?.tenth?.imageUrl || '',
+        twelfth: profile.education?.twelfth?.imageUrl || '',
+        graduation: profile.education?.graduation?.imageUrl || ''
       });
     }
   }, [open, profile, reset]);
@@ -97,10 +163,148 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
 
   const branches = ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'];
   const years = ['First Year', 'Second Year', 'Third Year', 'Final Year'];
+  const streams = ['Science', 'Commerce', 'Arts', 'Vocational', 'Other'];
+
+  const [collegeOptions, setCollegeOptions] = useState([]);
+  const [collegeLoading, setCollegeLoading] = useState(false);
+  const [schoolOptions, setSchoolOptions] = useState([]);
+  const [schoolLoading, setSchoolLoading] = useState(false);
+  const [boardOptions, setBoardOptions] = useState([]);
+  const [boardLoading, setBoardLoading] = useState(false);
+  const [boardSourceLabel, setBoardSourceLabel] = useState('Waiting for live query');
+  const [institutionSourceLabel, setInstitutionSourceLabel] = useState('Waiting for live query');
+  const [lookupFallbackMode, setLookupFallbackMode] = useState(false);
+  const [educationPreviews, setEducationPreviews] = useState({
+    tenth: '',
+    twelfth: '',
+    graduation: ''
+  });
+
+  const boardQuery = useDebounce((watch('education.tenth.board') || watch('education.twelfth.board') || '').trim(), 250);
+  const collegeQuery = useDebounce(watch('education.graduation.college') || '', 300);
+  const tenthSchoolQuery = useDebounce(watch('education.tenth.school') || '', 300);
+  const twelfthSchoolQuery = useDebounce(watch('education.twelfth.school') || '', 300);
 
   const onSubmit = (data) => {
     onSave(data);
   };
+
+  const handleEducationImageSelect = (section, fieldPath) => (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      setEducationPreviews((current) => ({ ...current, [section]: dataUrl }));
+      setValue(fieldPath, dataUrl, { shouldDirty: true });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadBoards = async () => {
+      const query = String(boardQuery || '').trim();
+      setBoardLoading(true);
+      try {
+        const results = await educationLookupService.searchBoards(query);
+        if (!cancelled) {
+          setBoardOptions(results);
+          setBoardSourceLabel(educationLookupService.getLookupInfo('boards')?.label || 'Unknown source');
+          setLookupFallbackMode(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setBoardOptions(['CBSE', 'ICSE', 'CISCE', 'NIOS', 'State Board', 'Other']);
+          setBoardSourceLabel('Lookup unavailable - continue typing manually');
+          setLookupFallbackMode(true);
+        }
+      } finally {
+        if (!cancelled) setBoardLoading(false);
+      }
+    };
+
+    loadBoards();
+    return () => {
+      cancelled = true;
+    };
+  }, [boardQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadInstitutions = async () => {
+      const query = String(collegeQuery || '').trim();
+      if (query.length < 2) {
+        setCollegeOptions([]);
+        return;
+      }
+
+      setCollegeLoading(true);
+      try {
+        const results = await educationLookupService.searchInstitutions(query);
+        if (!cancelled) {
+          setCollegeOptions(results);
+          setInstitutionSourceLabel(educationLookupService.getLookupInfo('institutions')?.label || 'Unknown source');
+          setLookupFallbackMode(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setCollegeOptions([]);
+          setInstitutionSourceLabel('Lookup unavailable - continue typing manually');
+          setLookupFallbackMode(true);
+        }
+      } finally {
+        if (!cancelled) setCollegeLoading(false);
+      }
+    };
+
+    loadInstitutions();
+    return () => {
+      cancelled = true;
+    };
+  }, [collegeQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadSchools = async () => {
+      const query = String(tenthSchoolQuery || twelfthSchoolQuery || '').trim();
+      if (query.length < 2) {
+        setSchoolOptions([]);
+        return;
+      }
+
+      setSchoolLoading(true);
+      try {
+        const results = await educationLookupService.searchInstitutions(query);
+        if (!cancelled) {
+          setSchoolOptions(results);
+          setInstitutionSourceLabel(educationLookupService.getLookupInfo('institutions')?.label || 'Unknown source');
+          setLookupFallbackMode(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setSchoolOptions([]);
+          setInstitutionSourceLabel('Lookup unavailable - continue typing manually');
+          setLookupFallbackMode(true);
+        }
+      } finally {
+        if (!cancelled) setSchoolLoading(false);
+      }
+    };
+
+    loadSchools();
+    return () => {
+      cancelled = true;
+    };
+  }, [tenthSchoolQuery, twelfthSchoolQuery]);
 
   // watch selected state to populate districts
   const selectedState = watch('address.state');
@@ -291,6 +495,338 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 {...register('backlogs', { valueAsNumber: true })}
                 helperText="Number of active backlogs"
               />
+            </Grid>
+          </Grid>
+
+          <Typography variant="subtitle1" sx={{ mt: 3, fontWeight: 600 }}>
+            Education Details
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+            Searchable institution fields are live where available. Official source lookups can be swapped via `VITE_EDUCATION_LOOKUP_API`.
+          </Typography>
+          {lookupFallbackMode && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Live lookup is temporarily unavailable. Manual typing is enabled for all education fields.
+            </Alert>
+          )}
+
+          <Grid container spacing={2}>
+            <Grid size={12}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>10th Standard</Typography>
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="education.tenth.board"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    freeSolo
+                    options={boardOptions}
+                    loading={boardLoading}
+                    inputValue={field.value || ''}
+                    onInputChange={(_, value) => field.onChange(value || '')}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? value : (value || ''))}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Board"
+                        placeholder="Search board"
+                        helperText={`Source: ${boardSourceLabel}`}
+                        InputProps={{
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {boardLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          )
+                        }}
+                      />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="education.tenth.school"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    freeSolo
+                    options={schoolOptions}
+                    loading={schoolLoading}
+                    value={field.value || ''}
+                    onInputChange={(_, value) => field.onChange(value)}
+                    onChange={(_, value) => field.onChange(value || '')}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="School Name"
+                        placeholder="Type to search"
+                        helperText={`Source: ${institutionSourceLabel}`}
+                        InputProps={{
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {schoolLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          )
+                        }}
+                      />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField fullWidth type="number" label="Passing Year" {...register('education.tenth.year')} />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField fullWidth type="number" label="Percentage / CGPA" {...register('education.tenth.percentage')} />
+            </Grid>
+
+            <Grid size={12}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Avatar
+                  variant="rounded"
+                  src={educationPreviews.tenth}
+                  sx={{ width: 72, height: 72, bgcolor: 'primary.main' }}
+                >
+                  {watch('education.tenth.school')?.[0] || '1'}
+                </Avatar>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Thumbnail Image</Typography>
+                  <Button component="label" variant="outlined" size="small" sx={{ mt: 0.75 }}>
+                    {educationPreviews.tenth ? 'Change Image' : 'Add Image'}
+                    <input hidden type="file" accept="image/*" onChange={handleEducationImageSelect('tenth', 'education.tenth.imageUrl')} />
+                  </Button>
+                </Box>
+              </Box>
+            </Grid>
+
+            <Grid size={12}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1, mt: 1 }}>12th Standard</Typography>
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="education.twelfth.board"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    freeSolo
+                    options={boardOptions}
+                    loading={boardLoading}
+                    inputValue={field.value || ''}
+                    onInputChange={(_, value) => field.onChange(value || '')}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? value : (value || ''))}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Board"
+                        placeholder="Search board"
+                        helperText={`Source: ${boardSourceLabel}`}
+                        InputProps={{
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {boardLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          )
+                        }}
+                      />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="education.twelfth.school"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    freeSolo
+                    options={schoolOptions}
+                    loading={schoolLoading}
+                    value={field.value || ''}
+                    onInputChange={(_, value) => field.onChange(value)}
+                    onChange={(_, value) => field.onChange(value || '')}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="School / Junior College"
+                        placeholder="Type to search"
+                        helperText={`Source: ${institutionSourceLabel}`}
+                        InputProps={{
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {schoolLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          )
+                        }}
+                      />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="education.twelfth.stream"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    freeSolo
+                    options={streams}
+                    inputValue={field.value || ''}
+                    onInputChange={(_, value) => field.onChange(value || '')}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? value : (value || ''))}
+                    renderInput={(params) => (
+                      <TextField {...params} label="Stream" placeholder="Science / Commerce / Arts" />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField fullWidth type="number" label="Passing Year" {...register('education.twelfth.year')} />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField fullWidth type="number" label="Percentage / CGPA" {...register('education.twelfth.percentage')} />
+            </Grid>
+
+            <Grid size={12}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Avatar
+                  variant="rounded"
+                  src={educationPreviews.twelfth}
+                  sx={{ width: 72, height: 72, bgcolor: 'secondary.main' }}
+                >
+                  {watch('education.twelfth.school')?.[0] || '1'}
+                </Avatar>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Thumbnail Image</Typography>
+                  <Button component="label" variant="outlined" size="small" sx={{ mt: 0.75 }}>
+                    {educationPreviews.twelfth ? 'Change Image' : 'Add Image'}
+                    <input hidden type="file" accept="image/*" onChange={handleEducationImageSelect('twelfth', 'education.twelfth.imageUrl')} />
+                  </Button>
+                </Box>
+              </Box>
+            </Grid>
+
+            <Grid size={12}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1, mt: 1 }}>Graduation</Typography>
+            </Grid>
+
+            <Grid size={12}>
+              <Controller
+                name="education.graduation.college"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    freeSolo
+                    options={collegeOptions}
+                    loading={collegeLoading}
+                    value={field.value || ''}
+                    onInputChange={(_, value) => field.onChange(value)}
+                    onChange={(_, value) => field.onChange(value || '')}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        fullWidth
+                        label="College / University"
+                        placeholder="Type to search live institutions"
+                        helperText={`Source: ${institutionSourceLabel}`}
+                        InputProps={{
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {collegeLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          )
+                        }}
+                      />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="education.graduation.branch"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    freeSolo
+                    options={branches}
+                    inputValue={field.value || ''}
+                    onInputChange={(_, value) => field.onChange(value || '')}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? value : (value || ''))}
+                    renderInput={(params) => (
+                      <TextField {...params} label="Branch / Department" placeholder="Search branch" />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField fullWidth type="number" label="Start Year" {...register('education.graduation.startYear')} />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField fullWidth type="number" label="Expected Graduation Year" {...register('education.graduation.expectedGraduation')} />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField fullWidth type="number" label="Current CGPA" inputProps={{ min: 0, max: 10, step: 0.01 }} {...register('education.graduation.currentCgpa')} />
+            </Grid>
+
+            <Grid size={4}>
+              <TextField fullWidth type="number" label="Active Backlogs" {...register('education.graduation.activeBacklogs')} />
+            </Grid>
+
+            <Grid size={4}>
+              <TextField fullWidth type="number" label="Cleared Backlogs" {...register('education.graduation.clearedBacklogs')} />
+            </Grid>
+
+            <Grid size={4}>
+              <TextField fullWidth type="number" label="Total Backlogs" {...register('education.graduation.totalBacklogs')} />
+            </Grid>
+
+            <Grid size={12}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Avatar
+                  variant="rounded"
+                  src={educationPreviews.graduation}
+                  sx={{ width: 72, height: 72, bgcolor: 'primary.dark' }}
+                >
+                  {watch('education.graduation.college')?.[0] || 'G'}
+                </Avatar>
+                <Box>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>Thumbnail Image</Typography>
+                  <Button component="label" variant="outlined" size="small" sx={{ mt: 0.75 }}>
+                    {educationPreviews.graduation ? 'Change Image' : 'Add Image'}
+                    <input hidden type="file" accept="image/*" onChange={handleEducationImageSelect('graduation', 'education.graduation.imageUrl')} />
+                  </Button>
+                </Box>
+              </Box>
             </Grid>
           </Grid>
 

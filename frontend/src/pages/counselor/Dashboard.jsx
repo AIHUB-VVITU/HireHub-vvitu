@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Grid,
@@ -15,7 +16,8 @@ import {
   Chip,
   CircularProgress,
   Alert,
-  Button
+  Button,
+  useTheme
 } from '@mui/material';
 import {
   Person as PersonIcon,
@@ -39,10 +41,14 @@ import {
   emptyStateStyle,
   buttonGroupStyle,
   tableContainerStyle,
-  GRADIENTS
+  GRADIENTS,
+  elevatedSurfaceStyle,
+  interactiveLiftStyle
 } from '../../theme/designSystem';
 
 export default function CounselorDashboard() {
+  const navigate = useNavigate();
+  const theme = useTheme();
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState(null);
   const [currentTime] = useState(new Date());
@@ -66,14 +72,12 @@ export default function CounselorDashboard() {
     }
   };
 
-  const handleScheduleSession = () => {
-    // Navigate to /counselor/calendar
-    navigate('/counselor/calendar');
+  const handleOpenStudents = () => {
+    navigate('/counselor/students');
   };
 
-  const handleViewReports = () => {
-    // Reports feature coming soon
-    toast.info('Reports feature coming soon');
+  const handleOpenApplications = () => {
+    navigate('/counselor/applications');
   };
 
   const handleRefresh = () => {
@@ -151,53 +155,134 @@ export default function CounselorDashboard() {
             <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               <Chip label={`Assigned: ${stats.assignedStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               <Chip label={`Placement Rate: ${stats.placementRate || 0}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Upcoming Sessions: ${stats.upcomingSessions || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               <Chip label={`Placed: ${stats.placedStudents || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               <Chip label={`Active Applications: ${stats.activeApplications || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Pending Sessions: ${stats.pendingSessions || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
             </Box>
           </Box>
         </Box>
       </Box>
 
-      {/* Action Buttons */}
-      <Box sx={{ ...buttonGroupStyle, mb: 2, justifyContent: 'flex-end' }}>
-        <Button
-          variant="outlined"
-          startIcon={<RefreshIcon />}
-          onClick={handleRefresh}
-          size="small"
-          disabled={loading}
-          aria-label="Refresh dashboard data"
-        >
-          Refresh
-        </Button>
-        <Button
-          variant="outlined"
-          startIcon={<AssessmentIcon />}
-          onClick={handleViewReports}
-          disabled
-          size="small"
-          title="Reports feature coming in a future release"
-          aria-label="View counseling reports (coming soon)"
-        >
-          View Reports
-        </Button>
-        <Button
-          variant="contained"
-          startIcon={<EventIcon />}
-          onClick={handleScheduleSession}
-          size="small"
-          aria-label="Schedule counseling session"
-          sx={{
-            background: (theme) => GRADIENTS.primary(theme),
-            '&:hover': {
-              background: 'linear-gradient(135deg, #152B4D 0%, #234A73 100%)',
-            }
-          }}
-        >
-          Schedule Session
-        </Button>
+      {/* Quick Access Cards - Parent Dashboard Style */}
+      <Box
+        sx={{
+          mb: SPACING.section,
+          display: 'grid',
+          gap: SPACING.cardGrid,
+          gridTemplateColumns: {
+            xs: '1fr',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            lg: 'repeat(4, minmax(0, 1fr))'
+          }
+        }}
+      >
+        <Box>
+          <Card
+            elevation={0}
+            sx={{
+              ...elevatedSurfaceStyle(theme),
+              ...interactiveLiftStyle(theme),
+              cursor: 'pointer',
+              height: '100%',
+              borderRadius: 2.5
+            }}
+            onClick={handleOpenStudents}
+          >
+            <CardContent sx={{ p: SPACING.card.p }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <PersonIcon color="primary" />
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>My Students</Typography>
+                </Box>
+                <AssignmentIcon color="action" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                View and manage all assigned student profiles.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Box>
+
+        <Box>
+          <Card
+            elevation={0}
+            sx={{
+              ...elevatedSurfaceStyle(theme),
+              ...interactiveLiftStyle(theme),
+              cursor: 'pointer',
+              height: '100%',
+              borderRadius: 2.5
+            }}
+            onClick={handleOpenApplications}
+          >
+            <CardContent sx={{ p: SPACING.card.p }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <AssignmentIcon color="primary" />
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>Applications</Typography>
+                </Box>
+                <TrendingUpIcon color="action" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                Track student application progress and outcomes.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Box>
+
+        <Box>
+          <Card
+            elevation={0}
+            sx={{
+              ...elevatedSurfaceStyle(theme),
+              ...interactiveLiftStyle(theme),
+              cursor: 'pointer',
+              height: '100%',
+              borderRadius: 2.5
+            }}
+            onClick={() => navigate('/alumni-talks')}
+          >
+            <CardContent sx={{ p: SPACING.card.p }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <EventIcon color="primary" />
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>Alumni Talks</Typography>
+                </Box>
+                <EventAvailableIcon color="action" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                Explore alumni mentoring sessions and career guidance.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Box>
+
+        <Box>
+          <Card
+            elevation={0}
+            sx={{
+              ...elevatedSurfaceStyle(theme),
+              ...interactiveLiftStyle(theme),
+              cursor: 'pointer',
+              height: '100%',
+              borderRadius: 2.5
+            }}
+            onClick={handleRefresh}
+            disabled={loading}
+          >
+            <CardContent sx={{ p: SPACING.card.p }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <RefreshIcon color="primary" />
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>Refresh Data</Typography>
+                </Box>
+                <AssessmentIcon color="action" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                Reload all dashboard metrics and student information.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Box>
       </Box>
 
       {/* Empty State - No Students Assigned */}

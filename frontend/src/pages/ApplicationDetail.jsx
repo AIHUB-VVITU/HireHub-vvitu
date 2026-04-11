@@ -1792,11 +1792,15 @@ const ApplicationDetail = () => {
   };
 
   const handleUpdateDocuments = () => {
-    navigate('/student/documents');
+    if (application?.driveId) {
+      navigate(`/student/drives?openDrive=${application.driveId}`);
+    }
   };
 
   const handleManageDocuments = () => {
-    navigate('/student/documents?application=' + id);
+    if (application?.driveId) {
+      navigate(`/student/drives?openDrive=${application.driveId}`);
+    }
   };
 
   const handleDownloadDocument = async (selectedDoc) => {
@@ -2222,7 +2226,7 @@ const ApplicationDetail = () => {
                     fullWidth
                     variant="outlined"
                     startIcon={<Assignment />}
-                    onClick={() => navigate('/student/documents')}
+                    onClick={() => application?.driveId && navigate(`/student/drives?openDrive=${application.driveId}`)}
                     sx={{ justifyContent: 'flex-start' }}
                   >
                     Resume Templates

@@ -14,18 +14,17 @@ import {
   Button
 } from '@mui/material';
 import {
-  TrendingUp as TrendingUpIcon,
-  Visibility as VisibilityIcon,
-  ThumbUp as ThumbUpIcon,
-  Comment as CommentIcon,
+  Forum as ForumIcon,
+  AddCircleOutline as AddCircleOutlineIcon,
   Article as ArticleIcon,
-  Dashboard as DashboardIcon
+  Dashboard as DashboardIcon,
+  ArrowForward as ArrowForwardIcon
 } from '@mui/icons-material';
 import { getAlumniDashboard } from '../../services/alumniService';
 import { format, parseISO } from 'date-fns';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
-import { heroSectionStyle } from '../../theme/designSystem';
+import { heroSectionStyle, pageBackgroundStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
 
 const AlumniDashboard = () => {
   const theme = useTheme();
@@ -75,9 +74,7 @@ const AlumniDashboard = () => {
   }
 
   const stats = dashboardData?.stats || {};
-  const postTypeStats = dashboardData?.postTypeStats || [];
   const recentPosts = dashboardData?.recentPosts || [];
-  const userInfo = dashboardData?.userInfo || {};
   const likeToViewRate = stats.totalViews > 0
     ? ((Number(stats.totalLikes || 0) / Number(stats.totalViews)) * 100)
     : 0;
@@ -87,192 +84,161 @@ const AlumniDashboard = () => {
 
   const postTypeLabels = {
     career_advice: 'Career Advice',
-    success_story: 'Success Stories',
-    industry_insights: 'Industry Insights',
+    success_story: 'Success Story',
+    industry_insights: 'Industry Insight',
     q_and_a: 'Q&A'
   };
 
   return (
-    <Box>
-      {/* Error Alert */}
-      {error && (
-        <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
+    <Box sx={{ ...pageBackgroundStyle(theme), py: { xs: 1, md: 1.75 } }}>
+      <Box sx={{ maxWidth: 1280, mx: 'auto', px: { xs: 1.5, md: 2.5 } }}>
+        {/* Error Alert */}
+        {error && (
+          <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
+            {error}
+          </Alert>
+        )}
 
-      {/* Hero Section */}
-      <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-          <Box
-            sx={{
-              width: { xs: 64, md: 80 },
-              height: { xs: 64, md: 80 },
-              borderRadius: '50%',
-              background: theme.palette.mode === 'dark'
-                ? 'rgba(96, 165, 250, 0.2)'
-                : 'rgba(255, 255, 255, 0.25)',
-              backdropFilter: 'blur(10px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: theme.palette.mode === 'dark'
-                ? '2px solid rgba(96, 165, 250, 0.3)'
-                : '2px solid rgba(255, 255, 255, 0.3)',
-              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)'
-            }}
-          >
-            <DashboardIcon sx={{ fontSize: 40, color: '#fff' }} />
-          </Box>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#fff' }}>
-              {getGreeting()}, {alumniName}!
-            </Typography>
-            <Typography variant="body1" sx={{ opacity: 0.9, color: '#fff' }}>
-              {currentTime.toLocaleDateString('en-IN', {
-                weekday: 'long',
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
-              })} • {currentTime.toLocaleTimeString('en-IN')}
-            </Typography>
-            <Typography variant="body2" sx={{ opacity: 0.8, mt: 1, color: '#fff' }}>
-              Welcome back! Share your expertise with our community
-            </Typography>
-            <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={`Total Posts: ${stats.totalPosts || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Engagement: ${stats.avgEngagementRate || 0}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Success Rate: ${likeToViewRate.toFixed(1)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Avg Likes/Post: ${avgLikesPerPost.toFixed(1)}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+        {/* Hero Section */}
+        <Box sx={heroSectionStyle(theme)}>
+          <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
+            <Box
+              sx={{
+                width: { xs: 64, md: 80 },
+                height: { xs: 64, md: 80 },
+                borderRadius: '50%',
+                background: theme.palette.mode === 'dark'
+                  ? 'rgba(96, 165, 250, 0.2)'
+                  : 'rgba(255, 255, 255, 0.25)',
+                backdropFilter: 'blur(10px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: theme.palette.mode === 'dark'
+                  ? '2px solid rgba(96, 165, 250, 0.3)'
+                  : '2px solid rgba(255, 255, 255, 0.3)',
+                boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)'
+              }}
+            >
+              <DashboardIcon sx={{ fontSize: 40, color: '#fff' }} />
+            </Box>
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="h4" fontWeight="bold" gutterBottom sx={{ color: '#fff' }}>
+                {getGreeting()}, {alumniName}!
+              </Typography>
+              <Typography variant="body1" sx={{ opacity: 0.9, color: '#fff' }}>
+                {currentTime.toLocaleDateString('en-IN', {
+                  weekday: 'long',
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric'
+                })} • {currentTime.toLocaleTimeString('en-IN')}
+              </Typography>
+              <Typography variant="body2" sx={{ opacity: 0.8, mt: 1, color: '#fff' }}>
+                Welcome back! Share your expertise with our community
+              </Typography>
+              <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                <Chip label={`Total Posts: ${stats.totalPosts || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Engagement: ${stats.avgEngagementRate || 0}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Success Rate: ${likeToViewRate.toFixed(1)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Avg Likes/Post: ${avgLikesPerPost.toFixed(1)}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              </Box>
             </Box>
           </Box>
         </Box>
-      </Box>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="body2" color="text.secondary">
-          Detailed KPI cards were removed to keep this page consistent with the hero-first statistics format.
-        </Typography>
-      </Box>
 
-      {/* Post Type Performance */}
-      {postTypeStats.length > 0 && (
-        <Card sx={{ mb: 4 }}>
-          <CardContent>
-            <Typography variant="h6" fontWeight="bold" gutterBottom>
-              Post Performance by Type
-            </Typography>
-            <Divider sx={{ my: 2 }} />
-            <Grid container spacing={2}>
-              {postTypeStats.map((stat, index) => (
-                <Grid item xs={12} sm={6} key={index}>
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
-                        {postTypeLabels[stat.type] || stat.type}
-                      </Typography>
-                      <Stack direction="row" spacing={3} mt={1}>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary">
-                            Posts
-                          </Typography>
-                          <Typography variant="h6">{stat.count}</Typography>
-                        </Box>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary">
-                            Views
-                          </Typography>
-                          <Typography variant="h6">{stat.totalViews || 0}</Typography>
-                        </Box>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary">
-                            Likes
-                          </Typography>
-                          <Typography variant="h6">{stat.totalLikes || 0}</Typography>
-                        </Box>
-                      </Stack>
-                    </CardContent>
-                  </Card>
-                </Grid>
-              ))}
-            </Grid>
-          </CardContent>
-        </Card>
-      )}
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: {
+              xs: '1fr',
+              sm: 'repeat(2, minmax(0, 1fr))',
+              lg: 'repeat(3, minmax(0, 1fr))'
+            },
+            gap: 2
+          }}
+        >
+          <Box>
+            <Card sx={{ ...elevatedSurfaceStyle(theme), height: '100%' }}>
+              <CardContent>
+                <Stack direction="row" spacing={1.1} alignItems="center" mb={1.5}>
+                  <AddCircleOutlineIcon color="primary" fontSize="small" />
+                  <Typography variant="h6" fontWeight="bold">Create Post</Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Share guidance, insights, and opportunities with students and alumni.
+                </Typography>
+                <Button variant="contained" endIcon={<ArrowForwardIcon />} onClick={() => navigate('/alumni/posts')}>
+                  Open Post Creator
+                </Button>
+              </CardContent>
+            </Card>
+          </Box>
 
-      {/* Recent Posts */}
-      <Card>
-        <CardContent>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
-            <Typography variant="h6" fontWeight="bold">
-              Your Recent Posts
-            </Typography>
-            <Button 
-              variant="outlined"
-              size="small"
-              onClick={() => navigate('/alumni/my-posts')}
-            >
-              View All
-            </Button>
-          </Stack>
-          <Divider sx={{ mb: 2 }} />
-          
-          {recentPosts.length === 0 ? (
-            <Box textAlign="center" py={4}>
-              <Typography variant="body1" color="text.secondary" mb={2}>
-                No posts yet. Create your first post to share your insights!
-              </Typography>
-              <Button 
-                variant="contained" 
-                onClick={() => navigate('/alumni/posts')}
-              >
-                Create Post
-              </Button>
-            </Box>
-          ) : (
-            <Stack spacing={2}>
-              {recentPosts.map((post) => (
-                <Card key={post._id} variant="outlined">
-                  <CardContent>
-                    <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-                      <Box flex={1}>
-                        <Chip 
-                          label={postTypeLabels[post.postType] || post.postType}
-                          size="small"
-                          color="primary"
-                          variant="outlined"
-                          sx={{ mb: 1 }}
-                        />
-                        <Typography variant="subtitle1" fontWeight="500">
-                          {post.topic || post.question || post.industry || post.story || 'Post'}
+          <Box>
+            <Card sx={{ ...elevatedSurfaceStyle(theme), height: '100%' }}>
+              <CardContent>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1.25}>
+                  <Stack direction="row" spacing={1.1} alignItems="center">
+                    <ArticleIcon color="primary" fontSize="small" />
+                    <Typography variant="h6" fontWeight="bold">Recent Posts</Typography>
+                  </Stack>
+                  <Button size="small" onClick={() => navigate('/alumni/my-posts')}>View All</Button>
+                </Stack>
+                <Divider sx={{ mb: 1.25 }} />
+                {recentPosts.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">No posts yet.</Typography>
+                ) : (
+                  <Stack spacing={1.1}>
+                    {recentPosts.slice(0, 3).map((post) => (
+                      <Box key={post._id} sx={{ p: 1.1, borderRadius: 2, border: 1, borderColor: 'divider' }}>
+                        <Typography variant="subtitle2" fontWeight={600}>
+                          {post.topic || post.question || post.industry || 'Post'}
                         </Typography>
-                        {post.createdAt && (
-                          <Typography variant="caption" color="text.secondary">
-                            {format(parseISO(post.createdAt), 'MMM dd, yyyy')}
-                          </Typography>
-                        )}
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.4 }}>
+                          <Chip size="small" variant="outlined" label={postTypeLabels[post.postType] || post.postType} />
+                          {post.createdAt && (
+                            <Typography variant="caption" color="text.secondary">
+                              {format(parseISO(post.createdAt), 'MMM dd')}
+                            </Typography>
+                          )}
+                        </Stack>
                       </Box>
-                      <Stack direction="row" spacing={2} ml={2}>
-                        <Stack alignItems="center">
-                          <VisibilityIcon fontSize="small" color="action" />
-                          <Typography variant="caption">{post.views || 0}</Typography>
-                        </Stack>
-                        <Stack alignItems="center">
-                          <ThumbUpIcon fontSize="small" color="action" />
-                          <Typography variant="caption">{post.likes || 0}</Typography>
-                        </Stack>
-                        <Stack alignItems="center">
-                          <CommentIcon fontSize="small" color="action" />
-                          <Typography variant="caption">{post.comments || 0}</Typography>
-                        </Stack>
-                      </Stack>
-                    </Stack>
-                  </CardContent>
-                </Card>
-              ))}
-            </Stack>
-          )}
-        </CardContent>
-      </Card>
+                    ))}
+                  </Stack>
+                )}
+              </CardContent>
+            </Card>
+          </Box>
+
+          <Box sx={{ gridColumn: { xs: '1 / -1', sm: '1 / -1', lg: 'auto' } }}>
+            <Card sx={{ ...elevatedSurfaceStyle(theme), height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <CardContent>
+                <Stack direction="row" spacing={1.1} alignItems="center" mb={1.3}>
+                  <ForumIcon color="primary" fontSize="small" />
+                  <Typography variant="h6" fontWeight="bold">Alumni Talks</Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1.3 }}>
+                  Read and contribute to alumni experiences, interview tips, and discussions.
+                </Typography>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  <Chip size="small" label="Advice" />
+                  <Chip size="small" label="Stories" />
+                  <Chip size="small" label="Q&A" />
+                </Stack>
+                <Button
+                  sx={{ mt: 2 }}
+                  variant="contained"
+                  startIcon={<ForumIcon />}
+                  onClick={() => navigate('/alumni/alumni-talks')}
+                >
+                  Open Alumni Talks
+                </Button>
+              </CardContent>
+            </Card>
+          </Box>
+        </Box>
+      </Box>
     </Box>
   );
 };

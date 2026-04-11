@@ -1,22 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Box,
-  Container,
-  Paper,
   Typography,
-  Tabs,
-  Tab,
-  Grid,
-  Card,
-  CardContent,
   CircularProgress,
   Alert,
   Chip,
-  List,
-  ListItem,
-  ListItemText,
-  LinearProgress,
-  Divider
+  Paper,
+  Button,
 } from '@mui/material';
 import {
   BarChart,
@@ -31,596 +21,388 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
-  ResponsiveContainer
+  ResponsiveContainer,
 } from 'recharts';
 import { useQuery } from '@tanstack/react-query';
 import analyticsService from '../services/analyticsService';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
+import DownloadIcon from '@mui/icons-material/Download';
 import SchoolIcon from '@mui/icons-material/School';
 import BusinessIcon from '@mui/icons-material/Business';
-import PsychologyIcon from '@mui/icons-material/Psychology';
-import InfoIcon from '@mui/icons-material/Info';
+import QueryStatsIcon from '@mui/icons-material/QueryStats';
+import InsightsIcon from '@mui/icons-material/Insights';
+import PaidIcon from '@mui/icons-material/Paid';
+import toast from 'react-hot-toast';
+import { useTheme } from '@mui/material/styles';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { downloadStudentOfficialWorkbook } from '../services/officialWorkbookExports';
+import {
+  pageBackgroundStyle,
+  heroSectionStyle,
+  elevatedSurfaceStyle,
+} from '../theme/designSystem';
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8', '#82CA9D', '#FFC658'];
+const COLORS = ['#4F46E5', '#06B6D4', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#14B8A6'];
 
 function Analytics() {
-  const [activeTab, setActiveTab] = useState(0);
+  const theme = useTheme();
+  const [isExporting, setIsExporting] = useState(false);
+  const isCompact = useMediaQuery(theme.breakpoints.down('lg'));
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const chartHeights = {
+    standard: isMobile ? 250 : isCompact ? 280 : 330,
+    large: isMobile ? 300 : isCompact ? 340 : 390,
+  };
+  const isDark = theme.palette.mode === 'dark';
+  const axisColor = isDark ? 'rgba(226, 232, 240, 0.92)' : '#334155';
+  const gridColor = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(148, 163, 184, 0.3)';
+  const tooltipStyle = {
+    backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+    border: isDark ? '1px solid #334155' : '1px solid #CBD5E1',
+    color: isDark ? '#E2E8F0' : '#0F172A',
+    borderRadius: '8px',
+  };
+  const tooltipCursorStyle = { fill: 'transparent', stroke: 'transparent' };
 
-  // Fetch all analytics data
+  const truncateLabel = (value, length = 12) => (
+    typeof value === 'string' && value.length > length ? `${value.slice(0, length)}...` : value
+  );
+
+  const panelSx = (themeRef) => ({
+    ...elevatedSurfaceStyle(themeRef),
+    p: { xs: 1.5, md: 2 },
+    borderRadius: 3,
+    height: '100%',
+    minWidth: 0,
+  });
+
+  const dashboardGridSx = {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+    gap: { xs: 1.5, md: 2 },
+  };
+
+  const tileSx = {
+    minWidth: 0,
+    gridColumn: 'span 12',
+  };
+
   const { data: personalData, isLoading: personalLoading, error: personalError } = useQuery({
     queryKey: ['personalAnalytics'],
-    queryFn: analyticsService.getPersonalAnalytics
+    queryFn: analyticsService.getPersonalAnalytics,
   });
 
   const { data: branchData, isLoading: branchLoading, error: branchError } = useQuery({
     queryKey: ['branchAnalytics'],
-    queryFn: analyticsService.getBranchAnalytics
+    queryFn: analyticsService.getBranchAnalytics,
   });
 
   const { data: companyData, isLoading: companyLoading, error: companyError } = useQuery({
     queryKey: ['companyAnalytics'],
-    queryFn: analyticsService.getCompanyAnalytics
+    queryFn: analyticsService.getCompanyAnalytics,
   });
 
   const { data: skillsData, isLoading: skillsLoading, error: skillsError } = useQuery({
     queryKey: ['skillsAnalytics'],
-    queryFn: analyticsService.getSkillsAnalytics
+    queryFn: analyticsService.getSkillsAnalytics,
   });
 
   const { data: cgpaData, isLoading: cgpaLoading, error: cgpaError } = useQuery({
     queryKey: ['cgpaDistribution'],
-    queryFn: analyticsService.getCGPADistribution
+    queryFn: analyticsService.getCGPADistribution,
   });
 
-  const handleTabChange = (event, newValue) => {
-    setActiveTab(newValue);
-  };
+  const hasAnyError = personalError || branchError || companyError || skillsError || cgpaError;
+  const allLoading = personalLoading && branchLoading && companyLoading && skillsLoading && cgpaLoading;
 
-  // My Performance Tab
-  const MyPerformanceTab = () => {
-    if (personalLoading) {
-      return (
-        <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
-          <CircularProgress />
-        </Box>
-      );
-    }
+  const userStats = personalData?.userStats || {};
+  const branchAverage = personalData?.branchAverage || {};
+  const topCompanies = companyData?.topCompanies || [];
+  const topSkills = skillsData?.topSkills || [];
 
-    if (personalError) {
-      return <Alert severity="error">Error loading personal analytics: {personalError.message}</Alert>;
-    }
+  const comparisonData = useMemo(() => ([
+    {
+      name: 'Applications',
+      You: userStats.applicationsSubmitted || 0,
+      'Branch Avg': branchAverage.applicationsPerStudent || 0,
+    },
+    {
+      name: 'Shortlisted',
+      You: userStats.shortlisted || 0,
+      'Branch Avg': branchAverage.avgShortlisted || 0,
+    },
+    {
+      name: 'Avg Package',
+      You: userStats.avgPackageOffered || 0,
+      'Branch Avg': branchAverage.avgPackage || 0,
+    },
+  ]), [userStats, branchAverage]);
 
-    // Add null checks and default values
-    if (!personalData) {
-      return <Alert severity="info">No analytics data available yet.</Alert>;
-    }
-
-    const userStats = personalData.userStats || {};
-    const branchAverage = personalData.branchAverage || {};
-    const insights = personalData.insights || [];
-
-    // Prepare comparison data for chart
-    const comparisonData = [
-      {
-        name: 'Applications',
-        You: userStats.applicationsSubmitted || 0,
-        'Branch Avg': branchAverage.applicationsPerStudent || 0
-      },
-      {
-        name: 'Shortlisted',
-        You: userStats.shortlisted || 0,
-        'Branch Avg': branchAverage.avgShortlisted || 0
-      },
-      {
-        name: 'Avg Package',
-        You: userStats.avgPackageOffered || 0,
-        'Branch Avg': branchAverage.avgPackage || 0
-      }
-    ];
-
-    return (
-      <Grid container spacing={3}>
-        {/* Summary Cards */}
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent>
-              <Typography color="textSecondary" gutterBottom>
-                Applications Submitted
-              </Typography>
-              <Typography variant="h4">{userStats.applicationsSubmitted || 0}</Typography>
-              <Typography variant="body2" color="textSecondary">
-                Branch Average: {(branchAverage.applicationsPerStudent || 0).toFixed(1)}
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent>
-              <Typography color="textSecondary" gutterBottom>
-                Shortlisted
-              </Typography>
-              <Typography variant="h4">{userStats.shortlisted || 0}</Typography>
-              <Typography variant="body2" color="textSecondary">
-                Branch Average: {(branchAverage.avgShortlisted || 0).toFixed(1)}
-              </Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent>
-              <Typography color="textSecondary" gutterBottom>
-                Placement Status
-              </Typography>
-              <Typography variant="h4">
-                {userStats.isPlaced ? 'Placed' : 'Seeking'}
-              </Typography>
-              {userStats.isPlaced && userStats.avgPackageOffered && (
-                <Typography variant="body2" color="primary">
-                  Package: {userStats.avgPackageOffered.toFixed(1)} LPA
-                </Typography>
-              )}
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Comparison Chart */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Performance Comparison
-            </Typography>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={comparisonData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="You" fill="#8884d8" />
-                <Bar dataKey="Branch Avg" fill="#82ca9d" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Paper>
-        </Grid>
-
-        {/* Insights */}
-        {insights && insights.length > 0 && (
-          <Grid item xs={12}>
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <InfoIcon color="primary" />
-                Personalized Insights
-              </Typography>
-              <List>
-                {insights.map((insight, index) => (
-                  <ListItem key={index}>
-                    <ListItemText
-                      primary={insight}
-                      primaryTypographyProps={{
-                        sx: {
-                          bgcolor: 'primary.light',
-                          color: 'primary.contrastText',
-                          p: 1.5,
-                          borderRadius: 1,
-                          fontSize: '0.95rem'
-                        }
-                      }}
-                    />
-                  </ListItem>
-                ))}
-              </List>
-            </Paper>
-          </Grid>
-        )}
-      </Grid>
-    );
-  };
-
-  // Branch Insights Tab
-  const BranchInsightsTab = () => {
-    if (branchLoading || cgpaLoading) {
-      return (
-        <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
-          <CircularProgress />
-        </Box>
-      );
-    }
-
-    if (branchError) {
-      return <Alert severity="error">Error loading branch analytics: {branchError.message}</Alert>;
-    }
-
-    if (!branchData) {
-      return <Alert severity="warning">No branch data available</Alert>;
-    }
-
-    // Prepare branch comparison data
-    const branchChartData = Object.entries(branchData).map(([branch, stats]) => ({
+  const branchChartData = useMemo(() => (
+    Object.entries(branchData || {}).map(([branch, stats]) => ({
       branch,
-      students: stats.totalStudents,
-      placementRate: stats.placementRate,
-      avgPackage: stats.avgPackage,
-      applications: stats.applicationsPerStudent
-    }));
+      students: stats.totalStudents || 0,
+      placementRate: stats.placementRate || 0,
+      avgPackage: stats.avgPackage || 0,
+      applications: stats.applicationsPerStudent || 0,
+    }))
+  ), [branchData]);
 
-    return (
-      <Grid container spacing={3}>
-        {/* Branch Comparison Cards */}
-        {Object.entries(branchData).map(([branch, stats]) => (
-          <Grid item xs={12} md={6} lg={4} key={branch}>
-            <Card>
-              <CardContent>
-                <Typography variant="h6" gutterBottom>
-                  {branch}
-                </Typography>
-                <Divider sx={{ my: 1 }} />
-                <Box sx={{ mt: 2 }}>
-                  <Typography variant="body2" color="textSecondary">
-                    Total Students: <strong>{stats.totalStudents || 0}</strong>
-                  </Typography>
-                  <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-                    Placement Rate: <strong>{(stats.placementRate || 0).toFixed(1)}%</strong>
-                  </Typography>
-                  <LinearProgress
-                    variant="determinate"
-                    value={stats.placementRate || 0}
-                    sx={{ mt: 0.5, mb: 2, height: 8, borderRadius: 1 }}
-                  />
-                  <Typography variant="body2" color="textSecondary">
-                    Avg Package: <strong>{(stats.avgPackage || 0).toFixed(1)} LPA</strong>
-                  </Typography>
-                  <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
-                    Applications/Student: <strong>{(stats.applicationsPerStudent || 0).toFixed(1)}</strong>
-                  </Typography>
-                </Box>
-              </CardContent>
-            </Card>
-          </Grid>
-        ))}
-
-        {/* Branch Comparison Bar Chart */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Placement Rate by Branch
-            </Typography>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={branchChartData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="branch" />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="placementRate" fill="#8884d8" name="Placement Rate (%)" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Paper>
-        </Grid>
-
-        {/* Average Package Comparison */}
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Average Package by Branch
-            </Typography>
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={branchChartData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="branch" />
-                <YAxis />
-                <Tooltip />
-                <Bar dataKey="avgPackage" fill="#82ca9d" name="Avg Package (LPA)" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Paper>
-        </Grid>
-
-        {/* CGPA Distribution */}
-        {cgpaData && (
-          <Grid item xs={12} md={6}>
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                CGPA-wise Placement Rate
-              </Typography>
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={cgpaData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="range" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  <Line type="monotone" dataKey="placementRate" stroke="#8884d8" name="Placement Rate (%)" />
-                </LineChart>
-              </ResponsiveContainer>
-            </Paper>
-          </Grid>
-        )}
-      </Grid>
-    );
-  };
-
-  // Company Insights Tab
-  const CompanyInsightsTab = () => {
-    if (companyLoading) {
-      return (
-        <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
-          <CircularProgress />
-        </Box>
-      );
-    }
-
-    if (companyError) {
-      return <Alert severity="error">Error loading company analytics: {companyError.message}</Alert>;
-    }
-
-    if (!companyData) {
-      return <Alert severity="warning">No company data available</Alert>;
-    }
-
-    const topCompanies = companyData.topCompanies || [];
-
-    // Prepare data for charts
-    const topCompaniesData = topCompanies.slice(0, 10).map(company => ({
+  const topCompaniesData = useMemo(() => (
+    topCompanies.slice(0, 10).map((company) => ({
       name: company.company,
-      applications: company.totalApplications,
-      successRate: company.successRate
-    }));
+      applications: company.totalApplications || 0,
+      successRate: company.successRate || 0,
+      selected: company.selected || 0,
+    }))
+  ), [topCompanies]);
 
-    return (
-      <Grid container spacing={3}>
-        {/* Top Companies by Applications */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Top 10 Companies by Applications
-            </Typography>
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={topCompaniesData} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis type="number" />
-                <YAxis dataKey="name" type="category" width={150} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="applications" fill="#8884d8" name="Total Applications" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Paper>
-        </Grid>
+  const funnelData = useMemo(() => {
+    const applications = userStats.applicationsSubmitted || 0;
+    const shortlisted = userStats.shortlisted || 0;
+    const selected = userStats.isPlaced ? 1 : 0;
+    return [
+      { name: 'Applied', value: applications },
+      { name: 'Shortlisted', value: shortlisted },
+      { name: 'Selected', value: selected },
+    ];
+  }, [userStats]);
 
-        {/* Success Rate Chart */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Success Rate by Company (Top 10)
-            </Typography>
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={topCompaniesData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} />
-                <YAxis />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="successRate" fill="#82ca9d" name="Success Rate (%)" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Paper>
-        </Grid>
+  const shortlistRate = userStats.applicationsSubmitted
+    ? ((userStats.shortlisted || 0) / userStats.applicationsSubmitted) * 100
+    : 0;
 
-        {/* Company List with Details */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              All Companies - Detailed Statistics
-            </Typography>
-            <List>
-              {topCompanies.map((company, index) => (
-                <Box key={index}>
-                  <ListItem>
-                    <Grid container spacing={2} alignItems="center">
-                      <Grid item xs={12} sm={4}>
-                        <Typography variant="subtitle1" fontWeight="bold">
-                          {company.company}
-                        </Typography>
-                      </Grid>
-                      <Grid item xs={12} sm={8}>
-                        <Grid container spacing={1}>
-                          <Grid item>
-                            <Chip
-                              label={`${company.totalApplications} Applications`}
-                              color="primary"
-                              size="small"
-                            />
-                          </Grid>
-                          <Grid item>
-                            <Chip
-                              label={`${(company.successRate || 0).toFixed(1)}% Success`}
-                              color="success"
-                              size="small"
-                            />
-                          </Grid>
-                          <Grid item>
-                            <Chip
-                              label={`${company.selected} Selected`}
-                              color="secondary"
-                              size="small"
-                            />
-                          </Grid>
-                        </Grid>
-                      </Grid>
-                    </Grid>
-                  </ListItem>
-                  {index < topCompanies.length - 1 && <Divider />}
-                </Box>
-              ))}
-            </List>
-          </Paper>
-        </Grid>
-      </Grid>
-    );
+  const heroTopSkill = topSkills[0]?.skill || 'N/A';
+
+  const handleExportWorkbook = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadStudentOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export BI workbook');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
-  // Skills & Trends Tab
-  const SkillsTrendsTab = () => {
-    if (skillsLoading) {
-      return (
-        <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
-          <CircularProgress />
+  if (hasAnyError) {
+    return (
+      <Box sx={pageBackgroundStyle(theme)}>
+        <Box sx={{ maxWidth: 1200, mx: 'auto', px: 3, py: 4 }}>
+          <Alert severity="error">
+            Unable to load analytics dashboard. Please refresh and try again.
+          </Alert>
         </Box>
-      );
-    }
-
-    if (skillsError) {
-      return <Alert severity="error">Error loading skills analytics: {skillsError.message}</Alert>;
-    }
-
-    if (!skillsData) {
-      return <Alert severity="warning">No skills data available</Alert>;
-    }
-
-    const topSkills = skillsData.topSkills || [];
-
-    return (
-      <Grid container spacing={3}>
-        {/* Skills Distribution */}
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Most In-Demand Skills
-            </Typography>
-            <ResponsiveContainer width="100%" height={400}>
-              <PieChart>
-                <Pie
-                  data={topSkills.slice(0, 7)}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={({ skill, percentage }) => `${skill} (${(percentage || 0).toFixed(0)}%)`}
-                  outerRadius={120}
-                  fill="#8884d8"
-                  dataKey="percentage"
-                >
-                  {topSkills.slice(0, 7).map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-          </Paper>
-        </Grid>
-
-        {/* Skills Bar Chart */}
-        <Grid item xs={12} md={6}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Skills Demand Score
-            </Typography>
-            <ResponsiveContainer width="100%" height={400}>
-              <BarChart data={topSkills.slice(0, 10)} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis type="number" />
-                <YAxis dataKey="skill" type="category" width={120} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="demandScore" fill="#8884d8" name="Demand Score" />
-              </BarChart>
-            </ResponsiveContainer>
-          </Paper>
-        </Grid>
-
-        {/* Skills List with Details */}
-        <Grid item xs={12}>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Top Skills in Placed Students
-            </Typography>
-            <Grid container spacing={2} sx={{ mt: 1 }}>
-              {topSkills.map((skill, index) => (
-                <Grid item xs={12} sm={6} md={4} key={index}>
-                  <Card variant="outlined">
-                    <CardContent>
-                      <Typography variant="h6" color="primary" gutterBottom>
-                        {skill.skill}
-                      </Typography>
-                      <Typography variant="body2" color="textSecondary">
-                        Found in <strong>{skill.count}</strong> placed students
-                      </Typography>
-                      <Typography variant="body2" color="textSecondary">
-                        Presence: <strong>{(skill.percentage || 0).toFixed(1)}%</strong>
-                      </Typography>
-                      <LinearProgress
-                        variant="determinate"
-                        value={skill.percentage || 0}
-                        sx={{ mt: 1, height: 6, borderRadius: 1 }}
-                      />
-                      <Typography variant="caption" color="textSecondary" sx={{ mt: 1, display: 'block' }}>
-                        Demand Score: {(skill.demandScore || 0).toFixed(1)}
-                      </Typography>
-                    </CardContent>
-                  </Card>
-                </Grid>
-              ))}
-            </Grid>
-          </Paper>
-        </Grid>
-      </Grid>
+      </Box>
     );
-  };
+  }
 
   return (
-    <Container maxWidth="xl" sx={{ py: 4 }}>
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <TrendingUpIcon fontSize="large" color="primary" />
-          Placement Analytics
-        </Typography>
-        <Typography variant="body1" color="textSecondary">
-          Gain insights into your placement performance and trends
-        </Typography>
+    <Box sx={pageBackgroundStyle(theme)}>
+      <Box sx={heroSectionStyle(theme)}>
+        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, px: 3 }}>
+          <Box
+            sx={{
+              width: 80,
+              height: 80,
+              borderRadius: '50%',
+              background: theme.palette.mode === 'dark'
+                ? 'rgba(96, 165, 250, 0.2)'
+                : 'rgba(255, 255, 255, 0.22)',
+              backdropFilter: 'blur(10px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              border: theme.palette.mode === 'dark'
+                ? '2px solid rgba(96, 165, 250, 0.3)'
+                : '2px solid rgba(255, 255, 255, 0.3)',
+            }}
+          >
+            <TrendingUpIcon sx={{ fontSize: 40, color: '#fff' }} />
+          </Box>
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 1 }}>
+              Placement Analytics Dashboard
+            </Typography>
+            <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)' }}>
+              Unified analytics view for personal progress, branch trends, company outcomes, and skill demand.
+            </Typography>
+            <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+              <Chip label={`Applications: ${userStats.applicationsSubmitted || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Shortlist Rate: ${shortlistRate.toFixed(1)}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Avg Package: ${(userStats.avgPackageOffered || 0).toFixed(1)} LPA`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Branch Avg Apps: ${(branchAverage.applicationsPerStudent || 0).toFixed(1)}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Top Skill: ${heroTopSkill}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+            </Box>
+          </Box>
+          <Button
+            variant="contained"
+            color="inherit"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportWorkbook}
+            disabled={isExporting}
+            sx={{ color: '#0F172A', fontWeight: 700 }}
+          >
+            {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+          </Button>
+        </Box>
       </Box>
 
-      <Paper sx={{ mb: 3 }}>
-        <Tabs
-          value={activeTab}
-          onChange={handleTabChange}
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
-        >
-          <Tab
-            icon={<TrendingUpIcon />}
-            label="My Performance"
-            iconPosition="start"
-          />
-          <Tab
-            icon={<SchoolIcon />}
-            label="Branch Insights"
-            iconPosition="start"
-          />
-          <Tab
-            icon={<BusinessIcon />}
-            label="Company Insights"
-            iconPosition="start"
-          />
-          <Tab
-            icon={<PsychologyIcon />}
-            label="Skills & Trends"
-            iconPosition="start"
-          />
-        </Tabs>
-      </Paper>
+      <Box sx={{ maxWidth: 1440, mx: 'auto', px: { xs: 1.5, md: 2.5 }, pb: 4 }}>
+        {allLoading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+            <CircularProgress />
+          </Box>
+        ) : (
+          <Box sx={dashboardGridSx}>
+            <Box sx={{ ...tileSx, gridColumn: { xs: 'span 12', xl: 'span 8' } }}>
+              <Paper sx={panelSx}>
+                <Typography variant="h6" sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <QueryStatsIcon color="primary" />
+                  You vs Branch Benchmark
+                </Typography>
+                <ResponsiveContainer width="100%" height={chartHeights.standard}>
+                  <BarChart data={comparisonData}>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
+                    <XAxis dataKey="name" tick={{ fill: axisColor, fontSize: 12 }} />
+                    <YAxis tick={{ fill: axisColor, fontSize: 12 }} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={tooltipCursorStyle} />
+                    <Legend wrapperStyle={{ color: axisColor }} />
+                    <Bar dataKey="You" fill="#4F46E5" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="Branch Avg" fill="#10B981" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Paper>
+            </Box>
 
-      <Box sx={{ mt: 3 }}>
-        {activeTab === 0 && <MyPerformanceTab />}
-        {activeTab === 1 && <BranchInsightsTab />}
-        {activeTab === 2 && <CompanyInsightsTab />}
-        {activeTab === 3 && <SkillsTrendsTab />}
+            <Box sx={{ ...tileSx, gridColumn: { xs: 'span 12', xl: 'span 4' } }}>
+              <Paper sx={panelSx}>
+                <Typography variant="h6" sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <InsightsIcon color="primary" />
+                  Application Funnel
+                </Typography>
+                <ResponsiveContainer width="100%" height={chartHeights.standard}>
+                  <PieChart>
+                    <Pie
+                      data={funnelData}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={({ name, value }) => `${name}: ${value}`}
+                      outerRadius={118}
+                      dataKey="value"
+                    >
+                      {funnelData.map((entry, index) => (
+                        <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip contentStyle={tooltipStyle} cursor={false} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </Paper>
+            </Box>
+
+            <Box sx={{ ...tileSx, gridColumn: { xs: 'span 12', md: 'span 6' } }}>
+              <Paper sx={panelSx}>
+                <Typography variant="h6" sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <SchoolIcon color="primary" />
+                  Branch Placement Rates
+                </Typography>
+                <ResponsiveContainer width="100%" height={chartHeights.standard}>
+                  <BarChart data={branchChartData}>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
+                    <XAxis dataKey="branch" tick={{ fill: axisColor, fontSize: 12 }} tickFormatter={(value) => truncateLabel(value, 8)} />
+                    <YAxis tick={{ fill: axisColor, fontSize: 12 }} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={tooltipCursorStyle} />
+                    <Bar dataKey="placementRate" fill="#8B5CF6" name="Placement Rate (%)" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Paper>
+            </Box>
+
+            <Box sx={{ ...tileSx, gridColumn: { xs: 'span 12', md: 'span 6' } }}>
+              <Paper sx={panelSx}>
+                <Typography variant="h6" sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <PaidIcon color="primary" />
+                  Branch Average Package
+                </Typography>
+                <ResponsiveContainer width="100%" height={chartHeights.standard}>
+                  <BarChart data={branchChartData}>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
+                    <XAxis dataKey="branch" tick={{ fill: axisColor, fontSize: 12 }} tickFormatter={(value) => truncateLabel(value, 8)} />
+                    <YAxis tick={{ fill: axisColor, fontSize: 12 }} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={tooltipCursorStyle} />
+                    <Bar dataKey="avgPackage" fill="#06B6D4" name="Avg Package (LPA)" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Paper>
+            </Box>
+
+            {Array.isArray(cgpaData) && cgpaData.length > 0 && (
+              <Box sx={tileSx}>
+                <Paper sx={panelSx}>
+                  <Typography variant="h6" sx={{ mb: 1.5 }}>CGPA Distribution vs Placement</Typography>
+                  <ResponsiveContainer width="100%" height={chartHeights.standard}>
+                    <LineChart data={cgpaData}>
+                      <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
+                      <XAxis dataKey="range" tick={{ fill: axisColor, fontSize: 12 }} />
+                      <YAxis tick={{ fill: axisColor, fontSize: 12 }} />
+                      <Tooltip contentStyle={tooltipStyle} cursor={tooltipCursorStyle} />
+                      <Legend wrapperStyle={{ color: axisColor }} />
+                      <Line type="monotone" dataKey="placementRate" stroke="#EF4444" strokeWidth={3} name="Placement Rate (%)" />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </Paper>
+              </Box>
+            )}
+
+            <Box sx={{ ...tileSx, gridColumn: { xs: 'span 12', md: 'span 7' } }}>
+              <Paper sx={panelSx}>
+                <Typography variant="h6" sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <BusinessIcon color="primary" />
+                  Top Companies by Applications
+                </Typography>
+                <ResponsiveContainer width="100%" height={chartHeights.large}>
+                  <BarChart data={topCompaniesData} layout="vertical">
+                    <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
+                    <XAxis type="number" tick={{ fill: axisColor, fontSize: 12 }} />
+                    <YAxis dataKey="name" type="category" width={isMobile ? 95 : isCompact ? 120 : 150} tick={{ fill: axisColor, fontSize: 11 }} tickFormatter={(value) => truncateLabel(value, isMobile ? 8 : 12)} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={tooltipCursorStyle} />
+                    <Legend wrapperStyle={{ color: axisColor }} />
+                    <Bar dataKey="applications" fill="#4F46E5" name="Applications" radius={[0, 6, 6, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Paper>
+            </Box>
+
+            <Box sx={{ ...tileSx, gridColumn: { xs: 'span 12', md: 'span 5' } }}>
+              <Paper sx={panelSx}>
+                <Typography variant="h6" sx={{ mb: 1.5 }}>Company Success Rates</Typography>
+                <ResponsiveContainer width="100%" height={chartHeights.large}>
+                  <BarChart data={topCompaniesData}>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="name"
+                      angle={-35}
+                      textAnchor="end"
+                      height={isMobile ? 90 : 110}
+                      interval={0}
+                      tick={{ fontSize: isMobile ? 10 : 11 }}
+                      tickFormatter={(value) => truncateLabel(value, isMobile ? 8 : 11)}
+                    />
+                    <YAxis tick={{ fill: axisColor, fontSize: 12 }} />
+                    <Tooltip contentStyle={tooltipStyle} cursor={tooltipCursorStyle} />
+                    <Bar dataKey="successRate" fill="#10B981" name="Success Rate (%)" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Paper>
+            </Box>
+
+          </Box>
+        )}
       </Box>
-    </Container>
+    </Box>
   );
 }
 

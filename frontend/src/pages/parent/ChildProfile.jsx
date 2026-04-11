@@ -1,30 +1,42 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Box,
-  Container,
-  Grid,
   Typography,
+  Paper,
+  Grid,
+  Avatar,
+  Divider,
   Chip,
+  Stack,
+  Link,
+  Button,
   CircularProgress,
   Alert,
   useTheme,
-  Stack,
-  Card,
-  CardContent,
-  Button
 } from '@mui/material';
 import {
-  School as SchoolIcon,
-  Person as PersonIcon,
-  Code as CodeIcon,
-  CheckCircle as CheckCircleIcon,
-  FolderOpen as FolderOpenIcon,
-  LinkedIn as LinkedInIcon,
-  GitHub as GitHubIcon,
-  Badge as BadgeIcon
+  Email,
+  Phone,
+  School,
+  LocationOn,
+  LinkedIn,
+  GitHub,
+  Language,
+  Twitter,
+  Code,
+  YouTube,
+  Description,
+  OpenInNew,
+  Download,
 } from '@mui/icons-material';
-import { getChildProfile } from '../../services/parentService';
-import toast from 'react-hot-toast';
+import { getChildProfile, downloadChildProfileDocument } from '../../services/parentService';
+import { downloadParentOfficialWorkbook } from '../../services/officialWorkbookExports';
+import EducationTimeline from '../../components/profile/EducationTimeline';
+import SkillsManager from '../../components/profile/SkillsManager';
+import ProjectsSection from '../../components/profile/ProjectsSection';
+import ExperienceSection from '../../components/profile/ExperienceSection';
+import AchievementsCertifications from '../../components/profile/AchievementsCertifications';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
@@ -32,359 +44,333 @@ import {
   interactiveLiftStyle,
 } from '../../theme/designSystem';
 
+const InfoRow = ({ icon: Icon, label, value }) => {
+  if (!value) return null;
+
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
+      <Icon fontSize="small" color="action" />
+      <Box>
+        <Typography variant="caption" color="text.secondary" display="block">
+          {label}
+        </Typography>
+        <Typography variant="body2">{value}</Typography>
+      </Box>
+    </Box>
+  );
+};
+
+const normalizeUrl = (url) => {
+  if (!url) return '';
+  const val = String(url).trim();
+  if (!val) return '';
+  return val.startsWith('http') ? val : `https://${val}`;
+};
+
+const noop = () => {};
+
 const ChildProfile = () => {
   const theme = useTheme();
-  const cardSurfaceStyle = {
-    ...elevatedSurfaceStyle(theme),
-    ...interactiveLiftStyle(theme),
-    borderRadius: 2.5,
-    height: '100%',
-  };
-  const [loading, setLoading] = useState(true);
-  const [profileData, setProfileData] = useState(null);
-  const [error, setError] = useState(null);
+  const {
+    data: profileData,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ['parent-child-profile'],
+    queryFn: getChildProfile,
+    refetchInterval: 15000,
+    refetchOnWindowFocus: true,
+  });
 
-  useEffect(() => {
-    fetchProfileData();
-  }, []);
+  const profile = profileData?.profile || {};
+  const profileDocuments = Array.isArray(profileData?.profileDocuments) ? profileData.profileDocuments : [];
+  const [isExporting, setIsExporting] = useState(false);
 
-  const fetchProfileData = async () => {
+  const initials = useMemo(() => {
+    const parts = String(profile.name || '').trim().split(/\s+/).filter(Boolean);
+    return `${parts[0]?.[0] || ''}${parts[1]?.[0] || ''}`.toUpperCase() || 'SP';
+  }, [profile.name]);
+
+  const socialLinks = [
+    { key: 'linkedin', label: 'LinkedIn', value: profile.linkedinUrl || profile.socialLinks?.linkedin, icon: LinkedIn, cta: 'View Profile' },
+    { key: 'github', label: 'GitHub', value: profile.githubUrl || profile.socialLinks?.github, icon: GitHub, cta: 'View Profile' },
+    { key: 'portfolio', label: 'Portfolio', value: profile.portfolioUrl || profile.socialLinks?.portfolio, icon: Language, cta: 'Visit Website' },
+    { key: 'twitter', label: 'Twitter/X', value: profile.socialLinks?.twitter, icon: Twitter, cta: 'View Profile' },
+    { key: 'leetcode', label: 'LeetCode', value: profile.socialLinks?.leetcode, icon: Code, cta: 'View Profile' },
+    { key: 'youtube', label: 'YouTube', value: profile.socialLinks?.youtube, icon: YouTube, cta: 'View Channel' },
+  ]
+    .map((item) => ({ ...item, value: normalizeUrl(item.value) }))
+    .filter((item) => !!item.value);
+
+  const profileCompletionPercent = Math.min(
+    100,
+    Math.round(
+      ((Array.isArray(profile.skills) && profile.skills.length > 0 ? 55 : 35) +
+        (Array.isArray(profile.projects) ? profile.projects.length * 8 : 0) +
+        (Array.isArray(profile.experience) ? profile.experience.length * 8 : 0))
+    )
+  );
+
+  const openProfileDocument = async (doc) => {
+    const docId = doc?.id || doc?._id;
+    if (!docId) return;
+
     try {
-      const response = await getChildProfile();
-      if (response.success) {
-        setProfileData(response);
-        setError(null);
-      }
-    } catch (err) {
-      setError(err.message || 'Failed to load profile');
-      toast.error('Failed to load profile');
-    } finally {
-      setLoading(false);
+      const response = await downloadChildProfileDocument(docId);
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
+    } catch {
+      // Keep this silent to preserve read-only browsing experience.
     }
   };
 
-  const getStatusColor = (status) => {
-    const colors = {
-      selected: 'success',
-      shortlisted: 'info',
-      applied: 'warning',
-      pending: 'default',
-      rejected: 'error',
-      placed: 'success',
-      active: 'success',
-      unplaced: 'warning'
-    };
-    return colors[status?.toLowerCase()] || 'default';
+  const handleExportChildProgress = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadParentOfficialWorkbook({ profileData });
+      // Keep silent UX for parent; this mirrors existing read-only style with minimal toast noise.
+      console.info('Parent export downloaded:', result.fileName);
+    } catch (err) {
+      console.error('Failed to export child progress:', err);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
-  const getStatusIcon = (status) => {
-    const icons = {
-      selected: '✓',
-      shortlisted: '→',
-      applied: '📝',
-      pending: '⏳',
-      rejected: '✗',
-      placed: '✓✓',
-      active: '✓',
-      unplaced: '○'
-    };
-    return icons[status?.toLowerCase()] || '?';
-  };
-
-  if (loading) {
+  if (isLoading) {
     return (
       <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="lg" sx={{ py: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-          <CircularProgress size={60} />
-        </Container>
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+          <CircularProgress />
+        </Box>
       </Box>
     );
   }
 
-  const profile = profileData?.profile || {};
-  const stats = profileData?.applicationStats || {};
-  const history = profileData?.applicationHistory || [];
-
   return (
     <Box sx={pageBackgroundStyle(theme)}>
-      {/* Hero Section */}
-      <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <Box sx={{ width: 80, height: 80, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'rgba(255, 255, 255, 0.2)' }}>
-              <PersonIcon sx={{ fontSize: 48, color: '#fff' }} />
-            </Box>
-            <Box>
-              <Typography variant="h3" sx={{ fontWeight: 800, color: '#fff', mb: 0.5 }}>
-                {profile.name || 'Student Profile'}
-              </Typography>
-              <Typography variant="h6" sx={{ color: 'rgba(255, 255, 255, 0.9)', fontWeight: 400 }}>
-                {profile.branch} · {profile.year}
-              </Typography>
-            </Box>
-          </Box>
-        </Box>
-      </Box>
-
-      <Container maxWidth="lg" sx={{ pb: 4 }}>
+      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: { xs: 2, md: 3 }, pb: 5 }}>
         {error && (
-          <Alert severity="error" sx={{ mb: 3 }}>
-            {error}
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error?.message || 'Failed to load profile'}
           </Alert>
         )}
 
-        <Grid container spacing={2.5}>
-          {/* PERSONAL INFO */}
-          <Grid item xs={12} sm={6} md={3}>
-            <Card sx={cardSurfaceStyle}>
-              <CardContent sx={{ p: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                  <PersonIcon sx={{ fontSize: 20, color: 'primary.main' }} />
-                  <Typography variant="subtitle2" fontWeight={700}>Personal</Typography>
-                </Box>
-                <Stack spacing={1.2}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Roll Number</Typography>
-                    <Typography variant="body2" fontWeight={600}>{profile.rollNumber || '--'}</Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Email</Typography>
-                    <Typography variant="caption" sx={{ wordBreak: 'break-word', display: 'block' }}>
-                      {profile.email || '--'}
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Phone</Typography>
-                    <Typography variant="body2" fontWeight={600}>{profile.phone || '--'}</Typography>
-                  </Box>
-                </Stack>
-              </CardContent>
-            </Card>
-          </Grid>
+        <Box sx={heroSectionStyle(theme)}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, gap: 2, flexWrap: 'wrap' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.2, flexWrap: 'wrap' }}>
+              <Avatar
+                src={profile.profilePhoto || ''}
+                sx={{
+                  width: 84,
+                  height: 84,
+                  fontSize: 34,
+                  border: '2px solid rgba(255,255,255,0.45)',
+                  bgcolor: 'rgba(255,255,255,0.2)',
+                }}
+              >
+                {initials}
+              </Avatar>
 
-          {/* ACADEMIC INFO */}
-          <Grid item xs={12} sm={6} md={3}>
-            <Card sx={cardSurfaceStyle}>
-              <CardContent sx={{ p: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                  <SchoolIcon sx={{ fontSize: 20, color: 'info.main' }} />
-                  <Typography variant="subtitle2" fontWeight={700}>Academics</Typography>
-                </Box>
-                <Stack spacing={1.2}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Branch</Typography>
-                    <Typography variant="body2" fontWeight={600}>{profile.branch || '--'}</Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">CGPA</Typography>
-                    <Typography variant="body2" fontWeight={600}>{profile.cgpa !== 'N/A' ? profile.cgpa : '--'}</Typography>
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Backlogs</Typography>
-                    <Typography variant="body2" fontWeight={600}>{profile.activeBacklogs || profile.backlogs || 0}</Typography>
-                  </Box>
+              <Box>
+                <Typography variant="h4" sx={{ fontWeight: 800, color: '#fff', mb: 0.3 }}>
+                  {profile.name || 'Student Profile'}
+                </Typography>
+                <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)', mb: 1 }}>
+                  {profile.branch || 'Branch'} • {profile.year || 'Year'}
+                </Typography>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  <Chip label={`CGPA: ${profile.cgpa || 'N/A'}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Backlogs: ${profile.activeBacklogs || profile.backlogs || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label={`Profile Completion: ${profileCompletionPercent}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Chip label="Read-only" size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                 </Stack>
-              </CardContent>
-            </Card>
-          </Grid>
+              </Box>
+            </Box>
 
-          {/* APPLICATION STATS */}
-          <Grid item xs={12} sm={6} md={3}>
-            <Card sx={cardSurfaceStyle}>
-              <CardContent sx={{ p: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                  <FolderOpenIcon sx={{ fontSize: 20, color: 'warning.main' }} />
-                  <Typography variant="subtitle2" fontWeight={700}>Applications</Typography>
-                </Box>
-                <Stack spacing={1.2}>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary">Total</Typography>
-                      <Typography variant="h6" fontWeight={700}>{stats.total || 0}</Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary">Selected</Typography>
-                      <Typography variant="h6" fontWeight={700} sx={{ color: 'success.main' }}>{stats.selected || 0}</Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary">Shortlist</Typography>
-                      <Typography variant="h6" fontWeight={700} sx={{ color: 'info.main' }}>{stats.shortlisted || 0}</Typography>
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" color="text.secondary">Rejected</Typography>
-                      <Typography variant="h6" fontWeight={700} sx={{ color: 'error.main' }}>{stats.rejected || 0}</Typography>
-                    </Box>
-                  </Box>
-                </Stack>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          {/* PLACEMENT STATUS */}
-          <Grid item xs={12} sm={6} md={3}>
-            <Card
+            <Button
+              variant="contained"
+              color="inherit"
+              startIcon={<Download />}
+              onClick={handleExportChildProgress}
+              disabled={isExporting}
               sx={{
-                ...cardSurfaceStyle,
-                background: profile.placementStatus === 'placed'
-                  ? 'linear-gradient(135deg, rgba(76, 175, 80, 0.1) 0%, rgba(76, 175, 80, 0.05) 100%)'
-                  : cardSurfaceStyle.bgcolor,
+                color: '#0F172A',
+                fontWeight: 700,
+                px: 2,
               }}
             >
-              <CardContent sx={{ p: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                  <CheckCircleIcon sx={{ fontSize: 20, color: profile.placementStatus === 'placed' ? 'success.main' : 'warning.main' }} />
-                  <Typography variant="subtitle2" fontWeight={700}>Placement</Typography>
-                </Box>
-                <Stack spacing={1.2}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Status</Typography>
-                    <Chip
-                      label={profile.placementStatus?.toUpperCase() || 'N/A'}
-                      size="small"
-                      color={getStatusColor(profile.placementStatus)}
-                      variant="filled"
-                      sx={{ mt: 0.5, height: 24 }}
-                    />
-                  </Box>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary">Eligible</Typography>
-                    <Typography variant="body2" fontWeight={600}>
-                      {profile.isEligible ? '✓ Yes' : '✗ No'}
+              {isExporting ? 'Exporting...' : 'Export BI Workbook'}
+            </Button>
+          </Box>
+        </Box>
+
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12 }}>
+            <Paper sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), p: { xs: 2, md: 2.5 }, borderRadius: 3 }}>
+              <Grid container spacing={2} alignItems="stretch">
+                <Grid size={{ xs: 12, lg: 5 }}>
+                  <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                    <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5 }}>
+                      Contact Information
                     </Typography>
+                    <Divider sx={{ mb: 1.5 }} />
+                    <Box sx={{ flex: 1 }}>
+                      <InfoRow icon={Email} label="Email" value={profile.email} />
+                      <InfoRow icon={Phone} label="Phone" value={profile.phone} />
+                      <InfoRow icon={School} label="Roll Number" value={profile.rollNumber} />
+                      <InfoRow
+                        icon={LocationOn}
+                        label="Address"
+                        value={
+                          profile?.address
+                            ? `${profile.address.city || ''}${profile.address.city && profile.address.state ? ', ' : ''}${profile.address.state || ''}`
+                            : null
+                        }
+                      />
+                    </Box>
                   </Box>
-                </Stack>
-              </CardContent>
-            </Card>
+                </Grid>
+
+                <Grid size={{ xs: 12, lg: 7 }}>
+                  <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+                    <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5 }}>
+                      Social Links
+                    </Typography>
+                    <Divider sx={{ mb: 1.5 }} />
+                    <Box sx={{ flex: 1, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
+                      {socialLinks.length > 0 ? socialLinks.map(({ key, label, value, icon: Icon, cta }) => (
+                        <Link
+                          key={key}
+                          href={value}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
+                        >
+                          <Icon color="primary" />
+                          <Box>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {label}
+                            </Typography>
+                            <Typography variant="body2">{cta}</Typography>
+                          </Box>
+                        </Link>
+                      )) : (
+                        <Typography variant="body2" color="text.secondary">No social links added yet</Typography>
+                      )}
+                    </Box>
+                  </Box>
+                </Grid>
+              </Grid>
+            </Paper>
           </Grid>
 
-          {/* SKILLS */}
-          {profile.skills && profile.skills.length > 0 && (
-            <Grid item xs={12} md={6}>
-              <Card sx={cardSurfaceStyle}>
-                <CardContent sx={{ p: 2 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                    <CodeIcon sx={{ fontSize: 20, color: 'success.main' }} />
-                    <Typography variant="subtitle2" fontWeight={700}>Technical Skills</Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                    {profile.skills.map((skill, idx) => (
-                      <Chip key={idx} label={skill} size="small" variant="outlined" sx={{ bgcolor: 'action.hover' }} />
-                    ))}
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-          )}
+          <Grid size={{ xs: 12 }}>
+            <Paper sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), p: { xs: 2, md: 2.5 }, borderRadius: 3 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                <Typography variant="h6" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Description color="primary" />
+                  Profile Documents
+                </Typography>
+                <Chip size="small" label="Read-only" color="info" variant="outlined" />
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1.8 }}>
+                Documents uploaded in student profile. During apply, these can be reused as defaults.
+              </Typography>
+              <Divider sx={{ mb: 1.8 }} />
 
-          {/* CERTIFICATIONS */}
-          {profile.certifications && profile.certifications.length > 0 && (
-            <Grid item xs={12} md={6}>
-              <Card sx={cardSurfaceStyle}>
-                <CardContent sx={{ p: 2 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                    <BadgeIcon sx={{ fontSize: 20, color: 'secondary.main' }} />
-                    <Typography variant="subtitle2" fontWeight={700}>Certifications</Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                    {profile.certifications.map((cert, idx) => (
-                      <Chip key={idx} label={cert} size="small" color="secondary" variant="outlined" />
-                    ))}
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-          )}
-
-          {/* LINKS */}
-          {(profile.resumeUrl || profile.linkedinUrl || profile.githubUrl) && (
-            <Grid item xs={12}>
-              <Card sx={{ ...elevatedSurfaceStyle(theme), borderRadius: 2.5 }}>
-                <CardContent sx={{ p: 2 }}>
-                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>Online Profiles</Typography>
-                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                    {profile.resumeUrl && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<FolderOpenIcon />}
-                        href={profile.resumeUrl}
-                        target="_blank"
-                      >
-                        Resume
-                      </Button>
-                    )}
-                    {profile.linkedinUrl && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<LinkedInIcon />}
-                        href={profile.linkedinUrl}
-                        target="_blank"
-                      >
-                        LinkedIn
-                      </Button>
-                    )}
-                    {profile.githubUrl && (
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        startIcon={<GitHubIcon />}
-                        href={profile.githubUrl}
-                        target="_blank"
-                      >
-                        GitHub
-                      </Button>
-                    )}
-                  </Stack>
-                </CardContent>
-              </Card>
-            </Grid>
-          )}
-
-          {/* RECENT APPLICATIONS */}
-          {history.length > 0 && (
-            <Grid item xs={12}>
-              <Card sx={{ ...elevatedSurfaceStyle(theme), borderRadius: 2.5 }}>
-                <CardContent sx={{ p: 2 }}>
-                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>Recent Applications</Typography>
-                  <Stack spacing={1}>
-                    {history.slice(0, 4).map((app, idx) => (
-                      <Box
-                        key={idx}
-                        sx={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          p: 1.5,
-                          bgcolor: 'action.hover',
-                          borderRadius: 1.5
-                        }}
-                      >
-                        <Box sx={{ flex: 1 }}>
-                          <Typography variant="body2" fontWeight={600}>{app.company || 'Unknown'}</Typography>
-                          <Typography variant="caption" color="text.secondary">{app.role || 'N/A'}</Typography>
-                        </Box>
-                        <Chip
-                          label={`${getStatusIcon(app.status)} ${app.status}`}
-                          size="small"
-                          color={getStatusColor(app.status)}
-                          variant="filled"
-                          sx={{ height: 24 }}
-                        />
-                      </Box>
-                    ))}
-                    {history.length > 4 && (
-                      <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
-                        +{history.length - 4} more applications
+              <Grid container spacing={1.2}>
+                {profileDocuments.length > 0 ? profileDocuments.map((doc) => (
+                  <Grid key={doc.id || doc._id} size={{ xs: 12, md: 6, lg: 4 }}>
+                    <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2, height: '100%' }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
+                        {doc.documentType || 'Document'}
                       </Typography>
-                    )}
-                  </Stack>
-                </CardContent>
-              </Card>
-            </Grid>
-          )}
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.1 }}>
+                        {doc.name || doc.fileName || 'Profile Document'}
+                      </Typography>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<OpenInNew fontSize="small" />}
+                        onClick={() => openProfileDocument(doc)}
+                      >
+                        View
+                      </Button>
+                    </Paper>
+                  </Grid>
+                )) : (
+                  <Grid size={{ xs: 12 }}>
+                    <Typography variant="body2" color="text.secondary">
+                      No profile documents available yet. Once the student uploads documents, they will appear here for view.
+                    </Typography>
+                  </Grid>
+                )}
+              </Grid>
+            </Paper>
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1, mb: 0.25 }}>
+              <School sx={{ fontSize: 24, color: 'primary.main' }} />
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                Academic Information
+              </Typography>
+            </Box>
+            <Divider sx={{ mb: 0.5 }} />
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <EducationTimeline education={profile.education || {}} readOnly />
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <SkillsManager skills={profile.skills || []} onSkillsChange={noop} readOnly />
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.25, mb: 0.25 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                Professional Experience
+              </Typography>
+            </Box>
+            <Divider sx={{ mb: 0.5 }} />
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <ProjectsSection projects={profile.projects || []} onAdd={noop} onUpdate={noop} onDelete={noop} readOnly />
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <ExperienceSection experience={profile.experience || []} onAdd={noop} onUpdate={noop} onDelete={noop} readOnly />
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.25, mb: 0.25 }}>
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                Achievements & Recognition
+              </Typography>
+            </Box>
+            <Divider sx={{ mb: 0.5 }} />
+          </Grid>
+
+          <Grid size={{ xs: 12 }}>
+            <AchievementsCertifications
+              achievements={profile.achievements || []}
+              certifications={profile.certifications || []}
+              onAddAchievement={noop}
+              onUpdateAchievement={noop}
+              onDeleteAchievement={noop}
+              onAddCertification={noop}
+              onUpdateCertification={noop}
+              onDeleteCertification={noop}
+              readOnly
+            />
+          </Grid>
         </Grid>
-      </Container>
+      </Box>
     </Box>
   );
 };

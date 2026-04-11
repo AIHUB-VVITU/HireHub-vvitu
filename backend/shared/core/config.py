@@ -67,6 +67,16 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
+
+    # ========================================
+    # EDUCATION LOOKUP CONFIGURATION
+    # ========================================
+    EDUCATION_LOOKUP_PROVIDER: str = "official_or_public_live"
+    EDUCATION_LOOKUP_API_URL: Optional[str] = None
+    EDUCATION_LOOKUP_REQUIRE_OFFICIAL_ONLY: bool = False
+    DATA_GOV_API_KEY: Optional[str] = None
+    DATA_GOV_SCHOOL_RESOURCE_ID: Optional[str] = None
+    DATA_GOV_COLLEGE_RESOURCE_ID: Optional[str] = None
     
     class Config:
         env_file = ".env"

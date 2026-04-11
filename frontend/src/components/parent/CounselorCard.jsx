@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Paper,
   Box,
   Typography,
   Avatar,
@@ -15,7 +14,6 @@ import {
   alpha
 } from '@mui/material';
 import {
-  Person as PersonIcon,
   Phone as PhoneIcon,
   Email as EmailIcon,
   School as SchoolIcon,
@@ -23,8 +21,9 @@ import {
 } from '@mui/icons-material';
 import { getChildCounselor } from '../../services/parentService';
 
-const CounselorCard = () => {
+const CounselorCard = ({ variant = 'default' }) => {
   const theme = useTheme();
+  const isHeroCompact = variant === 'hero-compact';
   const [counselor, setCounselor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -40,11 +39,29 @@ const CounselorCard = () => {
       if (response.success && response.counselor) {
         setCounselor(response.counselor);
       } else {
-        setError(response.message || 'No counselor assigned yet');
+        const rawMessage = String(response?.message || '');
+        if (
+          rawMessage.toLowerCase().includes('parent not found') ||
+          rawMessage.toLowerCase().includes('child profile not found') ||
+          rawMessage.toLowerCase().includes('child email not found')
+        ) {
+          setError('Counselor information is currently unavailable for this account.');
+        } else {
+          setError(response.message || 'No counselor assigned yet');
+        }
       }
     } catch (err) {
       console.error('Error fetching counselor:', err);
-      setError(err.message || 'Failed to load counselor information');
+      const rawMessage = String(err?.message || '');
+      if (
+        rawMessage.toLowerCase().includes('parent not found') ||
+        rawMessage.toLowerCase().includes('child profile not found') ||
+        rawMessage.toLowerCase().includes('child email not found')
+      ) {
+        setError('Counselor information is currently unavailable for this account.');
+      } else {
+        setError(err.message || 'Failed to load counselor information');
+      }
     } finally {
       setLoading(false);
     }
@@ -52,8 +69,8 @@ const CounselorCard = () => {
 
   if (loading) {
     return (
-      <Card sx={{ borderRadius: 2.5 }}>
-        <CardContent sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+      <Card sx={{ borderRadius: isHeroCompact ? 2 : 2.5, width: '100%' }}>
+        <CardContent sx={{ display: 'flex', justifyContent: 'center', py: isHeroCompact ? 3 : 6 }}>
           <CircularProgress size={40} />
         </CardContent>
       </Card>
@@ -62,7 +79,7 @@ const CounselorCard = () => {
 
   if (error) {
     return (
-      <Card sx={{ borderRadius: 2.5 }}>
+      <Card sx={{ borderRadius: isHeroCompact ? 2 : 2.5, width: '100%' }}>
         <CardContent>
           <Alert severity="info">{error}</Alert>
         </CardContent>
@@ -72,11 +89,71 @@ const CounselorCard = () => {
 
   if (!counselor) {
     return (
-      <Card sx={{ borderRadius: 2.5 }}>
+      <Card sx={{ borderRadius: isHeroCompact ? 2 : 2.5, width: '100%' }}>
         <CardContent>
           <Alert severity="warning">Counselor information not available</Alert>
         </CardContent>
       </Card>
+    );
+  }
+
+  if (isHeroCompact) {
+    return (
+      <Box
+        sx={{
+          width: '100%',
+          p: 2,
+          borderRadius: 2,
+          bgcolor: theme.palette.mode === 'dark' ? 'rgba(10, 14, 26, 0.32)' : 'rgba(255, 255, 255, 0.2)',
+          backdropFilter: 'blur(8px)',
+          border: theme.palette.mode === 'dark' ? '1px solid rgba(96,165,250,0.24)' : '1px solid rgba(255,255,255,0.38)',
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.2 }}>
+          <Avatar sx={{ width: 40, height: 40, bgcolor: 'primary.main', fontSize: '1rem', fontWeight: 700 }}>
+            {String(counselor.name || 'C').charAt(0).toUpperCase()}
+          </Avatar>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ color: '#fff', fontWeight: 700, lineHeight: 1.2 }} noWrap>
+              {counselor.name}
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.86)' }} noWrap>
+              {counselor.designation || 'Counselor'}
+            </Typography>
+          </Box>
+        </Box>
+
+        {counselor.department && (
+          <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.86)', display: 'block', mb: 1 }}>
+            Department: {counselor.department}
+          </Typography>
+        )}
+
+        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+          {counselor.email && (
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<EmailIcon />}
+              href={`mailto:${counselor.email}`}
+              sx={{ textTransform: 'none', borderRadius: 1.5 }}
+            >
+              Email
+            </Button>
+          )}
+          {counselor.phone && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<PhoneIcon />}
+              href={`tel:${counselor.phone}`}
+              sx={{ textTransform: 'none', borderRadius: 1.5, color: '#fff', borderColor: 'rgba(255,255,255,0.45)' }}
+            >
+              Call
+            </Button>
+          )}
+        </Stack>
+      </Box>
     );
   }
 

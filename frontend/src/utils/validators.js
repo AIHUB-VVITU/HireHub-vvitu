@@ -102,6 +102,44 @@ export const profileUpdateSchema = z.object({
       youtube: z.string().url('Invalid YouTube URL. Example: https://youtube.com/@channelname').optional().or(z.literal(''))
     })
     .optional()
+
+  ,education: z
+    .object({
+      tenth: z
+        .object({
+          board: z.string().optional(),
+          school: z.string().optional(),
+          year: z.union([z.string(), z.number()]).optional(),
+          percentage: z.union([z.string(), z.number()]).optional(),
+          imageUrl: z.string().optional(),
+        })
+        .optional(),
+      twelfth: z
+        .object({
+          board: z.string().optional(),
+          school: z.string().optional(),
+          year: z.union([z.string(), z.number()]).optional(),
+          percentage: z.union([z.string(), z.number()]).optional(),
+          stream: z.string().optional(),
+          imageUrl: z.string().optional(),
+        })
+        .optional(),
+      graduation: z
+        .object({
+          college: z.string().optional(),
+          branch: z.string().optional(),
+          startYear: z.union([z.string(), z.number()]).optional(),
+          expectedGraduation: z.union([z.string(), z.number()]).optional(),
+          currentCgpa: z.union([z.string(), z.number()]).optional(),
+          semesterGrades: z.array(z.union([z.string(), z.number()])).optional(),
+          totalBacklogs: z.union([z.string(), z.number()]).optional(),
+          clearedBacklogs: z.union([z.string(), z.number()]).optional(),
+          activeBacklogs: z.union([z.string(), z.number()]).optional(),
+          imageUrl: z.string().optional(),
+        })
+        .optional(),
+    })
+    .optional()
 });
 
 

@@ -30,35 +30,27 @@ import {
   TrendingUp as TrendingUpIcon,
   People as PeopleIcon,
   Assignment as AssignmentIcon,
-  Notifications as NotificationsIcon,
   Schedule as ScheduleIcon,
-  CheckCircle as CheckCircleIcon,
-  Error as ErrorIcon,
-  AccessTime as AccessTimeIcon,
   ArrowForward as ArrowForwardIcon,
   Dashboard as DashboardIcon,
-  Announcement as AnnouncementIcon,
-  Timeline as TimelineIcon,
-  Info as InfoIcon,
-  PostAdd as PostAddIcon
+  TaskAlt as TaskAltIcon,
+  Cancel as CancelIcon,
+  Forum as ForumIcon
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
+import { downloadCdcMemberOfficialWorkbook } from '../../services/officialWorkbookExports';
 import {
   getDashboardStats,
   getRecentNotifications,
-  getUpcomingDeadlines,
-  getRecentActivity,
   getRecentApplications
 } from '../../services/dashboardService';
 import {
   pageContainerStyle,
   heroSectionStyle,
   elevatedSurfaceStyle,
-  interactiveLiftStyle,
   SPACING,
   BORDERS,
-  TYPOGRAPHY_SCALE,
-  getStatusColor
+  TYPOGRAPHY_SCALE
 } from '../../theme/designSystem';
 
 const DashboardHome = () => {
@@ -73,12 +65,13 @@ const DashboardHome = () => {
     totalNotifications: 0,
     activeNotifications: 0,
     closedNotifications: 0,
+    approvedNotifications: 0,
+    rejectedNotifications: 0,
     totalApplications: 0
   });
   const [recentNotifications, setRecentNotifications] = useState([]);
-  const [upcomingDeadlines, setUpcomingDeadlines] = useState([]);
-  const [recentActivity, setRecentActivity] = useState([]);
   const [recentApplications, setRecentApplications] = useState([]);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Fetch dashboard data
   useEffect(() => {
@@ -90,56 +83,22 @@ const DashboardHome = () => {
     setError(null);
     try {
       // Fetch all dashboard data in parallel
-      const [statsData, notificationsData, deadlinesData, activityData, applicationsData] = 
+      const [statsData, notificationsData, applicationsData] = 
         await Promise.all([
           getDashboardStats(),
           getRecentNotifications(3),
-          getUpcomingDeadlines(5),
-          getRecentActivity(8),
           getRecentApplications(8)
         ]);
       
       // Handle wrapped API responses (success: true, data: ...)
       setStats(statsData?.data || statsData);
       setRecentNotifications(notificationsData?.data || (Array.isArray(notificationsData) ? notificationsData : notificationsData.notifications || []));
-      setUpcomingDeadlines(deadlinesData?.data || (Array.isArray(deadlinesData) ? deadlinesData : deadlinesData.deadlines || []));
-      setRecentActivity(activityData?.data || (Array.isArray(activityData) ? activityData : activityData.activities || []));
       setRecentApplications(applicationsData?.data || (Array.isArray(applicationsData) ? applicationsData : applicationsData.applications || []));
     } catch (err) {
       setError(err.message || 'Failed to load dashboard data');
       toast.error(`Failed to load dashboard: ${err.message}`);
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const getActivityIcon = (type) => {
-    switch (type) {
-      case 'announcement':
-        return <AnnouncementIcon fontSize="small" />;
-      case 'deadline_change':
-        return <ScheduleIcon fontSize="small" />;
-      case 'status_change':
-        return <InfoIcon fontSize="small" />;
-      case 'result':
-        return <PostAddIcon fontSize="small" />;
-      default:
-        return <TimelineIcon fontSize="small" />;
-    }
-  };
-
-  const getActivityColor = (type) => {
-    switch (type) {
-      case 'announcement':
-        return 'primary';
-      case 'deadline_change':
-        return 'warning';
-      case 'status_change':
-        return 'info';
-      case 'result':
-        return 'success';
-      default:
-        return 'default';
     }
   };
 
@@ -150,25 +109,21 @@ const DashboardHome = () => {
     return 'Good Evening';
   };
 
-  const getDaysUntilDeadline = (deadline) => {
-    const days = Math.ceil((new Date(deadline) - new Date()) / (1000 * 60 * 60 * 24));
-    return days;
-  };
-
-  const statSummaryCardSx = {
-    p: SPACING.card.p,
-    textAlign: 'center',
-    ...elevatedSurfaceStyle(theme)
+  const handleExportPipeline = async () => {
+    try {
+      setIsExporting(true);
+      const result = await downloadCdcMemberOfficialWorkbook();
+      toast.success(`Export downloaded: ${result.fileName}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to export pipeline');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const sectionSurfaceSx = {
     p: SPACING.card.p,
     ...elevatedSurfaceStyle(theme)
-  };
-
-  const quickActionCardSx = {
-    '&:hover': { bgcolor: 'action.hover' },
-    ...BORDERS.card(theme)
   };
 
   const notificationCardSx = {
@@ -182,19 +137,29 @@ const DashboardHome = () => {
     }
   };
 
-  const applicationStatusCounts = recentApplications.reduce((acc, app) => {
-    const status = (app?.status || '').toLowerCase();
-    if (status === 'selected') {
-      acc.selected += 1;
-    } else if (status === 'shortlisted') {
-      acc.shortlisted += 1;
-    } else if (status === 'rejected') {
-      acc.rejected += 1;
-    } else {
-      acc.pending += 1;
-    }
-    return acc;
-  }, { pending: 0, shortlisted: 0, selected: 0, rejected: 0 });
+  const heroMetrics = [
+    { label: 'Drives Created', value: stats.totalNotifications || 0, icon: <DashboardIcon fontSize="small" />, color: 'primary' },
+    { label: 'Active Drives', value: stats.activeNotifications || 0, icon: <TrendingUpIcon fontSize="small" />, color: 'success' },
+    { label: 'Closed Drives', value: stats.closedNotifications || 0, icon: <ScheduleIcon fontSize="small" />, color: 'info' },
+    { label: 'Approved', value: stats.approvedNotifications || 0, icon: <TaskAltIcon fontSize="small" />, color: 'secondary' },
+    { label: 'Rejected', value: stats.rejectedNotifications || 0, icon: <CancelIcon fontSize="small" />, color: 'error' }
+  ];
+
+  const quickActionCardSx = {
+    ...BORDERS.card(theme),
+    height: '100%',
+    minHeight: 148,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    '&:hover': { bgcolor: 'action.hover' }
+  };
+
+  const compactSectionSx = {
+    p: SPACING.card.p,
+    height: '100%',
+    ...elevatedSurfaceStyle(theme)
+  };
 
   return (
     <Box sx={pageContainerStyle}>
@@ -247,25 +212,34 @@ const DashboardHome = () => {
                 day: 'numeric'
               })} • {currentTime.toLocaleTimeString('en-IN')}
             </Typography>
-            <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={`Active Drives: ${stats.activeNotifications || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Applications: ${stats.totalApplications || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Upcoming Deadlines: ${upcomingDeadlines.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Pending: ${applicationStatusCounts.pending}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Shortlisted: ${applicationStatusCounts.shortlisted}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Selected: ${applicationStatusCounts.selected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Rejected: ${applicationStatusCounts.rejected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Closed Drives: ${stats.closedNotifications || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Recent Updates: ${recentActivity.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+            <Box sx={{ mt: 1.5, display: 'grid', gap: 1, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(5, minmax(0, 1fr))' } }}>
+              {heroMetrics.map((metric) => (
+                <Chip
+                  key={metric.label}
+                  icon={metric.icon}
+                  label={`${metric.label}: ${metric.value}`}
+                  sx={{
+                    justifyContent: 'flex-start',
+                    px: 0.5,
+                    py: 0.2,
+                    height: 34,
+                    borderRadius: 2,
+                    bgcolor: 'rgba(255,255,255,0.14)',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    color: '#fff',
+                    '& .MuiChip-label': { fontWeight: 600 },
+                    '& .MuiChip-icon': { color: '#fff' }
+                  }}
+                />
+              ))}
             </Box>
           </Box>
         </Box>
       </Box>
 
       <Grid container spacing={SPACING.cardGrid} sx={{ mb: SPACING.section }}>
-        {/* Quick Actions */}
         <Grid size={{ xs: 12, md: 4 }}>
-          <Paper elevation={0} sx={sectionSurfaceSx}>
+          <Paper elevation={0} sx={compactSectionSx}>
             <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
               <TrendingUpIcon color="primary" />
               Quick Actions
@@ -332,14 +306,14 @@ const DashboardHome = () => {
                 <CardContent>
                   <Stack direction="row" spacing={2} alignItems="center">
                     <Avatar sx={{ bgcolor: theme.palette.info.main }}>
-                      <NotificationsIcon />
+                      <ForumIcon />
                     </Avatar>
                     <Box sx={{ flex: 1 }}>
                       <Typography variant="subtitle1" sx={{ ...TYPOGRAPHY_SCALE.subtitle1, fontWeight: 600 }}>
-                        Send Notifications
+                        Alumni Talks
                       </Typography>
                       <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
-                        Notify students about upcoming drives
+                        Open alumni updates and engagement page
                       </Typography>
                     </Box>
                   </Stack>
@@ -348,10 +322,39 @@ const DashboardHome = () => {
                   <Button
                     size="small"
                     endIcon={<ArrowForwardIcon />}
-                    disabled
-                    aria-label="Send notifications (coming soon)"
+                    onClick={() => navigate('/cdc/alumni-talks')}
+                    aria-label="Open alumni talks"
                   >
-                    Coming Soon
+                    Open
+                  </Button>
+                </CardActions>
+              </Card>
+
+              <Card variant="outlined" sx={quickActionCardSx}>
+                <CardContent>
+                  <Stack direction="row" spacing={2} alignItems="center">
+                    <Avatar sx={{ bgcolor: theme.palette.secondary.main }}>
+                      <AssignmentIcon />
+                    </Avatar>
+                    <Box sx={{ flex: 1 }}>
+                      <Typography variant="subtitle1" sx={{ ...TYPOGRAPHY_SCALE.subtitle1, fontWeight: 600 }}>
+                        Export Pipeline BI Workbook
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
+                        Download drive conversion metrics for review meetings
+                      </Typography>
+                    </Box>
+                  </Stack>
+                </CardContent>
+                <CardActions>
+                  <Button
+                    size="small"
+                    endIcon={<ArrowForwardIcon />}
+                    onClick={handleExportPipeline}
+                    disabled={isExporting}
+                    aria-label="Export CDC drive pipeline as Excel"
+                  >
+                    {isExporting ? 'Exporting...' : 'Export BI Workbook'}
                   </Button>
                 </CardActions>
               </Card>
@@ -359,8 +362,7 @@ const DashboardHome = () => {
           </Paper>
         </Grid>
 
-        {/* Recent Job Notifications */}
-        <Grid size={{ xs: 12, md: 8 }}>
+        <Grid size={{ xs: 12, md: 4 }}>
           <Paper elevation={0} sx={sectionSurfaceSx}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600 }}>
@@ -376,130 +378,50 @@ const DashboardHome = () => {
               </Button>
             </Box>
             <Divider sx={{ mb: 2 }} />
-            <Grid container spacing={SPACING.cardGrid}>
+            <Stack spacing={2}>
               {recentNotifications.map((notification) => (
-                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={notification.id}>
-                  <Card
-                    variant="outlined"
-                    sx={notificationCardSx}
-                    onClick={() => navigate(`/cdc/jobs/${notification.id}`)}
-                  >
-                    <CardContent>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', mb: 1 }}>
-                        <Typography variant="subtitle1" sx={{ ...TYPOGRAPHY_SCALE.subtitle1, fontWeight: 600 }}>
-                          {notification.jobRole}
-                        </Typography>
-                        <Chip
-                          label={notification.status}
-                          size="small"
-                          color={notification.status === 'Active' ? 'success' : 'error'}
-                        />
-                      </Box>
-                      <Typography variant="body2" color="text.secondary" gutterBottom sx={TYPOGRAPHY_SCALE.body2}>
-                        {notification.company}
+                <Card
+                  key={notification.id}
+                  variant="outlined"
+                  sx={notificationCardSx}
+                  onClick={() => navigate(`/cdc/jobs/${notification.id}`)}
+                >
+                  <CardContent>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', mb: 1 }}>
+                      <Typography variant="subtitle1" sx={{ ...TYPOGRAPHY_SCALE.subtitle1, fontWeight: 600 }}>
+                        {notification.jobRole}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
-                        {notification.location}
+                      <Chip
+                        label={notification.status}
+                        size="small"
+                        color={notification.status === 'Active' ? 'success' : 'error'}
+                      />
+                    </Box>
+                    <Typography variant="body2" color="text.secondary" gutterBottom sx={TYPOGRAPHY_SCALE.body2}>
+                      {notification.company}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" display="block" gutterBottom>
+                      {notification.location}
+                    </Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600, color: theme.palette.primary.main, mt: 1 }}>
+                      {notification.salaryRange}
+                    </Typography>
+                    <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <PeopleIcon fontSize="small" color="action" />
+                      <Typography variant="caption" color="text.secondary">
+                        {Array.isArray(notification.applicants)
+                          ? notification.applicants.length
+                          : (typeof notification.applicants === 'number' ? notification.applicants : 0)} applicants
                       </Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 600, color: theme.palette.primary.main, mt: 1 }}>
-                        {notification.salaryRange}
-                      </Typography>
-                      <Box sx={{ mt: 1.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <PeopleIcon fontSize="small" color="action" />
-                        <Typography variant="caption" color="text.secondary">
-                          {Array.isArray(notification.applicants)
-                            ? notification.applicants.length
-                            : (typeof notification.applicants === 'number' ? notification.applicants : 0)} applicants
-                        </Typography>
-                      </Box>
-                    </CardContent>
-                  </Card>
-                </Grid>
+                    </Box>
+                  </CardContent>
+                </Card>
               ))}
-            </Grid>
-          </Paper>
-        </Grid>
-      </Grid>
-
-      <Grid container spacing={SPACING.cardGrid}>
-        {/* Recent Activity & Recent Applications */}
-        <Grid size={{ xs: 12, md: 6 }}>
-          <Paper elevation={0} sx={sectionSurfaceSx}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
-                <TimelineIcon color="primary" />
-                Recent Activity
-              </Typography>
-            </Box>
-            <Divider sx={{ mb: 2 }} />
-
-            {recentActivity.length > 0 ? (
-              <Stack spacing={2}>
-                  {recentActivity.map((activity, index) => (
-                    <Card
-                      key={`${activity.id}-${index}`}
-                      variant="outlined"
-                      sx={{
-                        borderLeft: 4,
-                        borderLeftColor: `${getActivityColor(activity.type)}.main`,
-                        '&:hover': { bgcolor: 'action.hover', cursor: 'pointer' },
-                        ...BORDERS.card(theme)
-                      }}
-                      onClick={() => navigate(`/cdc/jobs/${activity.notificationId}`)}
-                    >
-                      <CardContent sx={{ py: 1.5, '&:last-child': { pb: 1.5 } }}>
-                        <Box sx={{ display: 'flex', alignItems: 'start', gap: 1.5 }}>
-                          <Avatar
-                            sx={{
-                              bgcolor: `${getActivityColor(activity.type)}.main`,
-                              width: 36,
-                              height: 36
-                            }}
-                          >
-                            {getActivityIcon(activity.type)}
-                          </Avatar>
-                          <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography variant="subtitle2" sx={{ ...TYPOGRAPHY_SCALE.subtitle2, fontWeight: 600, mb: 0.5 }}>
-                              {activity.title}
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary" sx={{ ...TYPOGRAPHY_SCALE.body2, mb: 0.5 }}>
-                              {activity.jobRole} • {activity.company}
-                            </Typography>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                              <Chip
-                                label={activity.type.replace('_', ' ').toUpperCase()}
-                                size="small"
-                                color={getActivityColor(activity.type)}
-                                sx={{ height: 20 }}
-                              />
-                              <Typography variant="caption" color="text.secondary">
-                                {new Date(activity.timestamp).toLocaleDateString('en-IN', {
-                                  day: 'numeric',
-                                  month: 'short'
-                                })} • {new Date(activity.timestamp).toLocaleTimeString('en-IN', {
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                })}
-                              </Typography>
-                            </Box>
-                          </Box>
-                        </Box>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </Stack>
-            ) : (
-              <Box sx={{ textAlign: 'center', py: 4 }}>
-                <TimelineIcon sx={{ fontSize: 48, color: 'action.disabled', mb: 1 }} />
-                <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
-                  No recent activity
-                </Typography>
-              </Box>
-            )}
+            </Stack>
           </Paper>
         </Grid>
 
-        <Grid size={{ xs: 12, md: 6 }}>
+        <Grid size={{ xs: 12, md: 4 }}>
           <Paper elevation={0} sx={sectionSurfaceSx}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -509,7 +431,7 @@ const DashboardHome = () => {
             </Box>
             <Divider sx={{ mb: 2 }} />
 
-            <TableContainer>
+            <TableContainer sx={{ maxHeight: 520 }}>
               <Table size="small" stickyHeader>
                   <TableHead>
                     <TableRow>
