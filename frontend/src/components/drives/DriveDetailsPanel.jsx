@@ -1,7 +1,9 @@
 import { Box, Grid, Collapse, Paper, Typography, Stack, Button } from '@mui/material';
-import { Description, Email, Phone, AccessTime, CheckCircle, Upload } from '@mui/icons-material';
+import { Description, Email, Phone, AccessTime, CheckCircle, Upload, QuestionAnswer as QuestionAnswerIcon, Person as PersonIcon, CalendarToday as CalendarIcon } from '@mui/icons-material';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import QueryChatDialog from './QueryChatDialog';
+import { formatDate } from '../../utils/dateFormatter';
 
 // Import tab components directly
 import OverviewTab from './tabs/OverviewTab';
@@ -16,6 +18,7 @@ const defaultDocuments = ['Resume', 'Cover Letter', 'Academic Transcripts', 'Cla
 
 const DriveDetailsPanel = ({ drive, isExpanded }) => {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   // Fetch student profile
   const { data: profile } = useQuery({
@@ -55,6 +58,40 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
 
             {/* Required Documents & Need Help - Side by Side */}
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: { xs: 1.2, sm: 1.5 }, mt: { xs: 1.2, sm: 1.5 } }}>
+              {/* Drive Meta Information (Created By/On) */}
+              <Paper sx={(theme) => ({
+                ...elevatedSurfaceStyle(theme),
+                p: 1.5,
+                display: 'flex',
+                flexDirection: 'column',
+                borderLeft: 3,
+                borderLeftColor: 'warning.main'
+              })}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1, color: 'primary.main', fontSize: '0.85rem' }}>
+                  📝 Drive Meta
+                </Typography>
+                <Stack spacing={1}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <CalendarIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">Posted On</Typography>
+                      <Typography variant="body2" sx={{ fontSize: '0.75rem', fontWeight: 600 }}>
+                        {drive.postedDate ? formatDate(drive.postedDate) : 'Recently'}
+                      </Typography>
+                    </Box>
+                  </Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <PersonIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">Coordinator</Typography>
+                      <Typography variant="body2" sx={{ fontSize: '0.75rem', fontWeight: 600 }}>
+                        {drive.contactPerson?.name || drive.postedBy || 'CDC Team'}
+                      </Typography>
+                    </Box>
+                  </Box>
+                </Stack>
+              </Paper>
+
               {/* Required Documents Section */}
               <Paper sx={(theme) => ({
                 ...elevatedSurfaceStyle(theme),
@@ -62,7 +99,8 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
                 display: 'flex',
                 flexDirection: 'column',
                 borderLeft: 3,
-                borderLeftColor: 'success.main'
+                borderLeftColor: 'success.main',
+                gridColumn: { sm: '1 / 3' } // Span full width on tablets/desktop
               })}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1, color: 'primary.main', display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.85rem' }}>
                   <Description sx={{ fontSize: 18 }} /> Required Docs
@@ -126,6 +164,22 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
                       <Typography variant="caption" sx={{ fontSize: '0.65rem', color: 'success.main', fontWeight: 600 }}>
                         💡 24hr response
                       </Typography>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        fullWidth
+                        startIcon={<QuestionAnswerIcon sx={{ fontSize: 14 }} />}
+                        onClick={() => setChatOpen(true)}
+                        sx={{
+                          mt: 1,
+                          fontSize: '0.65rem',
+                          py: 0.2,
+                          textTransform: 'none',
+                          borderRadius: '12px'
+                        }}
+                      >
+                        Ask a Query
+                      </Button>
                     </Box>
                   </Stack>
                 ) : (
@@ -141,6 +195,22 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
                       <Typography variant="caption" sx={{ fontSize: '0.65rem', color: 'success.main', fontWeight: 600 }}>
                         💡 24hr response
                       </Typography>
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        fullWidth
+                        startIcon={<QuestionAnswerIcon sx={{ fontSize: 14 }} />}
+                        onClick={() => setChatOpen(true)}
+                        sx={{
+                          mt: 1,
+                          fontSize: '0.65rem',
+                          py: 0.2,
+                          textTransform: 'none',
+                          borderRadius: '12px'
+                        }}
+                      >
+                        Ask a Query
+                      </Button>
                     </Box>
                   </Stack>
                 )}
@@ -213,6 +283,13 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
           // Handle apply - this will be triggered from Required Documents button
         }}
         isLoading={false}
+      />
+
+      {/* Query Chat Dialog */}
+      <QueryChatDialog
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        drive={drive}
       />
     </Collapse>
   );

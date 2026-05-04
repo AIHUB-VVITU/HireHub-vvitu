@@ -37,7 +37,9 @@ import {
   Select,
   MenuItem,
   Popover,
-  Checkbox
+  Checkbox,
+  Badge,
+  Avatar
 } from '@mui/material';
 import {
   Visibility as VisibilityIcon,
@@ -59,8 +61,12 @@ import {
   PostAdd as PostAddIcon,
   FilterList as FilterListIcon,
   Clear as ClearIcon,
-  KeyboardArrowDown as KeyboardArrowDownIcon
+  KeyboardArrowDown as KeyboardArrowDownIcon,
+  QuestionAnswer as QuestionAnswerIcon
 } from '@mui/icons-material';
+import { useQuery } from '@tanstack/react-query';
+import queryService from '../../services/queryService';
+import CoordinatorQueryDialog from '../../components/drives/CoordinatorQueryDialog';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -102,12 +108,59 @@ const ViewJobNotifications = () => {
   const [expandedDetails, setExpandedDetails] = useState({});
   const [loadingExpandedId, setLoadingExpandedId] = useState(null);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [updateTargetId, setUpdateTargetId] = useState(null);
   const [updateTitle, setUpdateTitle] = useState('');
   const [updateDescription, setUpdateDescription] = useState('');
   const [updateType, setUpdateType] = useState('announcement');
   const [statusActionLoadingId, setStatusActionLoadingId] = useState(null);
   const itemsPerPage = 9;
+
+  // Fetch queries to show pending counts
+  const { data: allQueriesData = [] } = useQuery({
+    queryKey: ['coordinator-queries'],
+    queryFn: async () => {
+      const res = await queryService.getCoordinatorQueries();
+      return res.data || [];
+    },
+    refetchInterval: 10000 // Refresh every 10s for more responsiveness
+  });
+
+  const allQueries = useMemo(() => Array.isArray(allQueriesData) ? allQueriesData : [], [allQueriesData]);
+
+  const getPendingCount = (driveId) => {
+    if (!driveId || !allQueries || allQueries.length === 0) return 0;
+    const driveIdStr = driveId.toString();
+    
+    return allQueries.filter(q => {
+      // Check both drive_id string and drive_id.$oid if it's a mongo object
+      const qDriveId = typeof q.drive_id === 'object' && q.drive_id?.$oid 
+        ? q.drive_id.$oid.toString() 
+        : q.drive_id?.toString();
+        
+      return qDriveId === driveIdStr && (q.status === 'pending' || q.status === 'unread');
+    }).length;
+  };
+
+  const hasUnreadMessages = (driveId) => {
+    if (!driveId || !allQueries || allQueries.length === 0) return false;
+    const driveIdStr = driveId.toString();
+    
+    return allQueries.some(q => {
+      const qDriveId = typeof q.drive_id === 'object' && q.drive_id?.$oid 
+        ? q.drive_id.$oid.toString() 
+        : q.drive_id?.toString();
+        
+      if (qDriveId !== driveIdStr) return false;
+      
+      const messages = Array.isArray(q.messages) ? q.messages : [];
+      if (messages.length === 0) return false;
+      
+      const lastMsg = messages[messages.length - 1];
+      // CDC unread = last message from student and status not read
+      return lastMsg.sender_role === 'student' && q.status !== 'read';
+    });
+  };
 
   // Fetch notifications from API
   useEffect(() => {
@@ -1226,6 +1279,47 @@ const ViewJobNotifications = () => {
                         <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', fontWeight: 500 }}>
                           {selectedUpdate.description || selectedUpdate.content || '-'}
                         </Typography>
+                        
+                        <Box sx={{ mt: 'auto', textAlign: 'right', pt: 2 }}>
+                          <Badge 
+                            badgeContent={getPendingCount(notification.id)} 
+                            color="error"
+                            invisible={!hasUnreadMessages(notification.id)}
+                            sx={{ 
+                              '& .MuiBadge-badge': {
+                                top: 5,
+                                right: 5,
+                                animation: hasUnreadMessages(notification.id) ? 'pulse-red 2s infinite' : 'none',
+                                '@keyframes pulse-red': {
+                                  '0%': { boxShadow: '0 0 0 0 rgba(211, 47, 47, 0.4)' },
+                                  '70%': { boxShadow: '0 0 0 10px rgba(211, 47, 47, 0)' },
+                                  '100%': { boxShadow: '0 0 0 0 rgba(211, 47, 47, 0)' }
+                                }
+                              }
+                            }}
+                          >
+                            <Button 
+                              variant="contained" 
+                              color={hasUnreadMessages(notification.id) ? "error" : "info"}
+                              size="small"
+                              startIcon={<QuestionAnswerIcon />}
+                              onClick={() => {
+                                setUpdateTargetId(notification.id);
+                                setChatOpen(true);
+                              }}
+                              sx={{ 
+                                borderRadius: 2,
+                                fontWeight: 700,
+                                ...(hasUnreadMessages(notification.id) && {
+                                  bgcolor: '#d32f2f',
+                                  '&:hover': { bgcolor: '#b71c1c' }
+                                })
+                              }}
+                            >
+                              Resolve Queries
+                            </Button>
+                          </Badge>
+                        </Box>
                       </Box>
                     )}
                   </Paper>
@@ -1711,6 +1805,12 @@ const ViewJobNotifications = () => {
           <Button variant="contained" onClick={handlePostUpdate}>Post Update</Button>
         </DialogActions>
       </Dialog>
+      {/* Query Dialog for CDC */}
+      <CoordinatorQueryDialog 
+        open={chatOpen} 
+        onClose={() => setChatOpen(false)} 
+        drive={notifications.find(n => n.id === updateTargetId)} 
+      />
     </Box>
   );
 };

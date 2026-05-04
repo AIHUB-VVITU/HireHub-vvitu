@@ -25,8 +25,7 @@
 
 # from cdc.routes.auth import router as cdc_auth_router
 # from cdc.routes.dashboard import router as cdc_dashboard_router
-# from cdc.routes.notifications import router as cdc_notifications_router
-
+# from cdc.routes.notifications import router as cdc_notifications_routerfrom cdc.routes.queries import router as cdc_queries_router
 
 # # ============================================
 # # RATE LIMITING SETUP
@@ -89,8 +88,7 @@
 
 # app.include_router(cdc_auth_router, prefix="/cdc/auth", tags=["CDC Auth"])
 # app.include_router(cdc_dashboard_router, prefix="/cdc/dashboard", tags=["CDC Dashboard"])
-# app.include_router(cdc_notifications_router, prefix="/cdc/notifications", tags=["CDC Notifications"])
-
+# app.include_router(cdc_notifications_router, prefix="/cdc/notifications", tags=["CDC Notifications"])app.include_router(cdc_queries_router, tags=["Queries"])
 
 
 # @app.get("/")
@@ -151,6 +149,7 @@ from modules.student.routes.support_routes import router as support_router
 from modules.cdc.routes.auth import router as cdc_auth_router
 from modules.cdc.routes.dashboard import router as cdc_dashboard_router
 from modules.cdc.routes.notifications import router as cdc_notifications_router
+from modules.cdc.routes.queries import router as cdc_queries_router
 
 # ============================
 # CDC DIRECTOR MODULE ROUTES
@@ -273,6 +272,7 @@ app.include_router(support_router, prefix="/api/student", tags=["Support"])
 app.include_router(cdc_auth_router, tags=["CDC Auth"])
 app.include_router(cdc_dashboard_router, tags=["CDC Dashboard"])
 app.include_router(cdc_notifications_router, tags=["CDC Notifications"])
+app.include_router(cdc_queries_router, tags=["Queries"])
 
 # ============================
 # CDC DIRECTOR API ROUTES

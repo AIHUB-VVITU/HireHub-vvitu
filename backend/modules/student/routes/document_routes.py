@@ -9,11 +9,13 @@ from fastapi import (
     Form,
     HTTPException
 )
+from fastapi.security import OAuth2PasswordBearer
 from fastapi.responses import FileResponse
 from bson import ObjectId
 from datetime import datetime
 
 from auth.auth_middleware import student_auth
+from shared.middleware.auth import require_cdc_member
 from shared.core.database import documents
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
@@ -179,32 +181,86 @@ def upload_document(
 # GET /documents/{id}/download
 # -------------------------------------------------
 @router.get("/{id}/download")
-def download_document(id: str, user=Depends(student_auth)):
-    roll = user.get("rollNumber")
+def download_document(
+    id: str, 
+    token: Optional[str] = None,
+    auth_token: str = Depends(OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False))
+):
+    """
+    Download a document
+    ✅ Supports Student and CDC access
+    ✅ Allows automated browser downloads via direct link (token in query or header)
+    """
+    # Use token from query if provided, otherwise from header
+    active_token = token or auth_token
+    
+    if not active_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
 
+    try:
+        # Decode token to verify user
+        from jose import jwt
+        from shared.core.config import SECRET_KEY, ALGORITHM
+        payload = jwt.decode(active_token, SECRET_KEY, algorithms=[ALGORITHM])
+        
+        email = payload.get("email")
+        role = payload.get("role")
+        roll = payload.get("rollNumber")
+        
+        if not email:
+            raise HTTPException(401, "Invalid token")
+            
+        try:
+            oid = ObjectId(id)
+        except Exception:
+            raise HTTPException(400, "Invalid document ID")
+
+        # Query based on role
+        query = {"_id": oid}
+        if role == "student":
+            # Students can only download their own
+            query["rollNumber"] = roll
+        elif role not in ["cdc_member", "cdc_director"]:
+            # Other roles (HOD, Counselor, etc.) would need their own logic if needed
+            # For now, only CDC/Director can view all for verification
+            raise HTTPException(403, "Insufficient permissions")
+
+        doc = documents.find_one(query)
+        if not doc:
+            raise HTTPException(404, "Document not found")
+
+        file_path = doc.get("filePath")
+        if not file_path or not os.path.exists(file_path):
+            raise HTTPException(404, "Physical file not found on server")
+
+        # Return file with download attachment headers
+        return FileResponse(
+            path=file_path,
+            filename=doc.get("fileName", "download"),
+            media_type=doc.get("contentType", "application/octet-stream")
+        )
+        
+    except Exception as e:
+        if isinstance(e, HTTPException): raise e
+        raise HTTPException(401, "Invalid or expired token")
+
+
+# -------------------------------------------------
+# CDC VIEW DOCUMENT (FOR CDC DASHBOARD)
+# -------------------------------------------------
+@router.get("/cdc/{id}/view")
+def cdc_view_document(id: str, cdc_user=Depends(require_cdc_member)):
+    """Allow CDC members to fetch document details and URL for any ID"""
     try:
         oid = ObjectId(id)
     except Exception:
         raise HTTPException(400, "Invalid document ID")
 
-    doc = documents.find_one({
-        "_id": oid,
-        "rollNumber": roll
-    })
-
+    doc = documents.find_one({"_id": oid})
     if not doc:
         raise HTTPException(404, "Document not found")
-
-    file_path = doc.get("filePath")
-
-    if not file_path or not os.path.exists(file_path):
-        raise HTTPException(404, "File not found on server")
-
-    return FileResponse(
-        path=file_path,
-        filename=doc.get("fileName"),
-        media_type=doc.get("contentType")
-    )
+        
+    return serialize_document(doc)
 
 
 # -------------------------------------------------

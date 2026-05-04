@@ -72,6 +72,7 @@ cdc_members = db.cdc_members
 job_notifications = db.job_notifications
 placement_stats = db.placement_stats
 company_visits = db.company_visits
+drive_queries = db.drive_queries  # Student queries for specific drives
 
 
 # ========================================

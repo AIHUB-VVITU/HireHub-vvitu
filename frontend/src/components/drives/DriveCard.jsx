@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio } from '@mui/material';
-import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description } from '@mui/icons-material';
+import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Badge } from '@mui/material';
+import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDate, formatDateShort } from '../../utils/dateFormatter';
 import { checkEligibility } from '../../utils/eligibilityChecker';
 import { studentService } from '../../services/studentService';
 import { driveService } from '../../services/driveService';
 import { documentService } from '../../services/documentService';
+import queryService from '../../services/queryService';
 import ApplyModal from './ApplyModal';
+import QueryChatDialog from './QueryChatDialog';
 import toast from 'react-hot-toast';
 import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 import { jsPDF } from 'jspdf';
@@ -16,7 +18,38 @@ import ExcelJS from 'exceljs';
 
 const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'grid', isExpanded = false, onToggle }) => {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [liveViewedCount, setLiveViewedCount] = useState(null);
+
+  // Fetch chat history to show unread/reply status
+  const { data: chatData } = useQuery({
+    queryKey: ['student-chat-history', drive.id],
+    queryFn: async () => {
+      const res = await queryService.getStudentChatHistory(drive.id);
+      return res.data || null;
+    },
+    enabled: !!drive.id,
+    refetchInterval: 30000,
+    staleTime: 10000
+  });
+
+  const chatHistory = useMemo(() => chatData?.messages || [], [chatData]);
+
+  const hasNewReply = useMemo(() => {
+    // 1. Both users must have participated (at least 2 messages)
+    // OR at least one message exists.
+    // 2. The LATEST message must be from the OTHER person (the coordinator).
+    // 3. The current user (student) has not marked it as 'read' yet.
+    if (!chatHistory || chatHistory.length === 0) return false;
+    
+    const lastMessage = chatHistory[chatHistory.length - 1];
+    
+    // Check if the last message is from a CDC member and status is NOT read
+    const isUnreadReply = lastMessage.sender_role === 'cdc_member' && chatData?.status !== 'read';
+    
+    return isUnreadReply;
+  }, [chatHistory, chatData]);
+
   const [hasSyncedViewCount, setHasSyncedViewCount] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
   const [studentFilter, setStudentFilter] = useState('all');
@@ -1154,17 +1187,17 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
             <Box
               sx={{
-                px: 1.5,
-                pb: 1.5,
+                px: 1,
+                pb: 1,
                 borderTop: 1,
                 borderColor: 'divider',
                 bgcolor: 'background.default',
-                height: { xs: 'auto', lg: 560 },
-                maxHeight: { xs: 'none', lg: 560 },
+                height: { xs: 'auto', lg: 530 },
+                maxHeight: { xs: 'none', lg: 530 },
                 overflow: 'hidden'
               }}
             >
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1.2fr 0.9fr 1.45fr' }, gap: 1.2, height: { xs: 'auto', lg: '100%' }, pt: 1.2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 0.8fr 1.2fr' }, gap: 1, height: { xs: 'auto', lg: '100%' }, pt: 1 }}>
                 <Paper variant="outlined" sx={(theme) => ({
                   display: 'flex',
                   flexDirection: 'column',
@@ -1482,9 +1515,47 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                     <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
                       Contact Information
                     </Typography>
-                    <Typography variant="body2" sx={{ fontSize: '0.8rem', lineHeight: 1.5 }} noWrap>
-                      {contactRole ? `Role: ${contactRole} | ` : ''}HR: {contactName} | Email: {contactEmail} | Phone: {contactPhone}
-                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Typography variant="body2" sx={{ fontSize: '0.8rem', lineHeight: 1.5, flex: 1 }} noWrap>
+                        {contactRole ? `Role: ${contactRole} | ` : ''}HR: {contactName} | Email: {contactEmail} | Phone: {contactPhone}
+                      </Typography>
+                      <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
+                        <Badge
+                          color="error"
+                          variant="dot"
+                          invisible={!hasNewReply}
+                          sx={{ 
+                            ml: 2,
+                            '& .MuiBadge-badge': {
+                              top: 2,
+                              right: 2,
+                              height: 10,
+                              minWidth: 10,
+                              borderRadius: '50%'
+                            }
+                          }}
+                        >
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            color="primary"
+                            startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setChatOpen(true);
+                            }}
+                            sx={{ 
+                              borderRadius: '12px', 
+                              textTransform: 'none', 
+                              fontSize: '0.75rem',
+                              height: '28px'
+                            }}
+                          >
+                            Ask a Query
+                          </Button>
+                        </Badge>
+                      </Tooltip>
+                    </Box>
                   </Box>
                 </Paper>
               </Box>
@@ -1499,6 +1570,13 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           drive={drive}
           onApply={handleConfirmApply}
           isLoading={applyMutation.isPending}
+        />
+
+        {/* Query Chat Dialog */}
+        <QueryChatDialog
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          drive={drive}
         />
 
         <Dialog open={exportDialogOpen} onClose={() => !isExporting && setExportDialogOpen(false)} maxWidth="xs" fullWidth>
