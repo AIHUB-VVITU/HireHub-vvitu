@@ -7,6 +7,7 @@ import ViewJobNotifications from "./ViewJobNotifications";
 import JobNotificationDetail from "./JobNotificationDetail";
 import NotFound from "./NotFound";
 import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
+import Reports from "../Reports";
 
 function EditJobNotificationRoute() {
   const { id } = useParams();
@@ -23,6 +24,7 @@ export default function CdcRoutes() {
       <Route path="analytics" element={<Analytics />} />
       <Route path="jobs/:id" element={<JobNotificationDetail />} />
       <Route path="alumni-talks" element={<AlumniTalksPublic />} />
+      <Route path="reports" element={<Reports />} />
 
       {/* fallback */}
       <Route path="*" element={<NotFound />} />

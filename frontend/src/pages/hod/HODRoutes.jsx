@@ -6,6 +6,7 @@ import Analytics from './Analytics';
 import Calendar from './Calendar';
 import NotFound from '../NotFound';
 import AlumniTalksPublic from '../alumni/AlumniTalksPublic';
+import Reports from '../Reports';
 
 export default function HodRoutes() {
   return (
@@ -16,6 +17,7 @@ export default function HodRoutes() {
       <Route path="analytics" element={<Analytics />} />
       <Route path="calendar" element={<Calendar />} />
       <Route path="alumni-talks" element={<AlumniTalksPublic />} />
+      <Route path="reports" element={<Reports />} />
 
       {/* fallback */}
       <Route path="*" element={<NotFound />} />

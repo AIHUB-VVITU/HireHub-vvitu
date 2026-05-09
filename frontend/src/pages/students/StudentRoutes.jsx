@@ -9,6 +9,7 @@ import AnalyticsPage from "../Analytics";
 import ApplicationDetail from "../ApplicationDetail";
 import DriveDetail from "../DriveDetail";
 import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
+import Reports from "../Reports";
 
 export default function StudentRoutes() {
   return (
@@ -22,6 +23,7 @@ export default function StudentRoutes() {
       <Route path="calendar" element={<CalendarView />} />
       <Route path="analytics" element={<AnalyticsPage />} />
       <Route path="alumni-talks" element={<AlumniTalksPublic />} />
+      <Route path="reports" element={<Reports />} />
     </Routes>
   );
 }

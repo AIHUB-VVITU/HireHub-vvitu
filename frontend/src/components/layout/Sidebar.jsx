@@ -85,6 +85,12 @@ const STUDENT_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'additional',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/student/reports',
+    icon: <AssignmentIcon />,
+    section: 'additional'
   }
 ];
 
@@ -122,6 +128,12 @@ const CDC_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/cdc/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
 
@@ -165,6 +177,12 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/director/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
 
@@ -207,6 +225,12 @@ const HOD_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/hod/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
 
@@ -249,6 +273,12 @@ const COUNSELOR_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/counselor/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
 
@@ -290,6 +320,12 @@ const PARENT_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/parent/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
 
@@ -323,6 +359,12 @@ const ALUMNI_NAVIGATION_ITEMS = [
     title: 'Analytics',
     path: '/alumni/analytics',
     icon: <AssessmentIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Reports',
+    path: '/alumni/reports',
+    icon: <AssignmentIcon />,
     section: 'main'
   },
   {

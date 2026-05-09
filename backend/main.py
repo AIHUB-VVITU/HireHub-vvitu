@@ -198,6 +198,7 @@ from modules.alumni.routes.posts import router as alumni_posts_router
 # UNIFIED EXPORTS ROUTES
 # ============================
 from modules.exports.routes import router as exports_router
+from modules.reports import router as reports_router
 
 # ============================
 # SEED SCRIPTS (OPTIONAL)
@@ -321,6 +322,7 @@ app.include_router(alumni_posts_router, prefix="/api/alumni", tags=["Alumni Post
 # ROLE-BASED EXPORTS API ROUTES
 # ============================
 app.include_router(exports_router, tags=["Role Exports"])
+app.include_router(reports_router, prefix="/api", tags=["Reports"])
 
 # ============================
 # HEALTH CHECK

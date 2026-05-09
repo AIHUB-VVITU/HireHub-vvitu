@@ -7,6 +7,7 @@ import ManageStaff from "./ManageStaff";
 import PendingApprovals from "./PendingApprovals";
 import NotFound from "./NotFound";
 import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
+import Reports from "../Reports";
 
 export default function DirectorRoutes() {
   return (
@@ -17,6 +18,7 @@ export default function DirectorRoutes() {
       <Route path="statistics" element={<Statistics />} />
       <Route path="pending-approvals" element={<PendingApprovals />} />
       <Route path="alumni-talks" element={<AlumniTalksPublic />} />
+      <Route path="reports" element={<Reports />} />
 
       {/* fallback */}
       <Route path="*" element={<NotFound />} />
