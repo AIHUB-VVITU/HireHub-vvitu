@@ -214,13 +214,20 @@ const CoordinatorQueryDialog = ({ open, onClose, drive }) => {
 
       // Find queries for this drive
       const driveQueries = allQueries.filter(q => {
-        const qDriveId = typeof q.drive_id === 'object' && q.drive_id?.$oid 
+        // Handle various drive_id formats (string, object, etc.)
+        const qDriveId = (typeof q.drive_id === 'object' && q.drive_id?.$oid) 
           ? q.drive_id.$oid.toString() 
           : q.drive_id?.toString();
           
-        return qDriveId === driveIdStr;
+        const targetDriveId = (typeof drive?.id === 'object' && drive.id?.$oid)
+          ? drive.id.$oid.toString()
+          : (drive?.id?.toString() || drive?._id?.toString());
+
+        return qDriveId === targetDriveId;
       });
       
+      console.log(`Drive Matcher: Target ${drive?.id || drive?._id} vs Dataset length ${allQueries.length}. Matches found: ${driveQueries.length}`);
+
       // Ensure messages are properly initialized for every query in the sidebar list
       const sanitizedQueries = driveQueries.map(q => ({
         ...q,
@@ -232,16 +239,22 @@ const CoordinatorQueryDialog = ({ open, onClose, drive }) => {
       // Update selectedQuery history from the ENTIRE list (allQueries) searching by student email
       if (selectedQuery) {
         const studentId = selectedQuery.student_id || selectedQuery.student_email;
+        const currentQueryId = selectedQuery.id || selectedQuery._id;
+        
         const updated = allQueries.find(q => 
-          (q.id && q.id === selectedQuery.id) || 
-          (q._id && q._id === selectedQuery._id) ||
-          (q.student_id === studentId)
+          (q.id && q.id === currentQueryId) || 
+          (q._id && q._id === currentQueryId) ||
+          (q.student_id === studentId && q.drive_id === (drive?.id || drive?._id))
         );
         
         if (updated) {
           // ENSURE MESSAGES IS ARRAY AND PULLED FROM THE CORRECT PROPERTY
           const messages = Array.isArray(updated.messages) ? updated.messages : [];
-          console.log("HISTORY SYNC:", studentId, "Messages:", messages.length, "Source Data:", updated);
+          
+          // Debugging log to confirm message arrival
+          if (messages.length !== (selectedQuery.messages?.length || 0)) {
+            console.log(`NEW MESSAGE DETECTED for student: ${studentId}. Count: ${messages.length}`);
+          }
           
           setSelectedQuery({
             ...updated,
