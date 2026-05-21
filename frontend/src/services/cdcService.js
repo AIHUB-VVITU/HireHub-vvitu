@@ -92,6 +92,14 @@ export const deleteDrive = async (driveId) => {
 };
 
 /**
+ * Get CDC member profile
+ * @returns {Promise} Profile object
+ */
+export const getCDCProfile = async () => {
+  return fetchClient('/api/cdc/profile/me');
+};
+
+/**
  * Get applications for a specific drive
  * @param {string} driveId - Drive ID
  * @param {Object} params - Query parameters

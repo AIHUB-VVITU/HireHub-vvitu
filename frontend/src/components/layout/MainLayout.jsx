@@ -101,8 +101,10 @@ const MainLayout = () => {
             
             // Role-based navigation
             if (secondKey === 'd') {
-              if (isStudent) navigate('/student/dashboard');
-              else if (isCDC) navigate('/cdc/dashboard');
+              // if (isStudent) navigate('/student/dashboard');
+              // else if (isCDC) navigate('/cdc/dashboard');
+              if (isStudent) navigate('/student/drives');
+              else if (isCDC) navigate('/cdc/jobs');
               else if (isDirector) navigate('/director/dashboard');
               else if (isHOD) navigate('/hod/dashboard');
               else if (isCounselor) navigate('/counselor/dashboard');

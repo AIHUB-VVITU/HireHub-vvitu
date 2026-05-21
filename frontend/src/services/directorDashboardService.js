@@ -101,6 +101,14 @@ export const getDirectorStaff = async () => {
 };
 
 /**
+ * Get director profile
+ * @returns {Promise} Profile object
+ */
+export const getDirectorProfile = async () => {
+  return fetchClient('/api/director/profile/me');
+};
+
+/**
  * Get pending drive approvals
  * @returns {Promise} Array of drives pending approval
  */

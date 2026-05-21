@@ -43,12 +43,6 @@ import { useAuth } from '../../context/AuthContext';
 const STUDENT_NAVIGATION_ITEMS = [
   // Main Section
   {
-    title: 'Dashboard',
-    path: '/student/dashboard',
-    icon: <DashboardIcon />,
-    section: 'main'
-  },
-  {
     title: 'Placement Drives',
     path: '/student/drives',
     icon: <BusinessIcon />,
@@ -66,30 +60,16 @@ const STUDENT_NAVIGATION_ITEMS = [
     icon: <PersonIcon />,
     section: 'main'
   },
-  // Additional Section
   {
-    title: 'Analytics',
-    path: '/student/analytics',
-    icon: <AssessmentIcon />,
+    title: 'Meeting Info',
+    path: '/student/meeting-info',
+    icon: <EventIcon />,
     section: 'additional'
   },
   {
-    title: 'Calendar',
-    path: '/student/calendar',
-    icon: <CalendarIcon />,
-    section: 'additional'
-  },
-  {
-    title: 'Alumni Talks',
-    path: '/student/alumni-talks',
-    icon: <ForumIcon />,
-    section: 'additional',
-    badge: 'New'
-  },
-  {
-    title: 'Reports',
-    path: '/student/reports',
-    icon: <AssignmentIcon />,
+    title: 'Training & Learning',
+    path: '/student/training-learning',
+    icon: <PsychologyIcon />,
     section: 'additional'
   }
 ];
@@ -98,41 +78,21 @@ const STUDENT_NAVIGATION_ITEMS = [
 const CDC_NAVIGATION_ITEMS = [
   // Main Section
   {
-    title: 'Dashboard',
-    path: '/cdc/dashboard',
-    icon: <DashboardIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Create Drive Notification',
-    path: '/cdc/create-job',
-    icon: <AddCircleIcon />,
-    section: 'main',
-    description: 'Submit for approval'
-  },
-  {
     title: 'View All Drives',
     path: '/cdc/jobs',
     icon: <ViewListIcon />,
     section: 'main'
   },
   {
-    title: 'Analytics',
-    path: '/cdc/analytics',
-    icon: <AssessmentIcon />,
+    title: 'Meeting Info',
+    path: '/cdc/meeting-info',
+    icon: <EventIcon />,
     section: 'main'
   },
   {
-    title: 'Alumni Talks',
-    path: '/cdc/alumni-talks',
-    icon: <ForumIcon />,
-    section: 'main',
-    badge: 'New'
-  },
-  {
-    title: 'Reports',
-    path: '/cdc/reports',
-    icon: <AssignmentIcon />,
+    title: 'Training & Learning',
+    path: '/cdc/training-learning',
+    icon: <PsychologyIcon />,
     section: 'main'
   }
 ];

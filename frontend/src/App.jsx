@@ -72,8 +72,22 @@ const queryClient = new QueryClient({
    Public Route Guard
 ------------------------------ */
 const PublicRoute = ({ children }) => {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <Navigate to="/student/dashboard" replace /> : children;
+  const { user, isAuthenticated } = useAuth();
+
+  if (isAuthenticated) {
+    // Redirect authenticated users away from public pages
+    const role = user?.role;
+    if (role === 'student') {
+      return <Navigate to="/student/drives" replace />;
+    }
+    if (role === 'cdc_member') {
+      return <Navigate to="/cdc/jobs" replace />;
+    }
+    // Fallback for any other authenticated role
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
 };
 
 function App() {
@@ -135,21 +149,21 @@ function App() {
                 <Route path="/director/login" element={<DirectorLogin />} />
                 <Route path="/director/signup" element={<DirectorSignup />} />
 
-                {/* ---------- HOD Authentication ---------- */}
-                <Route path="/hod/login" element={<HodLogin />} />
-                <Route path="/hod/signup" element={<HodSignup />} />
+                {/* [ON-HOLD] HOD Authentication */}
+                {/* <Route path="/hod/login" element={<HodLogin />} /> */}
+                {/* <Route path="/hod/signup" element={<HodSignup />} /> */}
 
-                {/* ---------- Counselor Authentication ---------- */}
-                <Route path="/counselor/login" element={<CounselorLogin />} />
-                <Route path="/counselor/signup" element={<CounselorSignup />} />
+                {/* [ON-HOLD] Counselor Authentication */}
+                {/* <Route path="/counselor/login" element={<CounselorLogin />} /> */}
+                {/* <Route path="/counselor/signup" element={<CounselorSignup />} /> */}
 
-                {/* ---------- Parent Authentication ---------- */}
-                <Route path="/parent/login" element={<ParentLogin />} />
-                <Route path="/parent/signup" element={<ParentSignup />} />
+                {/* [ON-HOLD] Parent Authentication */}
+                {/* <Route path="/parent/login" element={<ParentLogin />} /> */}
+                {/* <Route path="/parent/signup" element={<ParentSignup />} /> */}
 
-                {/* ---------- Alumni Authentication ---------- */}
-                <Route path="/alumni/login" element={<AlumniLogin />} />
-                <Route path="/alumni/signup" element={<AlumniSignup />} />
+                {/* [ON-HOLD] Alumni Authentication */}
+                {/* <Route path="/alumni/login" element={<AlumniLogin />} /> */}
+                {/* <Route path="/alumni/signup" element={<AlumniSignup />} /> */}
 
                 {/* ---------- Student Routes ---------- */}
                 <Route
@@ -187,8 +201,8 @@ function App() {
                   <Route path="*" element={<DirectorRoutes />} />
                 </Route>
 
-                {/* ---------- HOD Routes ---------- */}
-                <Route
+                {/* [ON-HOLD] HOD Routes */}
+                {/* <Route
                   path="/hod/*"
                   element={
                     <ProtectedRoute role="hod">
@@ -197,10 +211,10 @@ function App() {
                   }
                 >
                   <Route path="*" element={<HodRoutes />} />
-                </Route>
+                </Route> */}
 
-                {/* ---------- Counselor Routes ---------- */}
-                <Route
+                {/* [ON-HOLD] Counselor Routes */}
+                {/* <Route
                   path="/counselor/*"
                   element={
                     <ProtectedRoute role="counselor">
@@ -209,10 +223,10 @@ function App() {
                   }
                 >
                   <Route path="*" element={<CounselorRoutes />} />
-                </Route>
+                </Route> */}
 
-                {/* ---------- Parent Routes ---------- */}
-                <Route
+                {/* [ON-HOLD] Parent Routes */}
+                {/* <Route
                   path="/parent/*"
                   element={
                     <ProtectedRoute role="parent">
@@ -221,10 +235,10 @@ function App() {
                   }
                 >
                   <Route path="*" element={<ParentRoutes />} />
-                </Route>
+                </Route> */}
 
-                {/* ---------- Alumni Routes ---------- */}
-                <Route
+                {/* [ON-HOLD] Alumni Routes */}
+                {/* <Route
                   path="/alumni/*"
                   element={
                     <ProtectedRoute role="alumni">
@@ -233,9 +247,9 @@ function App() {
                   }
                 >
                   <Route path="*" element={<AlumniRoutes />} />
-                </Route>
+                </Route> */}
 
-                {/* ---------- 404 ---------- */}
+                {/* ---------- Fallback ---------- */}
                 <Route path="*" element={<NotFound />} />
               </Routes>
 

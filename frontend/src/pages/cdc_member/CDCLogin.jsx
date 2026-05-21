@@ -47,7 +47,7 @@ const CDCLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.firstName || 'CDC Member'}!`);
-        navigate('/cdc/dashboard', { replace: true });
+        navigate('/cdc/jobs', { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');

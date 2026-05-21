@@ -61,46 +61,6 @@ const SelectRolePage = () => {
       signupPath: '/director/signup',
       color: theme.palette.error.main,
       gradient: `linear-gradient(135deg, ${theme.palette.error.light} 0%, ${theme.palette.error.dark} 100%)`
-    },
-    {
-      id: 'hod',
-      title: 'Head of Department',
-      icon: SupervisorAccountIcon,
-      shortDescription: 'Manage department students, track placement metrics and analytics',
-      loginPath: '/hod/login',
-      signupPath: '/hod/signup',
-      color: theme.palette.success.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.success.light} 0%, ${theme.palette.success.dark} 100%)`
-    },
-    {
-      id: 'counselor',
-      title: 'Career Counselor',
-      icon: PsychologyIcon,
-      shortDescription: 'Guide students, conduct counseling sessions and track progress',
-      loginPath: '/counselor/login',
-      signupPath: '/counselor/signup',
-      color: theme.palette.secondary.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.secondary.light} 0%, ${theme.palette.secondary.dark} 100%)`
-    },
-    {
-      id: 'parent',
-      title: 'Parent',
-      icon: FamilyRestroomIcon,
-      shortDescription: 'Track your child\'s placement progress and view college analytics',
-      loginPath: '/parent/login',
-      signupPath: '/parent/signup',
-      color: theme.palette.info.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.info.light} 0%, ${theme.palette.info.dark} 100%)`
-    },
-    {
-      id: 'alumni',
-      title: 'Alumni',
-      icon: CampaignIcon,
-      shortDescription: 'Share career insights and inspire students with your professional journey',
-      loginPath: '/alumni/login',
-      signupPath: '/alumni/signup',
-      color: theme.palette.info.main,
-      gradient: `linear-gradient(135deg, #1B365D 0%, #2C5F8D 100%)`
     }
   ];
 
@@ -238,6 +198,10 @@ const SelectRolePage = () => {
         </Stack>
       </Card>
     );
+  };
+
+  const handleRoleClick = (role) => {
+    navigate(role.loginPath);
   };
 
   return (

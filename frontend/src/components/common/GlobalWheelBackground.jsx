@@ -14,15 +14,15 @@ const GlobalWheelBackground = () => {
       aria-hidden
       sx={{
         position: 'fixed',
-        right: { xs: -28, sm: -4, md: 14 },
-        bottom: { xs: -26, sm: -14, md: -8 },
-        width: { xs: 220, sm: 320, md: 430 },
-        height: { xs: 220, sm: 320, md: 430 },
+        right: 0,
+        bottom: 0,
+        width: '70vh',
+        height: '70vh',
         pointerEvents: 'none',
         userSelect: 'none',
         zIndex: 1,
         opacity: visible ? 0.26 : 0,
-        transform: visible ? 'scale(1)' : 'scale(0.94)',
+        transform: visible ? 'scale(1) translate(20%, 18.95%)' : 'scale(0.94) translate(20%, 18.95%)',
         transition: 'opacity 420ms ease, transform 420ms ease'
       }}
     >
@@ -34,7 +34,7 @@ const GlobalWheelBackground = () => {
           width: '100%',
           height: '100%',
           objectFit: 'contain',
-          animation: 'hirehubWheelSpin 12s linear infinite',
+          animation: 'hirehubWheelSpin 82s linear infinite',
           filter: 'drop-shadow(0 10px 20px rgba(13, 36, 82, 0.16))',
           '@media (prefers-reduced-motion: reduce)': {
             animation: 'none'
@@ -49,8 +49,8 @@ const GlobalWheelBackground = () => {
           position: 'absolute',
           inset: 0,
           margin: 'auto',
-          width: '40%',
-          height: '40%',
+          width: '50%',
+          height: '50%',
           objectFit: 'contain',
           filter: 'drop-shadow(0 2px 6px rgba(13, 36, 82, 0.14))'
         }}

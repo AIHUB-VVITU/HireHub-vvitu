@@ -14,8 +14,8 @@ const ProtectedRoute = ({ children, role }) => {
   if (role && user?.role !== role) {
     // Redirect to appropriate dashboard based on actual role
     const redirectPaths = {
-      student: '/student/dashboard',
-      cdc_member: '/cdc/dashboard'
+      student: '/student/drives',
+      cdc_member: '/cdc/jobs'
     };
     
     const correctPath = redirectPaths[user.role];

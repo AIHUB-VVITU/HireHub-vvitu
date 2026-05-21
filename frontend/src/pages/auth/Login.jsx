@@ -58,8 +58,8 @@ const Login = () => {
       if (res.success) {
         // ✅ Smart redirect based on user role
         const redirectPaths = {
-          student: '/student/dashboard',
-          cdc_member: '/cdc/dashboard',
+          student: '/student/drives',
+          cdc_member: '/cdc/jobs',
           cdc_director: '/cdc-director/dashboard',
           hod: '/hod/dashboard',
           counselor: '/counselor/dashboard',
@@ -67,7 +67,7 @@ const Login = () => {
           alumni: '/alumni/dashboard'
         };
         
-        const redirectPath = redirectPaths[res.user?.role || role] || '/student/dashboard';
+        const redirectPath = redirectPaths[res.user?.role || role] || '/student/drives';
         toast.success(`Welcome back, ${res.user?.firstName || 'User'}!`);
         navigate(redirectPath, { replace: true });
       }
@@ -137,11 +137,11 @@ const Login = () => {
           >
             <MenuItem value="student">🎓 Student</MenuItem>
             <MenuItem value="cdc_member">👔 CDC Member</MenuItem>
-            <MenuItem value="cdc_director">🎯 CDC Director</MenuItem>
+            {/* <MenuItem value="cdc_director">🎯 CDC Director</MenuItem>
             <MenuItem value="hod">👨‍💼 HOD</MenuItem>
             <MenuItem value="counselor">💼 Counselor</MenuItem>
             <MenuItem value="parent">👪 Parent</MenuItem>
-            <MenuItem value="alumni">🎓 Alumni</MenuItem>
+            <MenuItem value="alumni">🎓 Alumni</MenuItem> */}
           </TextField>
 
           <TextField

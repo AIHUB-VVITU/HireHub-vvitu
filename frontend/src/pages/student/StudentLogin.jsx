@@ -47,7 +47,7 @@ const StudentLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.firstName || 'Student'}!`);
-        navigate('/student/dashboard', { replace: true });
+        navigate('/student/drives', { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');

@@ -1,13 +1,15 @@
-import { Routes, Route, useParams } from "react-router-dom";
+import { Routes, Route, useParams, Navigate } from "react-router-dom";
 
 import DashboardHome from "./DashboardHome";
-import Analytics from "./Analytics";
+// import Analytics from "./Analytics";
 import CreateJobNotification from "./CreateJobNotification";
 import ViewJobNotifications from "./ViewJobNotifications";
 import JobNotificationDetail from "./JobNotificationDetail";
 import NotFound from "./NotFound";
-import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
-import Reports from "../Reports";
+// import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
+// import Reports from "../Reports";
+import MeetingInfo from "./MeetingInfo";
+import TrainingAndLearning from "./TrainingAndLearning";
 
 function EditJobNotificationRoute() {
   const { id } = useParams();
@@ -17,14 +19,20 @@ function EditJobNotificationRoute() {
 export default function CdcRoutes() {
   return (
     <Routes>
-      <Route path="dashboard" element={<DashboardHome />} />
+      <Route index element={<Navigate to="jobs" replace />} />
+      {/* [ON-HOLD] Dashboard Route */}
+      {/* <Route path="dashboard" element={<DashboardHome />} /> */}
       <Route path="create-job" element={<CreateJobNotification />} />
       <Route path="edit-job-notification/:id" element={<EditJobNotificationRoute />} />
       <Route path="jobs" element={<ViewJobNotifications />} />
-      <Route path="analytics" element={<Analytics />} />
       <Route path="jobs/:id" element={<JobNotificationDetail />} />
-      <Route path="alumni-talks" element={<AlumniTalksPublic />} />
-      <Route path="reports" element={<Reports />} />
+      <Route path="meeting-info" element={<MeetingInfo />} />
+      <Route path="training-learning" element={<TrainingAndLearning />} />
+      
+      {/* [ON-HOLD] Other CDC Routes */}
+      {/* <Route path="analytics" element={<Analytics />} /> */}
+      {/* <Route path="alumni-talks" element={<AlumniTalksPublic />} /> */}
+      {/* <Route path="reports" element={<Reports />} /> */}
 
       {/* fallback */}
       <Route path="*" element={<NotFound />} />

@@ -25,7 +25,11 @@
 
 # from cdc.routes.auth import router as cdc_auth_router
 # from cdc.routes.dashboard import router as cdc_dashboard_router
-# from cdc.routes.notifications import router as cdc_notifications_routerfrom cdc.routes.queries import router as cdc_queries_router
+# from cdc.routes.notifications import router as cdc_notifications_router
+# from cdc.routes.queries import router as cdc_queries_router
+# from cdc.routes.profile import router as cdc_profile_router
+# from cdc_director.routes.auth import router as director_auth_router
+# from cdc_director.routes.dashboard import router as director_dashboard_router
 
 # # ============================================
 # # RATE LIMITING SETUP
@@ -88,7 +92,8 @@
 
 # app.include_router(cdc_auth_router, prefix="/cdc/auth", tags=["CDC Auth"])
 # app.include_router(cdc_dashboard_router, prefix="/cdc/dashboard", tags=["CDC Dashboard"])
-# app.include_router(cdc_notifications_router, prefix="/cdc/notifications", tags=["CDC Notifications"])app.include_router(cdc_queries_router, tags=["Queries"])
+# app.include_router(cdc_notifications_router, prefix="/cdc/notifications", tags=["CDC Notifications"])
+# app.include_router(cdc_queries_router, tags=["Queries"])
 
 
 # @app.get("/")
@@ -150,49 +155,52 @@ from modules.cdc.routes.auth import router as cdc_auth_router
 from modules.cdc.routes.dashboard import router as cdc_dashboard_router
 from modules.cdc.routes.notifications import router as cdc_notifications_router
 from modules.cdc.routes.queries import router as cdc_queries_router
-
-# ============================
-# CDC DIRECTOR MODULE ROUTES
-# ============================
+from modules.cdc.routes.profile import router as cdc_profile_router
 from modules.cdc_director.routes.auth import router as director_auth_router
 from modules.cdc_director.routes.dashboard import router as director_dashboard_router
 
 # ============================
+# CDC DIRECTOR MODULE ROUTES
+# ============================
+# from modules.cdc_director.routes.auth import router as director_auth_router
+# from modules.cdc_director.routes.dashboard import router as director_dashboard_router
+
+# ============================
 # HOD MODULE ROUTES
 # ============================
-from modules.hod.routes.auth import router as hod_auth_router
-from modules.hod.routes.dashboard import router as hod_dashboard_router
-from modules.hod.routes.students import router as hod_students_router
-from modules.hod.routes.analytics import router as hod_analytics_router
-from modules.hod.routes.calendar import router as hod_calendar_router
+# from modules.hod.routes.auth import router as hod_auth_router
+# from modules.hod.routes.dashboard import router as hod_dashboard_router
+# from modules.hod.routes.students import router as hod_students_router
+# from modules.hod.routes.analytics import router as hod_analytics_router
+# from modules.hod.routes.calendar import router as hod_calendar_router
 
 # ============================
 # COUNSELOR MODULE ROUTES
 # ============================
-from modules.counselor.routes.auth import router as counselor_auth_router
-from modules.counselor.routes.dashboard import router as counselor_dashboard_router
-from modules.counselor.routes.students import router as counselor_students_router
-from modules.counselor.routes.analytics import router as counselor_analytics_router
-from modules.counselor.routes.calendar import router as counselor_calendar_router
+# from modules.counselor.routes.auth import router as counselor_auth_router
+# from modules.counselor.routes.dashboard import router as counselor_dashboard_router
+# from modules.counselor.routes.students import router as counselor_students_router
+# from modules.counselor.routes.analytics import router as counselor_analytics_router
+# from modules.counselor.routes.calendar import router as counselor_calendar_router
 
 # ============================
 # PARENT MODULE ROUTES
 # ============================
-from modules.parent.routes.auth import router as parent_auth_router
-from modules.parent.routes.dashboard import router as parent_dashboard_router
-from modules.parent.routes.child_profile import router as parent_child_profile_router
-from modules.parent.routes.applications import router as parent_applications_router
-from modules.parent.routes.analytics import router as parent_analytics_router
-from modules.parent.routes.drives import router as parent_drives_router
-from modules.parent.routes.calendar import router as parent_calendar_router
-from modules.parent.routes.notifications import router as parent_notifications_router
+# from modules.parent.routes.auth import router as parent_auth_router
+# from modules.parent.routes.dashboard import router as parent_dashboard_router
+# from modules.parent.routes.child_profile import router as parent_child_profile_router
+# from modules.parent.routes.applications import router as parent_applications_router
+# from modules.parent.routes.analytics import router as parent_analytics_router
+# from modules.parent.routes.drives import router as parent_drives_router
+# from modules.parent.routes.calendar import router as parent_calendar_router
+# from modules.parent.routes.notifications import router as parent_notifications_router
 
 # ============================
 # ALUMNI MODULE ROUTES
 # ============================
-from modules.alumni.routes.auth import router as alumni_auth_router
-from modules.alumni.routes.dashboard import router as alumni_dashboard_router
-from modules.alumni.routes.posts import router as alumni_posts_router
+# from modules.alumni.routes.auth import router as alumni_auth_router
+# from modules.alumni.routes.dashboard import router as alumni_dashboard_router
+# from modules.alumni.routes.posts import router as alumni_posts_router
 
 # ============================
 # UNIFIED EXPORTS ROUTES
@@ -274,6 +282,7 @@ app.include_router(cdc_auth_router, tags=["CDC Auth"])
 app.include_router(cdc_dashboard_router, tags=["CDC Dashboard"])
 app.include_router(cdc_notifications_router, tags=["CDC Notifications"])
 app.include_router(cdc_queries_router, tags=["Queries"])
+app.include_router(cdc_profile_router, prefix="/api/cdc", tags=["CDC Profile"])
 
 # ============================
 # CDC DIRECTOR API ROUTES
@@ -282,41 +291,41 @@ app.include_router(director_auth_router, tags=["Director Auth"])
 app.include_router(director_dashboard_router, tags=["Director Dashboard"])
 
 # ============================
-# HOD API ROUTES
+# [ON-HOLD] HOD API ROUTES
 # ============================
-app.include_router(hod_auth_router, tags=["HOD Auth"])
-app.include_router(hod_dashboard_router, tags=["HOD Dashboard"])
-app.include_router(hod_students_router, tags=["HOD Students"])
-app.include_router(hod_analytics_router, tags=["HOD Analytics"])
-app.include_router(hod_calendar_router, prefix="/api/hod", tags=["HOD Calendar"])
+# app.include_router(hod_auth_router, tags=["HOD Auth"])
+# app.include_router(hod_dashboard_router, tags=["HOD Dashboard"])
+# app.include_router(hod_students_router, tags=["HOD Students"])
+# app.include_router(hod_analytics_router, tags=["HOD Analytics"])
+# app.include_router(hod_calendar_router, prefix="/api/hod", tags=["HOD Calendar"])
 
 # ============================
-# COUNSELOR API ROUTES
+# [ON-HOLD] COUNSELOR API ROUTES
 # ============================
-app.include_router(counselor_auth_router, tags=["Counselor Auth"])
-app.include_router(counselor_dashboard_router, tags=["Counselor Dashboard"])
-app.include_router(counselor_students_router, tags=["Counselor Students"])
-app.include_router(counselor_analytics_router, tags=["Counselor Analytics"])
-app.include_router(counselor_calendar_router, prefix="/api/counselor", tags=["Counselor Calendar"])
+# app.include_router(counselor_auth_router, tags=["Counselor Auth"])
+# app.include_router(counselor_dashboard_router, tags=["Counselor Dashboard"])
+# app.include_router(counselor_students_router, tags=["Counselor Students"])
+# app.include_router(counselor_analytics_router, tags=["Counselor Analytics"])
+# app.include_router(counselor_calendar_router, prefix="/api/counselor", tags=["Counselor Calendar"])
 
 # ============================
-# PARENT API ROUTES
+# [ON-HOLD] PARENT API ROUTES
 # ============================
-app.include_router(parent_auth_router, tags=["Parent Auth"])
-app.include_router(parent_dashboard_router, tags=["Parent Dashboard"])
-app.include_router(parent_child_profile_router, tags=["Parent Child Profile"])
-app.include_router(parent_applications_router, tags=["Parent Applications"])
-app.include_router(parent_analytics_router, tags=["Parent Analytics"])
-app.include_router(parent_drives_router, tags=["Parent Drives"])
-app.include_router(parent_calendar_router, prefix="/api/parent", tags=["Parent Calendar"])
-app.include_router(parent_notifications_router, tags=["Parent Notifications"])
+# app.include_router(parent_auth_router, tags=["Parent Auth"])
+# app.include_router(parent_dashboard_router, tags=["Parent Dashboard"])
+# app.include_router(parent_child_profile_router, tags=["Parent Child Profile"])
+# app.include_router(parent_applications_router, tags=["Parent Applications"])
+# app.include_router(parent_analytics_router, tags=["Parent Analytics"])
+# app.include_router(parent_drives_router, tags=["Parent Drives"])
+# app.include_router(parent_calendar_router, prefix="/api/parent", tags=["Parent Calendar"])
+# app.include_router(parent_notifications_router, tags=["Parent Notifications"])
 
 # ============================
-# ALUMNI API ROUTES
+# [ON-HOLD] ALUMNI API ROUTES
 # ============================
-app.include_router(alumni_auth_router, prefix="/api/alumni", tags=["Alumni Auth"])
-app.include_router(alumni_dashboard_router, prefix="/api/alumni", tags=["Alumni Dashboard"])
-app.include_router(alumni_posts_router, prefix="/api/alumni", tags=["Alumni Posts"])
+# app.include_router(alumni_auth_router, prefix="/api/alumni", tags=["Alumni Auth"])
+# app.include_router(alumni_dashboard_router, prefix="/api/alumni", tags=["Alumni Dashboard"])
+# app.include_router(alumni_posts_router, prefix="/api/alumni", tags=["Alumni Posts"])
 
 # ============================
 # ROLE-BASED EXPORTS API ROUTES
@@ -332,7 +341,7 @@ def root():
     return {
         "status": "✅ HireHub backend running",
         "version": "2.0.0",
-        "modules": ["student", "cdc", "cdc_director", "hod", "counselor", "parent", "alumni"],
+        "modules": ["student", "cdc", "cdc_director"],
         "database": settings.DB_NAME
     }
 
