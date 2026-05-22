@@ -41,10 +41,10 @@ class Settings(BaseSettings):
     GOOGLE_TOKEN_URL: str = "https://oauth2.googleapis.com/token"
     GOOGLE_USERINFO_URL: str = "https://www.googleapis.com/oauth2/v3/userinfo"
 
-    MICROSOFT_TENANT_ID: Optional[str] = "f6981b0a-3915-4628-be7e-368196415f8f"
-    # MICROSOFT_TENANT_ID: Optional[str] = "common"  # Use "common" for multi-tenant apps
-    MICROSOFT_CLIENT_ID: Optional[str] = "3103836f-a6c1-49c8-8d47-04fedf2c4cad"
-    MICROSOFT_CLIENT_SECRET: Optional[str] = "agP8Q~swmcUm-8iMYDF~qxKa3ipHD5CiYCvk6aaM"
+    MICROSOFT_TENANT_ID: Optional[str] = None
+    # Use "common" for multi-tenant apps if needed.
+    MICROSOFT_CLIENT_ID: Optional[str] = None
+    MICROSOFT_CLIENT_SECRET: Optional[str] = None
     MICROSOFT_AUTH_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/authorize"
     MICROSOFT_TOKEN_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
     MICROSOFT_USERINFO_URL: str = "https://graph.microsoft.com/oidc/userinfo"
