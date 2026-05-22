@@ -1,0 +1,84 @@
+import { useEffect } from 'react';
+import { Box, CircularProgress, Typography } from '@mui/material';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { decodeJWT } from '../../utils/jwtUtils';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
+
+const safeParseUser = (value) => {
+  if (!value) return null;
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+};
+
+const OAuthCallbackPage = () => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const error = searchParams.get('error');
+    const accessToken = searchParams.get('access_token');
+    const userParam = searchParams.get('user');
+    const role = searchParams.get('role');
+    const returnTo = searchParams.get('returnTo');
+
+    if (error) {
+      toast.error(`OAuth sign-in failed: ${error}`);
+      navigate('/select-role', { replace: true });
+      return;
+    }
+
+    if (!accessToken) {
+      toast.error('OAuth sign-in did not return a token.');
+      navigate('/select-role', { replace: true });
+      return;
+    }
+
+    const parsedUser = safeParseUser(userParam);
+    const decoded = decodeJWT(accessToken);
+    const userInfo = parsedUser || {
+      email: decoded?.email,
+      firstName: decoded?.firstName,
+      lastName: decoded?.lastName,
+      name: decoded?.name,
+      role: decoded?.role || role,
+      rollNumber: decoded?.rollNumber,
+      department: decoded?.department,
+      childEmail: decoded?.childEmail
+    };
+
+    sessionStorage.setItem('access_token', accessToken);
+    sessionStorage.setItem('user_info', JSON.stringify(userInfo));
+
+    const targetPath = returnTo || getRoleRedirectPath(userInfo?.role || role);
+    window.location.replace(targetPath);
+  }, [navigate, searchParams]);
+
+  return (
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'grid',
+        placeItems: 'center',
+        bgcolor: 'background.default',
+        px: 2
+      }}
+    >
+      <Box sx={{ textAlign: 'center' }}>
+        <CircularProgress />
+        <Typography variant="h6" sx={{ mt: 2, fontWeight: 700 }}>
+          Completing secure sign-in...
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Please wait while we redirect you to your authorized page.
+        </Typography>
+      </Box>
+    </Box>
+  );
+};
+
+export default OAuthCallbackPage;

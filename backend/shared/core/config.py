@@ -29,6 +29,25 @@ class Settings(BaseSettings):
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8000
     DEBUG: bool = True
+    API_PUBLIC_URL: str = "http://localhost:8000"
+    FRONTEND_APP_URL: str = "http://localhost:5173"
+
+    # ========================================
+    # OAUTH CONFIGURATION
+    # ========================================
+    GOOGLE_CLIENT_ID: Optional[str] = None
+    GOOGLE_CLIENT_SECRET: Optional[str] = None
+    GOOGLE_AUTH_URL: str = "https://accounts.google.com/o/oauth2/v2/auth"
+    GOOGLE_TOKEN_URL: str = "https://oauth2.googleapis.com/token"
+    GOOGLE_USERINFO_URL: str = "https://www.googleapis.com/oauth2/v3/userinfo"
+
+    MICROSOFT_TENANT_ID: Optional[str] = "f6981b0a-3915-4628-be7e-368196415f8f"
+    # MICROSOFT_TENANT_ID: Optional[str] = "common"  # Use "common" for multi-tenant apps
+    MICROSOFT_CLIENT_ID: Optional[str] = "3103836f-a6c1-49c8-8d47-04fedf2c4cad"
+    MICROSOFT_CLIENT_SECRET: Optional[str] = "agP8Q~swmcUm-8iMYDF~qxKa3ipHD5CiYCvk6aaM"
+    MICROSOFT_AUTH_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/authorize"
+    MICROSOFT_TOKEN_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
+    MICROSOFT_USERINFO_URL: str = "https://graph.microsoft.com/oidc/userinfo"
     
     # ========================================
     # CORS CONFIGURATION
@@ -93,3 +112,19 @@ ALGORITHM = settings.ALGORITHM
 ACCESS_TOKEN_EXPIRE_MINUTES = settings.ACCESS_TOKEN_EXPIRE_MINUTES
 MONGO_URL = settings.MONGO_URL
 DB_NAME = settings.DB_NAME
+
+API_PUBLIC_URL = settings.API_PUBLIC_URL
+FRONTEND_APP_URL = settings.FRONTEND_APP_URL
+
+GOOGLE_CLIENT_ID = settings.GOOGLE_CLIENT_ID
+GOOGLE_CLIENT_SECRET = settings.GOOGLE_CLIENT_SECRET
+GOOGLE_AUTH_URL = settings.GOOGLE_AUTH_URL
+GOOGLE_TOKEN_URL = settings.GOOGLE_TOKEN_URL
+GOOGLE_USERINFO_URL = settings.GOOGLE_USERINFO_URL
+
+MICROSOFT_TENANT_ID = settings.MICROSOFT_TENANT_ID
+MICROSOFT_CLIENT_ID = settings.MICROSOFT_CLIENT_ID
+MICROSOFT_CLIENT_SECRET = settings.MICROSOFT_CLIENT_SECRET
+MICROSOFT_AUTH_URL_TEMPLATE = settings.MICROSOFT_AUTH_URL_TEMPLATE
+MICROSOFT_TOKEN_URL_TEMPLATE = settings.MICROSOFT_TOKEN_URL_TEMPLATE
+MICROSOFT_USERINFO_URL = settings.MICROSOFT_USERINFO_URL

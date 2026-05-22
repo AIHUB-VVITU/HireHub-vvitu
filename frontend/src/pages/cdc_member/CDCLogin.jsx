@@ -19,6 +19,8 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const CDCLogin = () => {
@@ -47,7 +49,7 @@ const CDCLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.firstName || 'CDC Member'}!`);
-        navigate('/cdc/jobs', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'cdc_member'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -161,6 +163,8 @@ const CDCLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login as CDC Member'}
           </Button>
+
+          <OAuthProviderButtons role="cdc_member" mode="login" />
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">

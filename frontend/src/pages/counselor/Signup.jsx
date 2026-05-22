@@ -21,6 +21,7 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
 import toast from 'react-hot-toast';
 
 const specializations = [
@@ -166,6 +167,8 @@ const CounselorSignup = () => {
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
+        <OAuthProviderButtons role="counselor" mode="signup" />
 
         <form onSubmit={handleSubmit}>
           <Grid container spacing={2}>

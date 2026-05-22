@@ -19,6 +19,8 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const DirectorLogin = () => {
@@ -47,7 +49,7 @@ const DirectorLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, Director ${res.user?.name || ''}!`);
-        navigate('/director/dashboard', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'cdc_director'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -162,6 +164,8 @@ const DirectorLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login as Director'}
           </Button>
+
+          <OAuthProviderButtons role="cdc_director" mode="login" />
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">

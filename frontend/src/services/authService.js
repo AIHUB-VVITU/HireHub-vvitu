@@ -1,5 +1,7 @@
 import { fetchClient } from './apiClient';
 
+const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+
 export const authService = {
   login: (email, password, role = 'student') => {
     // Determine endpoint based on role
@@ -58,4 +60,18 @@ export const authService = {
     fetchClient('/auth/me', {
       method: 'GET',
     }),
+
+  buildOAuthStartUrl: (provider, role, mode = 'login', returnTo = '/') => {
+    const params = new URLSearchParams({
+      role: role || 'student',
+      mode,
+      return_to: returnTo,
+    });
+
+    return `${BASE_URL}/auth/oauth/${provider}/start?${params.toString()}`;
+  },
+
+  startOAuthFlow: (provider, role, mode = 'login', returnTo = '/') => {
+    window.location.assign(authService.buildOAuthStartUrl(provider, role, mode, returnTo));
+  }
 };

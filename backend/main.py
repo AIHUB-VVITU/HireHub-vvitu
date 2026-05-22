@@ -207,6 +207,7 @@ from modules.cdc_director.routes.dashboard import router as director_dashboard_r
 # ============================
 from modules.exports.routes import router as exports_router
 from modules.reports import router as reports_router
+from shared.routes.oauth import router as oauth_router
 
 # ============================
 # SEED SCRIPTS (OPTIONAL)
@@ -332,6 +333,7 @@ app.include_router(director_dashboard_router, tags=["Director Dashboard"])
 # ============================
 app.include_router(exports_router, tags=["Role Exports"])
 app.include_router(reports_router, prefix="/api", tags=["Reports"])
+app.include_router(oauth_router)
 
 # ============================
 # HEALTH CHECK

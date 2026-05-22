@@ -10,6 +10,7 @@ import HomePage from './pages/students/landing/HomePage';
 import SelectRolePage from './pages/auth/SelectRolePage';
 import Login from './pages/auth/Login';
 import Signup from './pages/auth/Signup';
+import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
 
 // Role-specific Auth Pages
 import StudentLogin from './pages/student/StudentLogin';
@@ -131,6 +132,7 @@ function App() {
                 {/* ---------- Public ---------- */}
                 <Route path="/" element={<HomePage />} />
                 <Route path="/select-role" element={<SelectRolePage />} />
+                <Route path="/auth/oauth/callback" element={<OAuthCallbackPage />} />
                 <Route path="/alumni-talks" element={<AlumniTalksPublic />} />
                 
                 {/* Legacy routes (redirect to role selection) */}

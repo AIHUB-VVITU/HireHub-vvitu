@@ -19,6 +19,8 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const HodLogin = () => {
@@ -47,7 +49,7 @@ const HodLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.name || 'HOD'}!`);
-        navigate('/hod/dashboard', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'hod'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -161,6 +163,8 @@ const HodLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login as HOD'}
           </Button>
+
+          <OAuthProviderButtons role="hod" mode="login" />
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">

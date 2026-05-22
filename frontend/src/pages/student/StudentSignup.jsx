@@ -22,6 +22,7 @@ import {
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 import { BRANCHES } from '../../utils/constants';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
 import toast from 'react-hot-toast';
 
 const StudentSignup = () => {
@@ -174,6 +175,8 @@ const StudentSignup = () => {
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
+        <OAuthProviderButtons role="student" mode="signup" />
 
         <form onSubmit={handleSubmit}>
           <Grid container spacing={2}>

@@ -19,6 +19,8 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const StudentLogin = () => {
@@ -47,7 +49,7 @@ const StudentLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.firstName || 'Student'}!`);
-        navigate('/student/drives', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'student'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -161,6 +163,8 @@ const StudentLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login as Student'}
           </Button>
+
+          <OAuthProviderButtons role="student" mode="login" />
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">

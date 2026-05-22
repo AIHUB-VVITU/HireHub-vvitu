@@ -20,6 +20,7 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
 import toast from 'react-hot-toast';
 
 const DirectorSignup = () => {
@@ -136,6 +137,8 @@ const DirectorSignup = () => {
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
+        <OAuthProviderButtons role="cdc_director" mode="signup" />
 
         <form onSubmit={handleSubmit}>
           <Grid container spacing={2}>

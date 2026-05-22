@@ -16,6 +16,8 @@ import {
   VisibilityOff as VisibilityOffIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const AlumniLogin = () => {
@@ -44,7 +46,7 @@ const AlumniLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.firstName || 'Alumni'}!`);
-        navigate('/alumni/dashboard', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'alumni'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -129,6 +131,8 @@ const AlumniLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login'}
           </Button>
+
+          <OAuthProviderButtons role="alumni" mode="login" />
 
           <Button
             fullWidth
