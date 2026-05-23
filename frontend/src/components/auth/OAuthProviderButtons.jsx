@@ -6,6 +6,7 @@ import { getRoleRedirectPath } from '../../utils/authRedirects';
 
 const OAuthProviderButtons = ({ role, mode = 'login', returnTo }) => {
   const targetPath = returnTo || getRoleRedirectPath(role);
+  const showGoogleOption = role !== 'student';
 
   const handleStart = (provider) => {
     authService.startOAuthFlow(provider, role, mode, targetPath);
@@ -20,24 +21,26 @@ const OAuthProviderButtons = ({ role, mode = 'login', returnTo }) => {
       </Divider>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-        <Button
-          fullWidth
-          variant="outlined"
-          startIcon={<GoogleIcon />}
-          onClick={() => handleStart('google')}
-          sx={{
-            borderColor: '#d1d5db',
-            color: 'text.primary',
-            bgcolor: '#fff',
-            textTransform: 'none',
-            '&:hover': {
-              borderColor: '#b6bcc6',
-              bgcolor: '#f8fafc'
-            }
-          }}
-        >
-          Google
-        </Button>
+        {showGoogleOption && (
+          <Button
+            fullWidth
+            variant="outlined"
+            startIcon={<GoogleIcon />}
+            onClick={() => handleStart('google')}
+            sx={{
+              borderColor: '#d1d5db',
+              color: 'text.primary',
+              bgcolor: '#fff',
+              textTransform: 'none',
+              '&:hover': {
+                borderColor: '#b6bcc6',
+                bgcolor: '#f8fafc'
+              }
+            }}
+          >
+            Google
+          </Button>
+        )}
 
         <Button
           fullWidth

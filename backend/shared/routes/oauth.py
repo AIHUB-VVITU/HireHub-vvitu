@@ -283,6 +283,8 @@ def start_oauth(provider: str, role: str = Query("student"), mode: str = Query("
         raise HTTPException(status_code=400, detail="Unsupported OAuth provider")
     if role not in SUPPORTED_ROLES:
         raise HTTPException(status_code=400, detail="Unsupported role for OAuth sign-in")
+    if role == "student" and provider == "google":
+        raise HTTPException(status_code=403, detail="Google OAuth is disabled for student role")
 
     state = _sign_state({
         "provider": provider,
@@ -331,6 +333,8 @@ async def oauth_callback(provider: str, code: str | None = None, state: str | No
     state_data = _unsign_state(state)
     if state_data.get("provider") != provider:
         raise HTTPException(status_code=400, detail="OAuth provider mismatch")
+    if state_data.get("role") == "student" and provider == "google":
+        raise HTTPException(status_code=403, detail="Google OAuth is disabled for student role")
 
     endpoints = _provider_endpoints(provider)
     if not endpoints["client_secret"]:
