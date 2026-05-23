@@ -126,6 +126,13 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     badge: true // Will show count from backend
   },
   {
+    title: 'Meeting Approvals',
+    path: '/director/meeting-approvals',
+    icon: <EventIcon />,
+    section: 'main',
+    badge: true
+  },
+  {
     title: 'Statistics',
     path: '/director/statistics',
     icon: <BarChartIcon />,

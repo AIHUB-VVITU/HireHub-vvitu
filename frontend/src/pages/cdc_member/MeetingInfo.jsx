@@ -1,116 +1,381 @@
-// import React from 'react';
-// import { Typography, Box } from '@mui/material';
-
-// const MeetingInfo = () => {
-//   return (
-//     <Box>
-//       <Typography variant="h4">Meeting Info</Typography>
-//       <Typography>This page will contain information about meetings.</Typography>
-//     </Box>
-//   );
-// };
-
-// export default MeetingInfo;
-
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Typography,
+  Alert,
   Box,
+  Button,
+  Chip,
+  CircularProgress,
   Container,
-  Paper
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import GroupsIcon from '@mui/icons-material/Groups'; // icon
+import GroupsIcon from '@mui/icons-material/Groups';
+import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import EventIcon from '@mui/icons-material/Event';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import LinkIcon from '@mui/icons-material/Link';
+import CloseIcon from '@mui/icons-material/Close';
+import SchoolIcon from '@mui/icons-material/School';
+import toast from 'react-hot-toast';
+import { createMeeting, deleteMeeting, getMyMeetings, updateMeeting } from '../../services/meetingService';
+import { elevatedSurfaceStyle, heroSectionStyle, pageBackgroundStyle } from '../../theme/designSystem';
 
-import {
-  pageBackgroundStyle,
-  elevatedSurfaceStyle
-} from '../../theme/designSystem';
+const BRANCH_OPTIONS = ['CSE', 'ECE', 'EEE', 'ME', 'CE', 'IT', 'CSM', 'CSD', 'AID', 'AIDS'];
+const YEAR_OPTIONS = ['1', '2', '3', '4'];
+const PLATFORM_OPTIONS = ['Google Meet', 'Microsoft Teams', 'Zoom', 'Webex', 'Other'];
+
+const emptyForm = {
+  title: '',
+  date: '',
+  time: '',
+  platform: 'Microsoft Teams',
+  meetingLink: '',
+  meetingId: '',
+  passcode: '',
+  instructions: '',
+  importantNote: '',
+  contact: '',
+  visibilityScope: 'all',
+  eligibleBranches: [],
+  eligibleYears: [],
+  minimumCgpa: 0,
+  allowedBacklogs: -1,
+};
+
+const normalizeStatus = (status) => String(status || '').toLowerCase();
+
+const getStatusColor = (status) => {
+  switch (normalizeStatus(status)) {
+    case 'pending approval':
+    case 'pending':
+      return 'warning';
+    case 'approved':
+      return 'success';
+    case 'rejected':
+      return 'error';
+    case 'archived':
+      return 'default';
+    default:
+      return 'default';
+  }
+};
+
+const parseCsv = (value) => value.split(',').map((item) => item.trim()).filter(Boolean);
+
+const toForm = (meeting) => ({
+  title: meeting.title || '',
+  date: meeting.date || '',
+  time: meeting.time || '',
+  platform: meeting.platform || 'Microsoft Teams',
+  meetingLink: meeting.meetingLink || '',
+  meetingId: meeting.meetingId || '',
+  passcode: meeting.passcode || '',
+  instructions: meeting.instructions || '',
+  importantNote: meeting.importantNote || '',
+  contact: meeting.contact || '',
+  visibilityScope: meeting.visibilityScope || 'all',
+  eligibleBranches: Array.isArray(meeting.eligibleBranches) ? meeting.eligibleBranches : [],
+  eligibleYears: Array.isArray(meeting.eligibleYears) ? meeting.eligibleYears : [],
+  minimumCgpa: meeting.minimumCgpa ?? 0,
+  allowedBacklogs: meeting.allowedBacklogs ?? -1,
+});
 
 const MeetingInfo = () => {
   const theme = useTheme();
+  const [meetings, setMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [selectedMeeting, setSelectedMeeting] = useState(null);
+  const [formData, setFormData] = useState(emptyForm);
+
+  const stats = useMemo(() => {
+    const normalized = meetings.map((meeting) => normalizeStatus(meeting.status));
+    return {
+      total: meetings.length,
+      pending: normalized.filter((status) => status === 'pending approval' || status === 'pending').length,
+      approved: normalized.filter((status) => status === 'approved').length,
+      rejected: normalized.filter((status) => status === 'rejected').length,
+    };
+  }, [meetings]);
+
+  const loadMeetings = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await getMyMeetings();
+      const data = response?.data?.meetings || response?.meetings || response || [];
+      setMeetings(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Failed to load meetings', err);
+      toast.error('Failed to load meetings');
+      setMeetings([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMeetings();
+  }, [loadMeetings]);
+
+  const openCreate = () => {
+    setSelectedMeeting(null);
+    setFormData(emptyForm);
+    setDialogOpen(true);
+  };
+
+  const openEdit = (meeting) => {
+    setSelectedMeeting(meeting);
+    setFormData(toForm(meeting));
+    setDialogOpen(true);
+  };
+
+  const openDelete = (meeting) => {
+    setSelectedMeeting(meeting);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleChange = (field, value) => setFormData((previous) => ({ ...previous, [field]: value }));
+
+  const validate = () => {
+    if (!formData.title.trim()) return toast.error('Title is required'), false;
+    if (!formData.date) return toast.error('Date is required'), false;
+    if (!formData.time) return toast.error('Time is required'), false;
+    if (!formData.platform) return toast.error('Platform is required'), false;
+    if (formData.meetingLink && !/^https?:\/\//i.test(formData.meetingLink)) return toast.error('Meeting link must start with http:// or https://'), false;
+    return true;
+  };
+
+  const handleSave = async () => {
+    if (!validate()) return;
+
+    setSaving(true);
+    try {
+      const payload = {
+        ...formData,
+        eligibleBranches: Array.isArray(formData.eligibleBranches) ? formData.eligibleBranches : parseCsv(String(formData.eligibleBranches || '')),
+        eligibleYears: Array.isArray(formData.eligibleYears) ? formData.eligibleYears : parseCsv(String(formData.eligibleYears || '')),
+      };
+
+      if (selectedMeeting) {
+        await updateMeeting(selectedMeeting.id || selectedMeeting._id, payload);
+        toast.success('Meeting updated and sent for approval');
+      } else {
+        await createMeeting(payload);
+        toast.success('Meeting created and sent for approval');
+      }
+
+      setDialogOpen(false);
+      setSelectedMeeting(null);
+      setFormData(emptyForm);
+      await loadMeetings();
+    } catch (err) {
+      console.error(err);
+      toast.error(err.message || 'Failed to save meeting');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedMeeting) return;
+    setSaving(true);
+    try {
+      await deleteMeeting(selectedMeeting.id || selectedMeeting._id);
+      toast.success('Meeting archived');
+      setDeleteDialogOpen(false);
+      setSelectedMeeting(null);
+      await loadMeetings();
+    } catch (err) {
+      console.error(err);
+      toast.error(err.message || 'Failed to archive meeting');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const formatDate = (value) => {
+    if (!value) return 'N/A';
+    try {
+      return new Date(value).toLocaleDateString('en-IN', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    } catch {
+      return value;
+    }
+  };
+
+  const getEligibilitySummary = (meeting) => {
+    if (normalizeStatus(meeting.visibilityScope) === 'all') return 'All students';
+    const parts = [];
+    if (meeting.eligibleBranches?.length) parts.push(meeting.eligibleBranches.join(', '));
+    if (meeting.eligibleYears?.length) parts.push(`Year ${meeting.eligibleYears.join(', ')}`);
+    if (meeting.minimumCgpa > 0) parts.push(`CGPA ≥ ${meeting.minimumCgpa}`);
+    if (meeting.allowedBacklogs >= 0) parts.push(`≤ ${meeting.allowedBacklogs} backlogs`);
+    return parts.join(' • ') || 'Eligible-only';
+  };
 
   return (
     <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-
-        {/* 🔥 Enhanced Hero Section */}
-        <Box
-          sx={{
-            background: theme.palette.mode === 'dark'
-              ? 'linear-gradient(135deg, rgba(96, 165, 250, 0.15), rgba(52, 211, 153, 0.15))'
-              : 'linear-gradient(135deg, #1B365D, #2C5F8D)',
-            borderRadius: 3,
-            p: 4,
-            mb: 4,
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: theme.palette.mode === 'dark'
-              ? '0 8px 32px rgba(0,0,0,0.4)'
-              : '0 8px 32px rgba(27,54,93,0.4)',
-
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              inset: 0,
-              background: theme.palette.mode === 'dark'
-                ? 'radial-gradient(circle at center, rgba(96,165,250,0.1), transparent)'
-                : 'radial-gradient(circle at center, rgba(255,255,255,0.1), transparent)',
-              pointerEvents: 'none'
-            }
-          }}
-        >
-          <Box
-            sx={{
-              position: 'relative',
-              zIndex: 1,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 3
-            }}
-          >
-            {/* Icon */}
-            <Box
-              sx={{
-                width: 70,
-                height: 70,
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backdropFilter: 'blur(10px)',
-                background: 'rgba(255,255,255,0.2)',
-                border: '2px solid rgba(255,255,255,0.3)'
-              }}
-            >
+      <Container maxWidth="lg" sx={{ py: { xs: 1.5, sm: 2.25, md: 3 } }}>
+        <Box sx={{ ...heroSectionStyle(theme), mb: { xs: 1.5, sm: 2 }, p: { xs: 2.5, sm: 3 } }}>
+          <Stack direction="row" spacing={1.75} alignItems="center" flexWrap="wrap">
+            <Box sx={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(8px)' }}>
               <GroupsIcon sx={{ fontSize: 36, color: '#fff' }} />
             </Box>
-
-            {/* Text */}
-            <Box>
-              <Typography variant="h4" fontWeight={700} sx={{ color: '#fff' }}>
-                Meeting Info
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography variant="h4" sx={{ color: '#fff', fontWeight: 800, fontSize: { xs: '1.5rem', sm: '1.9rem' } }}>Meeting Info</Typography>
+              <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)', maxWidth: 900 }}>
+                Create and manage meeting details. Every create or edit is sent to the CDC Director for approval.
               </Typography>
-
-              <Typography
-                variant="body1"
-                sx={{ mt: 1, color: 'rgba(255,255,255,0.9)' }}
-              >
-                Stay updated with all meeting schedules, discussions, and important updates.
-              </Typography>
+              <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
+                <Chip label={`Total: ${stats.total}`} size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+                <Chip label={`Pending: ${stats.pending}`} size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+                <Chip label={`Approved: ${stats.approved}`} size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+                <Chip label={`Rejected: ${stats.rejected}`} size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+              </Stack>
             </Box>
-          </Box>
+          </Stack>
         </Box>
 
-        {/* ✅ Content Section */}
         <Paper sx={elevatedSurfaceStyle(theme)}>
-          <Box p={3}>
-            <Typography>
-              This page will contain information about meetings.
-            </Typography>
+          <Box p={{ xs: 1.75, sm: 2.5 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
+              <Box>
+                <Typography variant="h6" sx={{ fontWeight: 800 }}>Your Meetings</Typography>
+                <Typography variant="body2" color="text.secondary">Edit a meeting to resubmit it for director review.</Typography>
+              </Box>
+              <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>Create Meeting</Button>
+            </Box>
+
+            <Divider sx={{ mb: 1.5 }} />
+
+            {loading ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+                <CircularProgress />
+              </Box>
+            ) : meetings.length === 0 ? (
+              <Alert severity="info">No meetings created yet.</Alert>
+            ) : (
+              <Stack spacing={1.5}>
+                {meetings.map((meeting) => {
+                  const meetingId = meeting.id || meeting._id;
+                  return (
+                    <Paper key={meetingId} variant="outlined" sx={{ p: { xs: 1.75, sm: 2 } }}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between">
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75, flexWrap: 'wrap' }}>
+                            <Typography variant="h6" sx={{ fontWeight: 800, wordBreak: 'break-word', fontSize: { xs: '1rem', sm: '1.1rem' } }}>{meeting.title || 'Untitled Meeting'}</Typography>
+                            <Chip label={meeting.status || 'Pending Approval'} color={getStatusColor(meeting.status)} size="small" />
+                          </Stack>
+
+                          <Stack spacing={0.75} sx={{ color: 'text.secondary' }}>
+                            <Stack direction="row" spacing={1} alignItems="center"><EventIcon sx={{ fontSize: 17 }} /><Typography variant="body2">{formatDate(meeting.date)}</Typography></Stack>
+                            <Stack direction="row" spacing={1} alignItems="center"><AccessTimeIcon sx={{ fontSize: 17 }} /><Typography variant="body2">{meeting.time || 'N/A'}</Typography></Stack>
+                            <Stack direction="row" spacing={1} alignItems="center"><VideocamIcon sx={{ fontSize: 17 }} /><Typography variant="body2">{meeting.platform || 'Microsoft Teams'}</Typography></Stack>
+                            <Chip icon={<SchoolIcon sx={{ fontSize: 16 }} />} label={getEligibilitySummary(meeting)} size="small" variant="outlined" sx={{ width: 'fit-content' }} />
+                          </Stack>
+
+                          {meeting.rejectionReason && normalizeStatus(meeting.status) === 'rejected' && (
+                            <Alert severity="error" sx={{ mt: 2 }}>Rejected reason: {meeting.rejectionReason}</Alert>
+                          )}
+                        </Box>
+
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                          {meeting.meetingLink && (
+                            <Button variant="outlined" startIcon={<LinkIcon />} onClick={() => window.open(meeting.meetingLink, '_blank', 'noopener,noreferrer')} sx={{ textTransform: 'none' }}>
+                              Open Link
+                            </Button>
+                          )}
+                          <IconButton color="primary" onClick={() => openEdit(meeting)}><EditIcon /></IconButton>
+                          <IconButton color="error" onClick={() => openDelete(meeting)}><DeleteIcon /></IconButton>
+                        </Stack>
+                      </Stack>
+                    </Paper>
+                  );
+                })}
+              </Stack>
+            )}
           </Box>
         </Paper>
 
+        <Dialog open={dialogOpen} onClose={() => !saving && setDialogOpen(false)} fullWidth maxWidth="md">
+          <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Typography variant="h6" sx={{ fontWeight: 700 }}>{selectedMeeting ? 'Edit Meeting' : 'Create Meeting'}</Typography>
+            <IconButton onClick={() => setDialogOpen(false)} disabled={saving}><CloseIcon /></IconButton>
+          </DialogTitle>
+          <DialogContent dividers>
+            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
+              <TextField fullWidth label="Title *" value={formData.title} onChange={(e) => handleChange('title', e.target.value)} />
+              <TextField fullWidth type="date" label="Date *" value={formData.date} onChange={(e) => handleChange('date', e.target.value)} InputLabelProps={{ shrink: true }} />
+              <TextField fullWidth type="time" label="Time *" value={formData.time} onChange={(e) => handleChange('time', e.target.value)} InputLabelProps={{ shrink: true }} />
+              <TextField fullWidth select label="Platform *" value={formData.platform} onChange={(e) => handleChange('platform', e.target.value)}>
+                {PLATFORM_OPTIONS.map((option) => <MenuItem key={option} value={option}>{option}</MenuItem>)}
+              </TextField>
+              <TextField fullWidth label="Meeting Link" value={formData.meetingLink} onChange={(e) => handleChange('meetingLink', e.target.value)} />
+              <TextField fullWidth label="Meeting ID" value={formData.meetingId} onChange={(e) => handleChange('meetingId', e.target.value)} />
+              <TextField fullWidth label="Passcode" value={formData.passcode} onChange={(e) => handleChange('passcode', e.target.value)} />
+              <TextField fullWidth label="Contact" value={formData.contact} onChange={(e) => handleChange('contact', e.target.value)} />
+              <TextField fullWidth label="Instructions" multiline rows={3} value={formData.instructions} onChange={(e) => handleChange('instructions', e.target.value)} />
+              <TextField fullWidth label="Important Note" multiline rows={3} value={formData.importantNote} onChange={(e) => handleChange('importantNote', e.target.value)} />
+              <TextField fullWidth select label="Visibility Scope" value={formData.visibilityScope} onChange={(e) => handleChange('visibilityScope', e.target.value)}>
+                <MenuItem value="all">All Students</MenuItem>
+                <MenuItem value="eligible_only">Eligible Only</MenuItem>
+              </TextField>
+              {formData.visibilityScope === 'eligible_only' && (
+                <>
+                  <TextField fullWidth label="Eligible Branches (comma separated)" value={Array.isArray(formData.eligibleBranches) ? formData.eligibleBranches.join(', ') : formData.eligibleBranches} onChange={(e) => handleChange('eligibleBranches', parseCsv(e.target.value))} />
+                  <TextField fullWidth label="Eligible Years (comma separated)" value={Array.isArray(formData.eligibleYears) ? formData.eligibleYears.join(', ') : formData.eligibleYears} onChange={(e) => handleChange('eligibleYears', parseCsv(e.target.value))} />
+                  <TextField fullWidth type="number" label="Minimum CGPA" value={formData.minimumCgpa} onChange={(e) => handleChange('minimumCgpa', Number(e.target.value))} inputProps={{ min: 0, max: 10, step: 0.1 }} />
+                  <TextField fullWidth type="number" label="Allowed Backlogs" value={formData.allowedBacklogs} onChange={(e) => handleChange('allowedBacklogs', Number(e.target.value))} inputProps={{ min: -1 }} />
+                </>
+              )}
+            </Box>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, py: 2 }}>
+            <Button onClick={() => setDialogOpen(false)} disabled={saving}>Cancel</Button>
+            <Button onClick={handleSave} variant="contained" disabled={saving} startIcon={saving ? <CircularProgress size={18} /> : null}>
+              {selectedMeeting ? 'Update & Submit' : 'Create & Submit'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        <Dialog open={deleteDialogOpen} onClose={() => !saving && setDeleteDialogOpen(false)}>
+          <DialogTitle>Archive Meeting</DialogTitle>
+          <DialogContent>
+            <Typography variant="body2" color="text.secondary">
+              Archiving keeps the record but removes it from active workflows.
+            </Typography>
+            {selectedMeeting && (
+              <Alert severity="info" sx={{ mt: 2 }}>
+                {selectedMeeting.title || 'Untitled Meeting'}
+              </Alert>
+            )}
+          </DialogContent>
+          <DialogActions sx={{ px: 3, py: 2 }}>
+            <Button onClick={() => setDeleteDialogOpen(false)} disabled={saving}>Cancel</Button>
+            <Button onClick={handleDelete} variant="contained" color="error" disabled={saving}>
+              {saving ? 'Archiving...' : 'Archive'}
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Container>
     </Box>
   );

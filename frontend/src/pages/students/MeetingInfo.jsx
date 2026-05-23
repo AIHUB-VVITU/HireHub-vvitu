@@ -1,122 +1,253 @@
-// import React from 'react';
-// import { Box, Typography, Container, Paper } from '@mui/material';
-
-// const MeetingInfo = () => {
-//   return (
-//     <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
-//       <Paper elevation={3} sx={{ p: 4, borderRadius: 2 }}>
-//         <Typography variant="h4" component="h1" gutterBottom>
-//           Meeting Information
-//         </Typography>
-//         <Typography variant="body1">
-//           This page will contain information about upcoming meetings, schedules, and links to join virtual meetings.
-//         </Typography>
-//       </Paper>
-//     </Container>
-//   );
-// };
-
-// export default MeetingInfo;
-
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Typography,
+  Alert,
   Box,
+  Button,
+  Chip,
+  CircularProgress,
   Container,
-  Paper
+  Divider,
+  IconButton,
+  Paper,
+  Stack,
+  Typography,
+  Collapse,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import GroupsIcon from '@mui/icons-material/Groups'; // icon
+import GroupsIcon from '@mui/icons-material/Groups';
+import EventIcon from '@mui/icons-material/Event';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import LinkIcon from '@mui/icons-material/Link';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import NewReleasesIcon from '@mui/icons-material/NewReleases';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { pageBackgroundStyle, elevatedSurfaceStyle, heroSectionStyle } from '../../theme/designSystem';
+import { getApprovedMeetings, getUnreadMeetingCount, markMeetingRead } from '../../services/meetingService';
 
-import {
-  pageBackgroundStyle,
-  elevatedSurfaceStyle
-} from '../../theme/designSystem';
+const normalizeMeetings = (response) => {
+  const raw = response?.data?.meetings || response?.meetings || response || [];
+  return Array.isArray(raw) ? raw : [];
+};
+
+const formatDate = (value) => {
+  if (!value) return 'N/A';
+  try {
+    return new Date(value).toLocaleDateString('en-IN', {
+      weekday: 'short',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  } catch {
+    return value;
+  }
+};
 
 const MeetingInfo = () => {
   const theme = useTheme();
+  const [meetings, setMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [expandedMeetingId, setExpandedMeetingId] = useState(null);
+  const [readMeetingIds, setReadMeetingIds] = useState(new Set());
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadMeetings = useCallback(async () => {
+    try {
+      const response = await getApprovedMeetings();
+      const data = normalizeMeetings(response);
+      setMeetings(data);
+      const readIds = new Set(data.filter((meeting) => meeting.isRead).map((meeting) => meeting.id || meeting._id));
+      setReadMeetingIds(readIds);
+      setError(null);
+    } catch (err) {
+      console.error('Failed to load approved meetings', err);
+      setError(err.message || 'Failed to load meeting information');
+      setMeetings([]);
+    }
+  }, []);
+
+  const loadUnreadCount = useCallback(async () => {
+    try {
+      const response = await getUnreadMeetingCount();
+      setUnreadCount(response?.count ?? response?.data?.count ?? 0);
+    } catch {
+      setUnreadCount(0);
+    }
+  }, []);
+
+  useEffect(() => {
+    const run = async () => {
+      setLoading(true);
+      await Promise.all([loadMeetings(), loadUnreadCount()]);
+      setLoading(false);
+    };
+    run();
+  }, [loadMeetings, loadUnreadCount]);
+
+  const handleToggleExpand = async (meetingId) => {
+    setExpandedMeetingId((previous) => (previous === meetingId ? null : meetingId));
+
+    if (!readMeetingIds.has(meetingId)) {
+      try {
+        await markMeetingRead(meetingId);
+        setReadMeetingIds((previous) => new Set([...previous, meetingId]));
+        setUnreadCount((previous) => Math.max(0, previous - 1));
+      } catch (err) {
+        console.error('Failed to mark meeting read', err);
+      }
+    }
+  };
+
+  const handleCopy = async (value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch (err) {
+      console.error('Failed to copy', err);
+    }
+  };
 
   return (
     <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-
-        {/* 🔥 Enhanced Hero Section */}
-        <Box
-          sx={{
-            background: theme.palette.mode === 'dark'
-              ? 'linear-gradient(135deg, rgba(96, 165, 250, 0.15), rgba(52, 211, 153, 0.15))'
-              : 'linear-gradient(135deg, #1B365D, #2C5F8D)',
-            borderRadius: 3,
-            p: 4,
-            mb: 4,
-            position: 'relative',
-            overflow: 'hidden',
-            boxShadow: theme.palette.mode === 'dark'
-              ? '0 8px 32px rgba(0,0,0,0.4)'
-              : '0 8px 32px rgba(27,54,93,0.4)',
-
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              inset: 0,
-              background: theme.palette.mode === 'dark'
-                ? 'radial-gradient(circle at center, rgba(96,165,250,0.1), transparent)'
-                : 'radial-gradient(circle at center, rgba(255,255,255,0.1), transparent)',
-              pointerEvents: 'none'
-            }
-          }}
-        >
-          <Box
-            sx={{
-              position: 'relative',
-              zIndex: 1,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 3
-            }}
-          >
-            {/* Icon */}
-            <Box
-              sx={{
-                width: 70,
-                height: 70,
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backdropFilter: 'blur(10px)',
-                background: 'rgba(255,255,255,0.2)',
-                border: '2px solid rgba(255,255,255,0.3)'
-              }}
-            >
+      <Container maxWidth="lg" sx={{ py: { xs: 1.5, sm: 2.25, md: 3 } }}>
+        <Box sx={{ ...heroSectionStyle(theme), mb: { xs: 1.5, sm: 2 }, p: { xs: 2.5, sm: 3 } }}>
+          <Stack direction="row" spacing={1.75} alignItems="center" flexWrap="wrap">
+            <Box sx={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(8px)' }}>
               <GroupsIcon sx={{ fontSize: 36, color: '#fff' }} />
             </Box>
-
-            {/* Text */}
-            <Box>
-              <Typography variant="h4" fontWeight={700} sx={{ color: '#fff' }}>
-                Meeting Info
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography variant="h4" sx={{ color: '#fff', fontWeight: 800, fontSize: { xs: '1.5rem', sm: '1.9rem' } }}>Meeting Info</Typography>
+              <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)', maxWidth: 900 }}>
+                Approved meetings are visible here automatically. Open one to mark it as read.
               </Typography>
-
-              <Typography
-                variant="body1"
-                sx={{ mt: 1, color: 'rgba(255,255,255,0.9)' }}
-              >
-                Stay updated with all meeting schedules, discussions, and important updates.
-              </Typography>
+              <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
+                {unreadCount > 0 ? (
+                  <Chip icon={<NewReleasesIcon sx={{ fontSize: 16 }} />} label={`${unreadCount} New`} size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+                ) : (
+                  <Chip label="Up to date" size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+                )}
+              </Stack>
             </Box>
-          </Box>
+          </Stack>
         </Box>
 
-        {/* ✅ Content Section */}
         <Paper sx={elevatedSurfaceStyle(theme)}>
-          <Box p={3}>
-            <Typography>
-              This page will contain information about meetings.
-            </Typography>
+          <Box p={{ xs: 1.75, sm: 2.5 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1.5, flexWrap: 'wrap' }}>
+              <Typography variant="h6" sx={{ fontWeight: 800 }}>Approved Meetings</Typography>
+              <Chip label={`${meetings.length} items`} variant="outlined" />
+            </Box>
+
+            <Divider sx={{ mb: 1.5 }} />
+
+            {loading ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+                <CircularProgress />
+              </Box>
+            ) : error ? (
+              <Alert severity="error">{error}</Alert>
+            ) : meetings.length === 0 ? (
+              <Alert severity="info">No approved meetings are available yet.</Alert>
+            ) : (
+              <Stack spacing={1.5}>
+                {meetings.map((meeting) => {
+                  const meetingId = meeting.id || meeting._id;
+                  const isExpanded = expandedMeetingId === meetingId;
+                  const isUnread = !readMeetingIds.has(meetingId);
+
+                  return (
+                    <Paper
+                      key={meetingId}
+                      variant="outlined"
+                      sx={{
+                        p: { xs: 1.75, sm: 2 },
+                        borderColor: isUnread ? 'info.main' : 'divider',
+                        bgcolor: isUnread ? 'action.hover' : 'background.paper',
+                      }}
+                    >
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between">
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75, flexWrap: 'wrap' }}>
+                            <Typography variant="h6" sx={{ fontWeight: 800, wordBreak: 'break-word', fontSize: { xs: '1rem', sm: '1.1rem' } }}>
+                              {meeting.title || 'Untitled Meeting'}
+                            </Typography>
+                            {isUnread && <Chip size="small" color="info" label="New" />}
+                          </Stack>
+
+                          <Stack spacing={0.75} sx={{ color: 'text.secondary' }}>
+                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                              <EventIcon sx={{ fontSize: 17 }} />
+                              <Typography variant="body2">{formatDate(meeting.date)}</Typography>
+                            </Stack>
+                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                              <AccessTimeIcon sx={{ fontSize: 17 }} />
+                              <Typography variant="body2">{meeting.time || 'N/A'}</Typography>
+                            </Stack>
+                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                              <VideocamIcon sx={{ fontSize: 17 }} />
+                              <Typography variant="body2">{meeting.platform || 'Online meeting'}</Typography>
+                            </Stack>
+                          </Stack>
+                        </Box>
+
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                          {meeting.meetingLink && (
+                            <Button
+                              variant="outlined"
+                              startIcon={<LinkIcon />}
+                              onClick={() => window.open(meeting.meetingLink, '_blank', 'noopener,noreferrer')}
+                              sx={{ textTransform: 'none' }}
+                            >
+                              Join
+                            </Button>
+                          )}
+                          <IconButton onClick={() => handleToggleExpand(meetingId)} aria-label="toggle meeting details">
+                            <ExpandMoreIcon sx={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
+                          </IconButton>
+                        </Stack>
+                      </Stack>
+
+                      <Collapse in={isExpanded} timeout={250}>
+                        <Box sx={{ mt: 2 }}>
+                          <Divider sx={{ mb: 1.5 }} />
+                          <Stack spacing={1.25}>
+                            {meeting.meetingLink && (
+                              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                                <InfoOutlinedIcon fontSize="small" />
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>Meeting Link:</Typography>
+                                <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{meeting.meetingLink}</Typography>
+                                <IconButton size="small" onClick={() => handleCopy(meeting.meetingLink)}>
+                                  <ContentCopyIcon fontSize="small" />
+                                </IconButton>
+                              </Stack>
+                            )}
+                            {meeting.meetingId && (
+                              <Typography variant="body2"><strong>Meeting ID:</strong> {meeting.meetingId}</Typography>
+                            )}
+                            {meeting.passcode && (
+                              <Typography variant="body2"><strong>Passcode:</strong> {meeting.passcode}</Typography>
+                            )}
+                            {meeting.instructions && (
+                              <Typography variant="body2"><strong>Instructions:</strong> {meeting.instructions}</Typography>
+                            )}
+                            {meeting.importantNote && (
+                              <Typography variant="body2"><strong>Important Note:</strong> {meeting.importantNote}</Typography>
+                            )}
+                            {meeting.contact && (
+                              <Typography variant="body2"><strong>Contact:</strong> {meeting.contact}</Typography>
+                            )}
+                          </Stack>
+                        </Box>
+                      </Collapse>
+                    </Paper>
+                  );
+                })}
+              </Stack>
+            )}
           </Box>
         </Paper>
-
       </Container>
     </Box>
   );

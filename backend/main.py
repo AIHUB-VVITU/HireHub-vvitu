@@ -155,6 +155,7 @@ from modules.cdc.routes.auth import router as cdc_auth_router
 from modules.cdc.routes.dashboard import router as cdc_dashboard_router
 from modules.cdc.routes.notifications import router as cdc_notifications_router
 from modules.cdc.routes.queries import router as cdc_queries_router
+from modules.cdc.routes.meetings import router as cdc_meetings_router
 from modules.cdc.routes.profile import router as cdc_profile_router
 from modules.cdc_director.routes.auth import router as director_auth_router
 from modules.cdc_director.routes.dashboard import router as director_dashboard_router
@@ -283,6 +284,7 @@ app.include_router(cdc_auth_router, tags=["CDC Auth"])
 app.include_router(cdc_dashboard_router, tags=["CDC Dashboard"])
 app.include_router(cdc_notifications_router, tags=["CDC Notifications"])
 app.include_router(cdc_queries_router, tags=["Queries"])
+app.include_router(cdc_meetings_router, tags=["Meetings"])
 app.include_router(cdc_profile_router, prefix="/api/cdc", tags=["CDC Profile"])
 
 # ============================

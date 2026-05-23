@@ -58,6 +58,8 @@ announcements = db.announcements
 # Placement-specific collections
 placement_contacts = db.placement_contacts  # Placement team members
 drive_updates = db.drive_updates  # Drive-specific updates from placement team
+meetings = db.meetings  # CDC meeting workflow records
+meeting_reads = db.meeting_reads  # Per-student meeting read markers
 
 # Resource collections
 success_stories = db.success_stories
