@@ -2,6 +2,7 @@ version: "3.9"
 
 services:
   backend:
+    image: hirehub-backend
     build:
       context: ./backend
     env_file:
@@ -19,12 +20,10 @@ services:
       AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
     ports:
       - "9020:8000"
-    networks:
-      - default
-      - trackcoders_default
     restart: unless-stopped
 
   frontend:
+    image: hirehub-frontend
     build:
       context: ./frontend
       args:
@@ -37,5 +36,3 @@ services:
 
 networks:
   default:
-  trackcoders_default:
-    external: true

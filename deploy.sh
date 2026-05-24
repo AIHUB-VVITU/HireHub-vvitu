@@ -15,7 +15,9 @@ echo ""
 # Step 1: Load environment variables
 echo "📋 Step 1: Loading environment configuration..."
 if [ -f .env ]; then
-    export $(cat .env | grep -v '^#' | xargs)
+    set -a
+    source ./.env
+    set +a
     echo "✅ Loaded .env configuration"
 else
     echo "⚠️  .env file not found!"
