@@ -149,14 +149,6 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
 
           {/* User actions */}
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <IconButton
-              color="inherit"
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-            >
-              {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-            </IconButton>
-
             {user ? (
               <>
                 <Tooltip title="Profile">

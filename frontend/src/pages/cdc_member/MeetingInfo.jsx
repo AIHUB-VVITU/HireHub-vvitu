@@ -18,6 +18,13 @@ import {
   Stack,
   TextField,
   Typography,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Tooltip,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import GroupsIcon from '@mui/icons-material/Groups';
@@ -30,6 +37,7 @@ import VideocamIcon from '@mui/icons-material/Videocam';
 import LinkIcon from '@mui/icons-material/Link';
 import CloseIcon from '@mui/icons-material/Close';
 import SchoolIcon from '@mui/icons-material/School';
+import CancelIcon from '@mui/icons-material/Cancel';
 import toast from 'react-hot-toast';
 import { createMeeting, deleteMeeting, getMyMeetings, updateMeeting } from '../../services/meetingService';
 import { elevatedSurfaceStyle, heroSectionStyle, pageBackgroundStyle } from '../../theme/designSystem';
@@ -274,44 +282,89 @@ const MeetingInfo = () => {
             ) : meetings.length === 0 ? (
               <Alert severity="info">No meetings created yet.</Alert>
             ) : (
-              <Stack spacing={1.5}>
-                {meetings.map((meeting) => {
-                  const meetingId = meeting.id || meeting._id;
-                  return (
-                    <Paper key={meetingId} variant="outlined" sx={{ p: { xs: 1.75, sm: 2 } }}>
-                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between">
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75, flexWrap: 'wrap' }}>
-                            <Typography variant="h6" sx={{ fontWeight: 800, wordBreak: 'break-word', fontSize: { xs: '1rem', sm: '1.1rem' } }}>{meeting.title || 'Untitled Meeting'}</Typography>
-                            <Chip label={meeting.status || 'Pending Approval'} color={getStatusColor(meeting.status)} size="small" />
-                          </Stack>
-
-                          <Stack spacing={0.75} sx={{ color: 'text.secondary' }}>
-                            <Stack direction="row" spacing={1} alignItems="center"><EventIcon sx={{ fontSize: 17 }} /><Typography variant="body2">{formatDate(meeting.date)}</Typography></Stack>
-                            <Stack direction="row" spacing={1} alignItems="center"><AccessTimeIcon sx={{ fontSize: 17 }} /><Typography variant="body2">{meeting.time || 'N/A'}</Typography></Stack>
-                            <Stack direction="row" spacing={1} alignItems="center"><VideocamIcon sx={{ fontSize: 17 }} /><Typography variant="body2">{meeting.platform || 'Microsoft Teams'}</Typography></Stack>
-                            <Chip icon={<SchoolIcon sx={{ fontSize: 16 }} />} label={getEligibilitySummary(meeting)} size="small" variant="outlined" sx={{ width: 'fit-content' }} />
-                          </Stack>
-
-                          {meeting.rejectionReason && normalizeStatus(meeting.status) === 'rejected' && (
-                            <Alert severity="error" sx={{ mt: 2 }}>Rejected reason: {meeting.rejectionReason}</Alert>
-                          )}
-                        </Box>
-
-                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                          {meeting.meetingLink && (
-                            <Button variant="outlined" startIcon={<LinkIcon />} onClick={() => window.open(meeting.meetingLink, '_blank', 'noopener,noreferrer')} sx={{ textTransform: 'none' }}>
-                              Open Link
-                            </Button>
-                          )}
-                          <IconButton color="primary" onClick={() => openEdit(meeting)}><EditIcon /></IconButton>
-                          <IconButton color="error" onClick={() => openDelete(meeting)}><DeleteIcon /></IconButton>
-                        </Stack>
-                      </Stack>
-                    </Paper>
-                  );
-                })}
-              </Stack>
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 800 }}>Meeting</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Schedule</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Eligibility</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Status</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {meetings.map((meeting) => {
+                      const meetingId = meeting.id || meeting._id;
+                      return (
+                        <TableRow key={meetingId} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                          <TableCell>
+                            <Stack direction="row" spacing={1} alignItems="center">
+                              <Box sx={{ width: 34, height: 34, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'primary.main', color: '#fff' }}>
+                                <GroupsIcon sx={{ fontSize: 18 }} />
+                              </Box>
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }} noWrap>
+                                  {meeting.title || 'Untitled Meeting'}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" noWrap>
+                                  {meeting.platform || 'Microsoft Teams'}
+                                </Typography>
+                              </Box>
+                            </Stack>
+                          </TableCell>
+                          <TableCell>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatDate(meeting.date)}</Typography>
+                            <Typography variant="caption" color="text.secondary">{meeting.time || 'N/A'}</Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Chip icon={<SchoolIcon sx={{ fontSize: 16 }} />} label={getEligibilitySummary(meeting)} size="small" variant="outlined" />
+                          </TableCell>
+                          <TableCell>
+                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                              <Chip label={meeting.status || 'Pending Approval'} color={getStatusColor(meeting.status)} size="small" />
+                              {normalizeStatus(meeting.status) === 'rejected' && meeting.rejectionReason ? (
+                                <Tooltip title={meeting.rejectionReason} arrow placement="top">
+                                  <Box
+                                    component="button"
+                                    type="button"
+                                    aria-label="View rejection reason"
+                                    style={{
+                                      width: 30,
+                                      height: 30,
+                                      borderRadius: '50%',
+                                      border: 'none',
+                                      cursor: 'help',
+                                      display: 'grid',
+                                      placeItems: 'center',
+                                      background: 'rgba(211, 47, 47, 0.14)',
+                                      color: 'rgb(211, 47, 47)',
+                                      padding: 0,
+                                    }}
+                                  >
+                                    <CancelIcon sx={{ fontSize: 18 }} />
+                                  </Box>
+                                </Tooltip>
+                              ) : null}
+                            </Stack>
+                          </TableCell>
+                          <TableCell align="right">
+                            <Stack direction="row" spacing={1} justifyContent="flex-end" flexWrap="wrap">
+                              {meeting.meetingLink && (
+                                <Button variant="outlined" size="small" startIcon={<LinkIcon />} onClick={() => window.open(meeting.meetingLink, '_blank', 'noopener,noreferrer')} sx={{ textTransform: 'none' }}>
+                                  Open
+                                </Button>
+                              )}
+                              <IconButton color="primary" onClick={() => openEdit(meeting)}><EditIcon /></IconButton>
+                              <IconButton color="error" onClick={() => openDelete(meeting)}><DeleteIcon /></IconButton>
+                            </Stack>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
             )}
           </Box>
         </Paper>

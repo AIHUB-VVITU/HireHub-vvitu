@@ -6,6 +6,7 @@ import ManageStudents from "./ManageStudents";
 import ManageStaff from "./ManageStaff";
 import PendingApprovals from "./PendingApprovals";
 import MeetingApprovals from "./MeetingInfo";
+import ViewJobNotifications from "../cdc_member/ViewJobNotifications";
 import NotFound from "./NotFound";
 import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
 import Reports from "../Reports";
@@ -14,6 +15,7 @@ export default function DirectorRoutes() {
   return (
     <Routes>
       <Route path="dashboard" element={<DashboardHome />} />
+          <Route path="drives" element={<ViewJobNotifications />} />
       <Route path="manage-students" element={<ManageStudents />} />
       <Route path="manage-staff" element={<ManageStaff />} />
       <Route path="statistics" element={<Statistics />} />

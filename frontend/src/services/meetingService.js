@@ -34,5 +34,6 @@ export const rejectMeeting = async (id, reason) => fetchClient(`${BASE}/${id}/re
   method: 'POST',
   body: JSON.stringify({ action: 'reject', reason }),
 });
+export const getRejectedMeetings = async () => fetchClient(`${BASE}/rejected`);
 
 export default meetingService;

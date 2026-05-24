@@ -49,8 +49,8 @@ const GlobalWheelBackground = () => {
           position: 'absolute',
           inset: 0,
           margin: 'auto',
-          width: '50%',
-          height: '50%',
+          width: '35%',
+          height: '35%',
           objectFit: 'contain',
           filter: 'drop-shadow(0 2px 6px rgba(13, 36, 82, 0.14))'
         }}

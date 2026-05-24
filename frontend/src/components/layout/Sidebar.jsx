@@ -98,7 +98,34 @@ const CDC_NAVIGATION_ITEMS = [
 ];
 
 // CDC Director Navigation Items
+// NOTE: For now, only show Drive Approvals and Meeting Approvals to the CDC director.
+// Other director items are kept below but commented out for easy re-enable later.
 const CDC_DIRECTOR_NAVIGATION_ITEMS = [
+  {
+    title: 'Placement Drives',
+    path: '/director/drives',
+    icon: <ViewListIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Drive Approvals',
+    path: '/director/pending-approvals',
+    icon: <PendingActionsIcon />,
+    section: 'main',
+    badge: true // Will show count from backend
+  },
+  {
+    title: 'Meeting Approvals',
+    path: '/director/meeting-approvals',
+    icon: <EventIcon />,
+    section: 'main',
+    badge: true
+  }
+];
+
+/*
+// Previously available director items (commented out)
+const CDC_DIRECTOR_NAVIGATION_ITEMS_FULL = [
   // Main Section
   {
     title: 'Dashboard',
@@ -119,7 +146,7 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
-    title: 'Pending Approvals',
+    title: 'Drive Approvals',
     path: '/director/pending-approvals',
     icon: <PendingActionsIcon />,
     section: 'main',
@@ -152,6 +179,7 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     section: 'main'
   }
 ];
+*/
 
 // HOD Navigation Items
 const HOD_NAVIGATION_ITEMS = [

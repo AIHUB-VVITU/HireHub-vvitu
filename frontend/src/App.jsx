@@ -84,6 +84,9 @@ const PublicRoute = ({ children }) => {
     if (role === 'cdc_member') {
       return <Navigate to="/cdc/jobs" replace />;
     }
+    if (role === 'cdc_director') {
+      return <Navigate to="/director/drives" replace />;
+    }
     // Fallback for any other authenticated role
     return <Navigate to="/" replace />;
   }

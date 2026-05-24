@@ -96,6 +96,12 @@ def get_approved_meetings(current_user: dict = Depends(get_current_user)):
     return {"success": True, "data": {"meetings": [_normalize_meeting(doc) for doc in docs]}}
 
 
+@router.get("/rejected")
+def get_rejected_meetings(current_user: dict = Depends(require_cdc_director)):
+    docs = list(meetings.find({"status": "Rejected"}).sort("rejectedAt", -1))
+    return {"success": True, "data": {"meetings": [_normalize_meeting(doc) for doc in docs]}}
+
+
 @router.get("/pending")
 def get_pending_meetings(current_user: dict = Depends(require_cdc_director)):
     docs = list(meetings.find({"status": "Pending Approval"}).sort("createdAt", -1))

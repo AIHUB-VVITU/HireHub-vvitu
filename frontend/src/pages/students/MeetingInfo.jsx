@@ -12,6 +12,12 @@ import {
   Stack,
   Typography,
   Collapse,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import GroupsIcon from '@mui/icons-material/Groups';
@@ -151,100 +157,106 @@ const MeetingInfo = () => {
             ) : meetings.length === 0 ? (
               <Alert severity="info">No approved meetings are available yet.</Alert>
             ) : (
-              <Stack spacing={1.5}>
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 800 }}>Meeting</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>When</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>Platform</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>State</TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800 }}>Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
                 {meetings.map((meeting) => {
                   const meetingId = meeting.id || meeting._id;
                   const isExpanded = expandedMeetingId === meetingId;
                   const isUnread = !readMeetingIds.has(meetingId);
 
                   return (
-                    <Paper
-                      key={meetingId}
-                      variant="outlined"
-                      sx={{
-                        p: { xs: 1.75, sm: 2 },
-                        borderColor: isUnread ? 'info.main' : 'divider',
-                        bgcolor: isUnread ? 'action.hover' : 'background.paper',
-                      }}
-                    >
-                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between">
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75, flexWrap: 'wrap' }}>
-                            <Typography variant="h6" sx={{ fontWeight: 800, wordBreak: 'break-word', fontSize: { xs: '1rem', sm: '1.1rem' } }}>
-                              {meeting.title || 'Untitled Meeting'}
-                            </Typography>
-                            {isUnread && <Chip size="small" color="info" label="New" />}
-                          </Stack>
-
-                          <Stack spacing={0.75} sx={{ color: 'text.secondary' }}>
-                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                              <EventIcon sx={{ fontSize: 17 }} />
-                              <Typography variant="body2">{formatDate(meeting.date)}</Typography>
-                            </Stack>
-                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                              <AccessTimeIcon sx={{ fontSize: 17 }} />
-                              <Typography variant="body2">{meeting.time || 'N/A'}</Typography>
-                            </Stack>
-                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                              <VideocamIcon sx={{ fontSize: 17 }} />
-                              <Typography variant="body2">{meeting.platform || 'Online meeting'}</Typography>
-                            </Stack>
-                          </Stack>
-                        </Box>
-
-                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                          {meeting.meetingLink && (
-                            <Button
-                              variant="outlined"
-                              startIcon={<LinkIcon />}
-                              onClick={() => window.open(meeting.meetingLink, '_blank', 'noopener,noreferrer')}
-                              sx={{ textTransform: 'none' }}
-                            >
-                              Join
-                            </Button>
-                          )}
-                          <IconButton onClick={() => handleToggleExpand(meetingId)} aria-label="toggle meeting details">
-                            <ExpandMoreIcon sx={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
-                          </IconButton>
-                        </Stack>
-                      </Stack>
-
-                      <Collapse in={isExpanded} timeout={250}>
-                        <Box sx={{ mt: 2 }}>
-                          <Divider sx={{ mb: 1.5 }} />
-                          <Stack spacing={1.25}>
-                            {meeting.meetingLink && (
+                    <React.Fragment key={meetingId}>
+                      <TableRow hover sx={{ bgcolor: isUnread ? 'action.hover' : 'background.paper' }}>
+                        <TableCell>
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Box sx={{ width: 34, height: 34, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'primary.main', color: '#fff' }}>
+                              <GroupsIcon sx={{ fontSize: 18 }} />
+                            </Box>
+                            <Box sx={{ minWidth: 0 }}>
                               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                                <InfoOutlinedIcon fontSize="small" />
-                                <Typography variant="body2" sx={{ fontWeight: 600 }}>Meeting Link:</Typography>
-                                <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{meeting.meetingLink}</Typography>
-                                <IconButton size="small" onClick={() => handleCopy(meeting.meetingLink)}>
-                                  <ContentCopyIcon fontSize="small" />
-                                </IconButton>
+                                <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }} noWrap>
+                                  {meeting.title || 'Untitled Meeting'}
+                                </Typography>
+                                {isUnread && <Chip size="small" color="info" label="New" />}
                               </Stack>
-                            )}
-                            {meeting.meetingId && (
-                              <Typography variant="body2"><strong>Meeting ID:</strong> {meeting.meetingId}</Typography>
-                            )}
-                            {meeting.passcode && (
-                              <Typography variant="body2"><strong>Passcode:</strong> {meeting.passcode}</Typography>
-                            )}
-                            {meeting.instructions && (
-                              <Typography variant="body2"><strong>Instructions:</strong> {meeting.instructions}</Typography>
-                            )}
-                            {meeting.importantNote && (
-                              <Typography variant="body2"><strong>Important Note:</strong> {meeting.importantNote}</Typography>
-                            )}
-                            {meeting.contact && (
-                              <Typography variant="body2"><strong>Contact:</strong> {meeting.contact}</Typography>
-                            )}
+                              <Typography variant="caption" color="text.secondary" noWrap>
+                                Approved meeting
+                              </Typography>
+                            </Box>
                           </Stack>
-                        </Box>
-                      </Collapse>
-                    </Paper>
+                        </TableCell>
+                        <TableCell>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatDate(meeting.date)}</Typography>
+                          <Typography variant="caption" color="text.secondary">{meeting.time || 'N/A'}</Typography>
+                        </TableCell>
+                        <TableCell>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{meeting.platform || 'Online meeting'}</Typography>
+                        </TableCell>
+                        <TableCell>
+                          <Chip size="small" color={isUnread ? 'info' : 'success'} label={isUnread ? 'Unread' : 'Read'} />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end" flexWrap="wrap">
+                            {meeting.meetingLink && (
+                              <Button
+                                variant="outlined"
+                                size="small"
+                                startIcon={<LinkIcon />}
+                                onClick={() => window.open(meeting.meetingLink, '_blank', 'noopener,noreferrer')}
+                                sx={{ textTransform: 'none' }}
+                              >
+                                Join
+                              </Button>
+                            )}
+                            <IconButton onClick={() => handleToggleExpand(meetingId)} aria-label="toggle meeting details">
+                              <ExpandMoreIcon sx={{ transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
+                            </IconButton>
+                          </Stack>
+                        </TableCell>
+                      </TableRow>
+                      <TableRow>
+                        <TableCell colSpan={5} sx={{ py: 0, borderBottom: 0 }}>
+                          <Collapse in={isExpanded} timeout={250} unmountOnExit>
+                            <Box sx={{ py: 1.5 }}>
+                              <Paper variant="outlined" sx={{ p: 1.5 }}>
+                                <Stack spacing={1.1}>
+                                  {meeting.meetingLink && (
+                                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                                      <InfoOutlinedIcon fontSize="small" />
+                                      <Typography variant="body2" sx={{ fontWeight: 600 }}>Meeting Link:</Typography>
+                                      <Typography variant="body2" sx={{ wordBreak: 'break-all' }}>{meeting.meetingLink}</Typography>
+                                      <IconButton size="small" onClick={() => handleCopy(meeting.meetingLink)}>
+                                        <ContentCopyIcon fontSize="small" />
+                                      </IconButton>
+                                    </Stack>
+                                  )}
+                                  {meeting.meetingId && <Typography variant="body2"><strong>Meeting ID:</strong> {meeting.meetingId}</Typography>}
+                                  {meeting.passcode && <Typography variant="body2"><strong>Passcode:</strong> {meeting.passcode}</Typography>}
+                                  {meeting.instructions && <Typography variant="body2"><strong>Instructions:</strong> {meeting.instructions}</Typography>}
+                                  {meeting.importantNote && <Typography variant="body2"><strong>Important Note:</strong> {meeting.importantNote}</Typography>}
+                                  {meeting.contact && <Typography variant="body2"><strong>Contact:</strong> {meeting.contact}</Typography>}
+                                </Stack>
+                              </Paper>
+                            </Box>
+                          </Collapse>
+                        </TableCell>
+                      </TableRow>
+                    </React.Fragment>
                   );
                 })}
-              </Stack>
+                  </TableBody>
+                </Table>
+              </TableContainer>
             )}
           </Box>
         </Paper>
