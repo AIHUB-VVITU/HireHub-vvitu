@@ -12,19 +12,139 @@ import {
   Tab,
   Tabs,
   Typography,
+  Grid,
+  Paper,
   useTheme,
 } from '@mui/material';
-import { AssignmentTurnedIn as AssignmentTurnedInIcon, Person as PersonIcon } from '@mui/icons-material';
+import {
+  AssignmentTurnedIn as AssignmentTurnedInIcon,
+  Person as PersonIcon,
+  PrintOutlined as PrintOutlinedIcon,
+  VisibilityOutlined as VisibilityOutlinedIcon,
+  VerifiedOutlined as VerifiedOutlinedIcon,
+  HourglassBottomOutlined as HourglassBottomOutlinedIcon,
+  BadgeOutlined as BadgeOutlinedIcon,
+  SchoolOutlined as SchoolOutlinedIcon,
+  ArticleOutlined as ArticleOutlinedIcon,
+  ContactMailOutlined as ContactMailOutlinedIcon,
+  FolderOutlined as FolderOutlinedIcon,
+} from '@mui/icons-material';
 import { counselorApprovalsService } from '../../services/counselorApprovalsService';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, TextField } from '@mui/material';
 import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
 
-const prettyValue = (value) => {
+const humanizeKey = (key = '') => String(key)
+  .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+  .replace(/[_-]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .replace(/^./, (char) => char.toUpperCase());
+
+const isDataUrl = (value) => typeof value === 'string' && value.startsWith('data:');
+
+const summarizeObjectItem = (item) => {
+  if (!isPlainObject(item)) return renderSimpleText(item);
+
+  const title = item.title || item.name || item.company || item.platform || item.organization || item.role || item.degree || item.school || item.college || item.label || 'Item';
+  const subtitle = item.description || item.summary || item.location || item.branch || '';
+  const details = [];
+
+  const pushDetail = (label, value) => {
+    if (value === null || value === undefined || value === '') return;
+    details.push(`${label}: ${renderSimpleText(value)}`);
+  };
+
+  pushDetail('Dates', [item.startDate, item.endDate].filter(Boolean).join(' to '));
+  pushDetail('Tech stack', item.techStack);
+  pushDetail('Achievements', item.achievements);
+  pushDetail('Role', item.role);
+  pushDetail('Platform', item.platform);
+  pushDetail('Organization', item.organization);
+  pushDetail('Credential ID', item.credentialId);
+  pushDetail('Credential URL', item.credentialUrl);
+  pushDetail('Level', item.level);
+
+  const fallbackEntries = Object.entries(item)
+    .filter(([key, value]) => !['title', 'name', 'company', 'platform', 'organization', 'role', 'degree', 'description', 'summary', 'location', 'branch', 'startDate', 'endDate', 'techStack', 'achievements', 'credentialId', 'credentialUrl', 'level'].includes(key) && value !== null && value !== undefined && value !== '');
+
+  fallbackEntries.slice(0, 4).forEach(([key, value]) => {
+    if (Array.isArray(value)) {
+      details.push(`${humanizeKey(key)}: ${value.map((entry) => renderSimpleText(entry)).join(', ')}`);
+      return;
+    }
+
+    if (isPlainObject(value)) {
+      details.push(`${humanizeKey(key)}: ${Object.entries(value)
+        .filter(([, nestedValue]) => nestedValue !== null && nestedValue !== undefined && nestedValue !== '')
+        .map(([nestedKey, nestedValue]) => `${humanizeKey(nestedKey)} ${renderSimpleText(nestedValue)}`)
+        .join(' | ')}`);
+      return;
+    }
+
+    details.push(`${humanizeKey(key)}: ${renderSimpleText(value)}`);
+  });
+
+  return [title, subtitle, ...details].filter(Boolean).join(' • ');
+};
+
+const summarizeStructuredValue = (value, depth = 0) => {
   if (value === null || value === undefined || value === '') return 'Not provided';
-  if (Array.isArray(value)) return value.length ? value.join(', ') : 'Not provided';
-  if (typeof value === 'object') return JSON.stringify(value, null, 2);
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return String(value);
+  if (value instanceof Date) return value.toLocaleString();
+  if (typeof value === 'string') {
+    if (isDataUrl(value)) return 'Uploaded';
+    if (value.length > 160 && /^https?:\/\//i.test(value)) return value;
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    if (!value.length) return 'Not provided';
+    return value
+      .slice(0, 8)
+      .map((item, index) => {
+        const prefix = value.length > 1 ? `${index + 1}. ` : '';
+        return `${prefix}${summarizeObjectItem(item)}`;
+      })
+      .join('\n');
+  }
+
+  if (isPlainObject(value)) {
+    const keys = Object.keys(value).filter((key) => value[key] !== null && value[key] !== undefined && value[key] !== '');
+    if (!keys.length) return 'Not provided';
+
+    if (depth > 2) return 'See section below';
+
+    if ('tenth' in value || 'twelfth' in value || 'graduation' in value) {
+      return [
+        value.tenth ? `10th: ${summarizeStructuredValue(value.tenth, depth + 1)}` : null,
+        value.twelfth ? `12th: ${summarizeStructuredValue(value.twelfth, depth + 1)}` : null,
+        value.graduation ? `Graduation: ${summarizeStructuredValue(value.graduation, depth + 1)}` : null,
+      ].filter(Boolean).join('\n');
+    }
+
+    return keys
+      .slice(0, 12)
+      .map((key) => {
+        const itemValue = value[key];
+        if (Array.isArray(itemValue)) {
+          return `${humanizeKey(key)}: ${itemValue.map((entry) => summarizeStructuredValue(entry, depth + 1)).join(', ')}`;
+        }
+        if (isPlainObject(itemValue)) {
+          return `${humanizeKey(key)}: ${summarizeStructuredValue(itemValue, depth + 1)}`;
+        }
+        if (key === 'profilePhoto' || key === 'resumeUrl' || key === 'imageUrl' || key === 'offerLetter') {
+          return `${humanizeKey(key)}: ${isDataUrl(itemValue) ? 'Uploaded' : summarizeStructuredValue(itemValue, depth + 1)}`;
+        }
+        return `${humanizeKey(key)}: ${summarizeStructuredValue(itemValue, depth + 1)}`;
+      })
+      .join('\n');
+  }
+
   return String(value);
 };
+
+const prettyValue = (value) => summarizeStructuredValue(value);
 
 const normalizeStudentProfile = (profile = {}) => {
   const emailMeta = profile.studentEmailMeta || {};
@@ -62,6 +182,447 @@ const formatDateTime = (value) => {
   if (!value) return 'Not provided';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+};
+
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const renderSimpleText = (value) => summarizeStructuredValue(value);
+
+const renderChipGroup = (items) => {
+  const list = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (!list.length) return '<div class="empty">Not provided</div>';
+  return `<div class="chipGroup">${list.map((item) => `<span class="chip">${escapeHtml(renderSimpleText(item))}</span>`).join('')}</div>`;
+};
+
+const renderArrayCards = (items, mapItem) => {
+  const list = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (!list.length) return '<div class="empty">Not provided</div>';
+  return `<div class="arrayCards">${list.map((item, index) => {
+    const mapped = mapItem(item, index) || {};
+    const title = mapped.title ? `<div class="arrayCardTitle">${escapeHtml(mapped.title)}</div>` : '';
+    const subtitle = mapped.subtitle ? `<div class="arrayCardSubtitle">${escapeHtml(mapped.subtitle)}</div>` : '';
+    const lines = Array.isArray(mapped.lines) ? mapped.lines.filter(Boolean) : [];
+    return `
+      <div class="arrayCard">
+        ${title}
+        ${subtitle}
+        ${lines.length ? `<div class="arrayCardLines">${lines.map((line) => `<div class="arrayCardLine">${escapeHtml(line)}</div>`).join('')}</div>` : ''}
+      </div>
+    `;
+  }).join('')}</div>`;
+};
+
+const renderNestedObjectGrid = (value, fields = []) => {
+  const source = isPlainObject(value) ? value : {};
+  const rows = fields.filter((field) => field.key).map((field) => ({
+    label: field.label,
+    value: source[field.key],
+  })).filter((item) => item.value !== null && item.value !== undefined && item.value !== '');
+
+  if (!rows.length) return '<div class="empty">Not provided</div>';
+
+  return `<div class="nestedGrid">${rows.map((row) => `
+    <div class="nestedItem">
+      <div class="nestedLabel">${escapeHtml(row.label)}</div>
+      <div class="nestedValue">${escapeHtml(renderSimpleText(row.value)).replace(/\n/g, '<br/>')}</div>
+    </div>
+  `).join('')}</div>`;
+};
+
+const renderPrintableField = ({ label, value, type = 'text' }) => {
+  let content = '<div class="empty">Not provided</div>';
+
+  if (type === 'chips') {
+    content = renderChipGroup(value);
+  } else if (type === 'cards') {
+    content = renderArrayCards(value, (item) => {
+      if (!isPlainObject(item)) {
+        return { title: renderSimpleText(item) };
+      }
+
+      const title = item.title || item.name || item.company || item.platform || item.organization || item.role || item.degree || 'Item';
+      const subtitle = item.description || item.summary || item.location || item.branch || '';
+      const lines = Object.entries(item)
+        .filter(([key, val]) => !['title', 'name', 'company', 'platform', 'organization', 'role', 'degree', 'description', 'summary', 'location', 'branch'].includes(key) && val !== null && val !== undefined && val !== '')
+        .flatMap(([key, val]) => {
+          if (Array.isArray(val)) {
+            return [`${key}: ${val.map((entry) => renderSimpleText(entry)).join(', ')}`];
+          }
+          if (isPlainObject(val)) {
+            return [`${key}: ${Object.entries(val).map(([nestedKey, nestedVal]) => `${nestedKey} ${renderSimpleText(nestedVal)}`).join(' | ')}`];
+          }
+          return [`${key}: ${renderSimpleText(val)}`];
+        });
+      return { title, subtitle, lines };
+    });
+  } else if (type === 'nested') {
+    content = renderNestedObjectGrid(value, [
+      { key: 'line1', label: 'Line 1' },
+      { key: 'line2', label: 'Line 2' },
+      { key: 'landmark', label: 'Landmark' },
+      { key: 'city', label: 'City' },
+      { key: 'district', label: 'District' },
+      { key: 'state', label: 'State' },
+      { key: 'pincode', label: 'PIN Code' },
+      { key: 'country', label: 'Country' },
+      { key: 'phone', label: 'Phone' },
+      { key: 'email', label: 'Email' },
+      { key: 'relation', label: 'Relation' },
+      { key: 'profileVisible', label: 'Profile Visible' },
+      { key: 'showContact', label: 'Show Contact' },
+      { key: 'board', label: 'Board' },
+      { key: 'school', label: 'School' },
+      { key: 'year', label: 'Year' },
+      { key: 'percentage', label: 'Percentage' },
+      { key: 'stream', label: 'Stream' },
+      { key: 'college', label: 'College' },
+      { key: 'branch', label: 'Branch' },
+      { key: 'startYear', label: 'Start Year' },
+      { key: 'expectedGraduation', label: 'Expected Graduation' },
+      { key: 'currentCgpa', label: 'Current CGPA' },
+      { key: 'activeBacklogs', label: 'Active Backlogs' },
+      { key: 'clearedBacklogs', label: 'Cleared Backlogs' },
+      { key: 'totalBacklogs', label: 'Total Backlogs' },
+      { key: 'linkedin', label: 'LinkedIn' },
+      { key: 'github', label: 'GitHub' },
+      { key: 'portfolio', label: 'Portfolio' },
+      { key: 'twitter', label: 'Twitter/X' },
+      { key: 'leetcode', label: 'LeetCode' },
+      { key: 'youtube', label: 'YouTube' },
+      { key: 'id', label: 'ID' },
+      { key: 'name', label: 'Name' },
+      { key: 'email', label: 'Email' },
+      { key: 'phone', label: 'Phone' },
+      { key: 'department', label: 'Department' },
+      { key: 'title', label: 'Title' },
+    ]);
+  } else if (type === 'object') {
+    content = renderNestedObjectGrid(value);
+  } else {
+    content = `<div class="textValue">${escapeHtml(renderSimpleText(value)).replace(/\n/g, '<br/>')}</div>`;
+  }
+
+  return `
+    <div class="fieldCard ${type === 'cards' ? 'fieldCardWide' : ''}">
+      <div class="fieldLabel">${escapeHtml(label)}</div>
+      <div class="fieldValue">${content}</div>
+    </div>
+  `;
+};
+
+const normalizePrintDocument = (selectedRecord, selectedProfile, selectedParent, selectedCounselor) => {
+  if (!selectedRecord) return '';
+
+  const lines = [];
+  const addSection = (title, rows) => {
+    lines.push(`
+      <section class="section">
+        <h2>${title}</h2>
+        <div class="rows">
+          ${rows.map((row) => renderPrintableField(row)).join('')}
+        </div>
+      </section>
+    `);
+  };
+
+  addSection('Student Identity', [
+    { label: 'Full name', value: selectedRecord.name },
+    { label: 'Email', value: selectedRecord.email },
+    { label: 'Roll number / Admission', value: selectedRecord.rollNumber },
+    { label: 'Branch / Program', value: selectedRecord.branch || selectedProfile.branch || selectedProfile.programCode },
+    { label: 'Admission year', value: selectedProfile.admissionYear || selectedRecord.admissionYear || selectedProfile.emailMeta?.admissionYear },
+    { label: 'Passout year', value: selectedProfile.passoutYear || selectedProfile.emailMeta?.passoutYear || selectedProfile.graduation?.expectedGraduation },
+    { label: 'Student type', value: selectedProfile.studentType || selectedProfile.emailMeta?.studentType },
+    { label: 'Student type code', value: selectedProfile.studentTypeCode || selectedProfile.emailMeta?.studentTypeCode },
+    { label: 'College code', value: selectedProfile.collegeCode || selectedProfile.emailMeta?.collegeCode },
+    { label: 'College name', value: selectedProfile.collegeName || selectedProfile.emailMeta?.collegeName },
+    { label: 'Branch numeric code', value: selectedProfile.branchNumericCode || selectedProfile.emailMeta?.branchNumericCode },
+    { label: 'Program code', value: selectedProfile.programCode || selectedProfile.emailMeta?.programCode },
+    { label: 'Branch name', value: selectedProfile.branchName || selectedProfile.emailMeta?.branchName },
+    { label: 'Roll sequence', value: selectedProfile.rollSequence || selectedProfile.emailMeta?.rollSequence },
+    { label: 'Phone', value: selectedProfile.phone },
+    { label: 'Date of birth', value: selectedProfile.dateOfBirth },
+    { label: 'Gender', value: selectedProfile.gender },
+    { label: 'Current year', value: selectedProfile.currentYear || selectedProfile.year },
+    { label: 'Placement status', value: selectedProfile.placementStatus },
+  ]);
+
+  addSection('Academic & Documents', [
+    { label: 'CGPA', value: selectedProfile.cgpa ?? selectedProfile.currentCgpa ?? selectedProfile.graduation?.currentCgpa },
+    { label: 'Active backlogs', value: selectedProfile.activeBacklogs ?? selectedProfile.backlogs ?? selectedProfile.graduation?.activeBacklogs },
+    { label: 'Total backlogs', value: selectedProfile.totalBacklogs ?? selectedProfile.graduation?.totalBacklogs },
+    { label: 'Cleared backlogs', value: selectedProfile.clearedBacklogs ?? selectedProfile.graduation?.clearedBacklogs },
+    { label: 'Resume', value: selectedProfile.resume || selectedProfile.resumeUrl || selectedProfile.documents?.resume },
+    { label: 'Profile photo', value: selectedProfile.profilePhoto ? 'Uploaded' : 'Not provided' },
+    { label: 'Education', value: selectedProfile.education, type: 'nested' },
+    { label: 'Skills', value: selectedProfile.skills, type: 'chips' },
+    { label: 'Projects', value: selectedProfile.projects, type: 'cards' },
+    { label: 'Experience', value: selectedProfile.experience, type: 'cards' },
+    { label: 'Achievements', value: selectedProfile.achievements, type: 'cards' },
+    { label: 'Certifications', value: selectedProfile.certifications, type: 'cards' },
+    { label: 'Social links', value: selectedProfile.socialLinks, type: 'nested' },
+    { label: 'Address', value: selectedProfile.address, type: 'nested' },
+    { label: 'Settings', value: selectedProfile.settings, type: 'nested' },
+  ]);
+
+  addSection('Counselor & Parent Summary', [
+    { label: 'Counselor ID', value: selectedProfile.counselorId || selectedCounselor.id },
+    { label: 'Counselor email', value: selectedProfile.counselorEmail || selectedCounselor.email },
+    { label: 'Counselor name', value: selectedCounselor.name },
+    { label: 'Counselor phone', value: selectedCounselor.phone },
+    { label: 'Parent name', value: selectedParent.name },
+    { label: 'Parent email', value: selectedParent.email },
+    { label: 'Parent phone', value: selectedParent.phone },
+    { label: 'Parent relation', value: selectedParent.relation },
+  ]);
+
+  if (selectedRecord.mode === 'verification') {
+    addSection('Verification Gaps', [
+      { label: 'Missing fields', value: selectedRecord.missingFields, type: 'chips' },
+    ]);
+  }
+
+  return `
+    <!doctype html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Student Summary - ${selectedRecord.name || 'Student'}</title>
+        <style>
+          @page { size: A4; margin: 14mm; }
+          * { box-sizing: border-box; }
+          body {
+            margin: 0;
+            font-family: Arial, Helvetica, sans-serif;
+            color: #0f172a;
+            background: #f3f6fb;
+          }
+          .page {
+            max-width: 210mm;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+          }
+          .header {
+            background: linear-gradient(135deg, #1b365d 0%, #2c5f8d 100%);
+            color: white;
+            padding: 22px 24px;
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            box-shadow: 0 16px 40px rgba(27, 54, 93, 0.18);
+          }
+          .header h1 { margin: 0; font-size: 24px; line-height: 1.1; }
+          .header p { margin: 6px 0 0; opacity: 0.92; font-size: 13px; }
+          .badge {
+            background: rgba(255,255,255,0.14);
+            border: 1px solid rgba(255,255,255,0.18);
+            padding: 8px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+          }
+          .meta {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin: 16px 0 22px;
+          }
+          .metaCard {
+            background: white;
+            border: 1px solid #dbe5f0;
+            border-radius: 14px;
+            padding: 14px 16px;
+          }
+          .metaLabel { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+          .metaValue { margin-top: 6px; font-size: 13px; font-weight: 700; color: #0f172a; }
+          .section {
+            background: white;
+            border: 1px solid #dbe5f0;
+            border-radius: 16px;
+            padding: 16px 18px;
+            margin-bottom: 14px;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.04);
+            break-inside: avoid;
+          }
+          .section h2 {
+            margin: 0 0 12px;
+            font-size: 15px;
+            color: #1b365d;
+            letter-spacing: 0.02em;
+          }
+          .rows {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+          }
+          .fieldCard {
+            border: 1px solid #edf2f7;
+            border-radius: 12px;
+            padding: 10px 12px;
+            background: #fbfdff;
+            break-inside: avoid;
+          }
+          .fieldCardWide { grid-column: 1 / -1; }
+          .fieldLabel {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #64748b;
+            font-weight: 700;
+            margin-bottom: 6px;
+          }
+          .fieldValue {
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-size: 13px;
+            line-height: 1.55;
+            color: #0f172a;
+          }
+          .textValue { white-space: pre-wrap; }
+          .empty {
+            color: #94a3b8;
+            font-style: italic;
+          }
+          .chipGroup {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+          }
+          .chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: #eaf2ff;
+            border: 1px solid #cfe0ff;
+            color: #1b365d;
+            font-size: 12px;
+            font-weight: 700;
+          }
+          .nestedGrid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+          }
+          .nestedItem {
+            padding: 10px 12px;
+            background: #fff;
+            border: 1px solid #edf2f7;
+            border-radius: 10px;
+          }
+          .nestedLabel {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #64748b;
+            font-weight: 700;
+            margin-bottom: 5px;
+          }
+          .nestedValue {
+            font-size: 13px;
+            line-height: 1.55;
+            color: #0f172a;
+          }
+          .arrayCards {
+            display: grid;
+            gap: 10px;
+          }
+          .arrayCard {
+            border: 1px solid #dbe5f0;
+            border-radius: 12px;
+            padding: 12px 14px;
+            background: #fff;
+          }
+          .arrayCardTitle {
+            font-size: 13px;
+            font-weight: 800;
+            color: #0f172a;
+          }
+          .arrayCardSubtitle {
+            font-size: 12px;
+            color: #475569;
+            margin-top: 4px;
+          }
+          .arrayCardLines {
+            margin-top: 8px;
+            display: grid;
+            gap: 4px;
+          }
+          .arrayCardLine {
+            font-size: 12px;
+            color: #334155;
+            line-height: 1.45;
+          }
+          .footer {
+            margin-top: 18px;
+            padding-top: 12px;
+            border-top: 1px solid #dbe5f0;
+            font-size: 11px;
+            color: #64748b;
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+          }
+          @media print {
+            body { background: white; }
+            .page { padding: 0; background: white; }
+            .header, .section, .metaCard { box-shadow: none; }
+          }
+          @media (max-width: 900px) {
+            .meta, .rows { grid-template-columns: 1fr; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="page">
+          <div class="header">
+            <div>
+              <h1>${selectedRecord.mode === 'verification' ? 'Personal Data Verification Summary' : 'Student Login Summary'}</h1>
+              <p>Review the full student profile in a print-friendly A4 layout before taking action.</p>
+            </div>
+            <div class="badge">${selectedRecord.mode === 'verification' ? 'Verification review' : 'Login review'}</div>
+          </div>
+
+          <div class="meta">
+            <div class="metaCard"><div class="metaLabel">Student</div><div class="metaValue">${selectedRecord.name || 'N/A'}</div></div>
+            <div class="metaCard"><div class="metaLabel">Email</div><div class="metaValue">${selectedRecord.email || 'N/A'}</div></div>
+            <div class="metaCard"><div class="metaLabel">Status</div><div class="metaValue">${selectedRecord.latestApplicationStatus || 'N/A'}</div></div>
+          </div>
+
+          ${lines.join('')}
+
+          <div class="footer">
+            <span>Generated by HireHub counselor approvals</span>
+            <span>${new Date().toLocaleString()}</span>
+          </div>
+        </div>
+      </body>
+    </html>
+  `;
+};
+
+const openPrintPreview = (selectedRecord, selectedProfile, selectedParent, selectedCounselor) => {
+  if (!selectedRecord) return;
+
+  const previewWindow = window.open('', '_blank', 'width=1100,height=900');
+  if (!previewWindow) return;
+
+  previewWindow.document.open();
+  previewWindow.document.write(normalizePrintDocument(selectedRecord, selectedProfile, selectedParent, selectedCounselor));
+  previewWindow.document.close();
+  previewWindow.focus();
 };
 
 const DetailRow = ({ label, value }) => (
@@ -160,6 +721,24 @@ const ApprovalCard = ({ record, mode, onViewDetails }) => {
     </Card>
   );
 };
+
+const SectionTitle = ({ icon: Icon, title, subtitle }) => (
+  <Stack direction="row" spacing={1.25} alignItems="flex-start" sx={{ mb: 1.25 }}>
+    <Box sx={{ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'primary.main', color: '#fff', flexShrink: 0 }}>
+      <Icon sx={{ fontSize: 20 }} />
+    </Box>
+    <Box>
+      <Typography variant="subtitle1" sx={{ fontWeight: 900, lineHeight: 1.2 }}>
+        {title}
+      </Typography>
+      {subtitle && (
+        <Typography variant="caption" color="text.secondary">
+          {subtitle}
+        </Typography>
+      )}
+    </Box>
+  </Stack>
+);
 
 const Approvals = () => {
   const theme = useTheme();
@@ -277,6 +856,9 @@ const Approvals = () => {
   const selectedParent = selectedProfile?.parentDetails || {};
   const selectedCounselor = selectedProfile?.counselorDetails || {};
   const selectedMissingFields = selectedRecord?.missingFields || [];
+  const summaryPreviewHtml = selectedRecord
+    ? normalizePrintDocument(selectedRecord, selectedProfile, selectedParent, selectedCounselor)
+    : '';
 
   const performAction = async (action, reason) => {
     if (!actionPayload) return;
@@ -368,193 +950,191 @@ const Approvals = () => {
         )}
       </Container>
 
-      <Dialog open={summaryDialogOpen} onClose={closeSummaryDialog} fullWidth maxWidth="md">
-        <DialogTitle sx={{ pb: 1.5 }}>
-          {selectedRecord?.mode === 'verification' ? 'Personal Data Summary Report' : 'Student Login Summary'}
-        </DialogTitle>
-        <DialogContent dividers sx={{ pt: 1 }}>
-          {selectedRecord && (
-            <Stack spacing={2.25}>
-              <Alert severity="info" variant="outlined">
-                Review the complete student record before approving or rejecting. This view combines the profile, parent contact, counselor assignment, and missing fields in one place.
-              </Alert>
-
-              <Card variant="outlined" sx={{ borderRadius: 2 }}>
-                <CardContent>
-                  <Stack spacing={1}>
-                    <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                      {selectedRecord.name}
-                    </Typography>
-                    <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                      <Chip label={selectedRecord.email || 'No email'} size="small" />
-                      <Chip label={`Status: ${selectedRecord.latestApplicationStatus || 'N/A'}`} size="small" color="primary" variant="outlined" />
-                      {selectedRecord.mode === 'verification' ? (
-                        <Chip label={`${selectedMissingFields.length} fields pending`} size="small" color="warning" variant="outlined" />
-                      ) : (
-                        <Chip label="Login approval" size="small" color="warning" variant="outlined" />
-                      )}
-                    </Stack>
-                  </Stack>
-                </CardContent>
-              </Card>
-
+      {summaryDialogOpen && selectedRecord && (
+        <Box
+          sx={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: theme.zIndex.modal,
+            bgcolor: 'rgba(2, 6, 23, 0.84)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'stretch',
+            p: { xs: 1.5, md: 2.5 },
+          }}
+        >
+          <Box
+            sx={{
+              width: '100%',
+              maxWidth: 1220,
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 1.5,
+              overflow: 'hidden',
+            }}
+          >
+            <Paper
+              elevation={0}
+              sx={{
+                px: { xs: 2, md: 2.5 },
+                py: 1.5,
+                borderRadius: 3,
+                width: '100%',
+                bgcolor: 'rgba(15, 23, 42, 0.96)',
+                color: '#fff',
+                border: '1px solid rgba(255,255,255,0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 2,
+                flexWrap: 'wrap',
+              }}
+            >
               <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1 }}>Student Details</Typography>
-                <Card variant="outlined" sx={{ borderRadius: 2 }}>
-                  <CardContent sx={{ py: 1 }}>
-                    <DetailRow label="Full name" value={selectedRecord.name} />
-                    <DetailRow label="Email" value={selectedRecord.email} />
-                    <DetailRow label="Roll number / Admission" value={selectedRecord.rollNumber} />
-                    <DetailRow label="Branch / Program" value={selectedRecord.branch || selectedProfile.branch || selectedProfile.programCode} />
-                    <DetailRow label="Admission year" value={selectedProfile.admissionYear || selectedRecord.admissionYear || selectedProfile.emailMeta?.admissionYear} />
-                    <DetailRow label="Passout year" value={selectedProfile.passoutYear || selectedProfile.emailMeta?.passoutYear || selectedProfile.graduation?.expectedGraduation} />
-                    <DetailRow label="Student type" value={selectedProfile.studentType || selectedProfile.emailMeta?.studentType} />
-                    <DetailRow label="College code" value={selectedProfile.collegeCode || selectedProfile.emailMeta?.collegeCode} />
-                    <DetailRow label="College name" value={selectedProfile.collegeName || selectedProfile.emailMeta?.collegeName} />
-                    <DetailRow label="Student type code" value={selectedProfile.studentTypeCode || selectedProfile.emailMeta?.studentTypeCode} />
-                    <DetailRow label="Branch numeric code" value={selectedProfile.branchNumericCode || selectedProfile.emailMeta?.branchNumericCode} />
-                    <DetailRow label="Program code" value={selectedProfile.programCode || selectedProfile.emailMeta?.programCode} />
-                    <DetailRow label="Branch name" value={selectedProfile.branchName || selectedProfile.emailMeta?.branchName} />
-                    <DetailRow label="Roll sequence" value={selectedProfile.rollSequence || selectedProfile.emailMeta?.rollSequence} />
-                    <DetailRow label="Phone" value={selectedProfile.phone} />
-                    <DetailRow label="Date of birth" value={selectedProfile.dateOfBirth} />
-                    <DetailRow label="Gender" value={selectedProfile.gender} />
-                    <DetailRow label="CGPA" value={selectedProfile.cgpa ?? selectedProfile.currentCgpa ?? selectedProfile.graduation?.currentCgpa} />
-                    <DetailRow label="Active backlogs" value={selectedProfile.activeBacklogs ?? selectedProfile.backlogs ?? selectedProfile.graduation?.activeBacklogs} />
-                    <DetailRow label="Total backlogs" value={selectedProfile.totalBacklogs ?? selectedProfile.graduation?.totalBacklogs} />
-                    <DetailRow label="Cleared backlogs" value={selectedProfile.clearedBacklogs ?? selectedProfile.graduation?.clearedBacklogs} />
-                    <DetailRow label="Current year" value={selectedProfile.currentYear || selectedProfile.year} />
-                    <DetailRow label="Placement status" value={selectedProfile.placementStatus} />
-                  </CardContent>
-                </Card>
+                <Typography variant="h5" sx={{ fontWeight: 900, lineHeight: 1.1 }}>
+                  {selectedRecord.mode === 'verification' ? 'Personal Data Verification Summary' : 'Student Login Summary'}
+                </Typography>
+                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.82)', mt: 0.5 }}>
+                  Direct print-preview view for counselor review before approval or rejection.
+                </Typography>
               </Box>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                <Chip label={`Status: ${selectedRecord.latestApplicationStatus || 'N/A'}`} size="small" color="primary" variant="outlined" sx={{ bgcolor: 'rgba(255,255,255,0.05)', color: '#fff', borderColor: 'rgba(255,255,255,0.18)' }} />
+                {selectedRecord.mode === 'verification' ? (
+                  <Chip label={`${selectedMissingFields.length} fields pending`} size="small" color="warning" variant="outlined" sx={{ bgcolor: 'rgba(255,255,255,0.05)', color: '#fff', borderColor: 'rgba(255,255,255,0.18)' }} />
+                ) : (
+                  <Chip label="Login approval" size="small" color="warning" variant="outlined" sx={{ bgcolor: 'rgba(255,255,255,0.05)', color: '#fff', borderColor: 'rgba(255,255,255,0.18)' }} />
+                )}
+              </Stack>
+            </Paper>
 
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1 }}>Documents & Academic Summary</Typography>
-                <Card variant="outlined" sx={{ borderRadius: 2 }}>
-                  <CardContent sx={{ py: 1 }}>
-                    <DetailRow label="Resume" value={selectedProfile.resume || selectedProfile.resumeUrl || selectedProfile.documents?.resume} />
-                    <DetailRow label="Profile photo" value={selectedProfile.profilePhoto ? 'Uploaded' : 'Not provided'} />
-                    <DetailRow label="Education" value={selectedProfile.education} />
-                    <DetailRow label="Skills" value={selectedProfile.skills} />
-                    <DetailRow label="Projects" value={selectedProfile.projects} />
-                    <DetailRow label="Experience" value={selectedProfile.experience} />
-                    <DetailRow label="Achievements" value={selectedProfile.achievements} />
-                    <DetailRow label="Certifications" value={selectedProfile.certifications} />
-                    <DetailRow label="Social links" value={selectedProfile.socialLinks} />
-                    <DetailRow label="Address" value={selectedProfile.address} />
-                    <DetailRow label="Settings" value={selectedProfile.settings} />
-                  </CardContent>
-                </Card>
-              </Box>
-
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1 }}>Counselor & Parent Summary</Typography>
-                <Card variant="outlined" sx={{ borderRadius: 2 }}>
-                  <CardContent sx={{ py: 1 }}>
-                    <DetailRow label="Counselor ID" value={selectedProfile.counselorId || selectedCounselor.id} />
-                    <DetailRow label="Counselor email" value={selectedProfile.counselorEmail || selectedCounselor.email} />
-                    <DetailRow label="Counselor name" value={selectedCounselor.name} />
-                    <DetailRow label="Counselor phone" value={selectedCounselor.phone} />
-                    <DetailRow label="Parent name" value={selectedParent.name} />
-                    <DetailRow label="Parent email" value={selectedParent.email} />
-                    <DetailRow label="Parent phone" value={selectedParent.phone} />
-                    <DetailRow label="Parent relation" value={selectedParent.relation} />
-                  </CardContent>
-                </Card>
-              </Box>
-
-              {selectedRecord.mode === 'verification' && (
-                <Box>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1 }}>Verification Gaps</Typography>
-                  <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                    {selectedMissingFields.length > 0 ? (
-                      selectedMissingFields.map((field) => (
-                        <Chip key={field} label={field} size="small" color="warning" variant="outlined" />
-                      ))
-                    ) : (
-                      <Chip label="No missing fields detected" size="small" color="success" variant="outlined" />
-                    )}
-                  </Stack>
+            <Box
+              sx={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'flex-start',
+                width: '100%',
+              }}
+            >
+              <Paper
+                variant="outlined"
+                sx={{
+                  width: '100%',
+                  maxWidth: 1180,
+                  bgcolor: '#fff',
+                  borderRadius: 4,
+                  overflow: 'hidden',
+                  boxShadow: '0 22px 60px rgba(0,0,0,0.28)',
+                  borderColor: 'rgba(148,163,184,0.38)',
+                }}
+              >
+                <Box sx={{ width: '100%', height: { xs: '72vh', md: '74vh' }, bgcolor: '#fff' }}>
+                  <Box
+                    component="iframe"
+                    title="Student summary preview"
+                    srcDoc={summaryPreviewHtml}
+                    sx={{ width: '100%', height: '100%', border: 0, bgcolor: '#fff' }}
+                  />
                 </Box>
-              )}
+              </Paper>
+            </Box>
 
+            <Paper
+              variant="outlined"
+              sx={{
+                p: { xs: 1.75, md: 2 },
+                borderRadius: 3,
+                width: '100%',
+                bgcolor: 'background.paper',
+                borderColor: 'divider',
+                display: 'grid',
+                gap: 2,
+              }}
+            >
               <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, mb: 1 }}>Action Note</Typography>
+                <SectionTitle icon={ArticleOutlinedIcon} title="Action Note" subtitle="Use this only when rejecting the request" />
                 <TextField
                   label="Rejection reason"
-                  placeholder="Only needed if you reject this request"
+                  placeholder="Explain the issue clearly so the student can fix and resubmit"
                   fullWidth
                   multiline
-                  minRows={3}
+                  minRows={4}
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
+                  sx={{ bgcolor: '#fff' }}
                 />
               </Box>
-            </Stack>
-          )}
-        </DialogContent>
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={closeSummaryDialog} disabled={actionLoading}>Close</Button>
-          <Button
-            variant="outlined"
-            color="error"
-            disabled={!selectedRecord || actionLoading}
-            onClick={async () => {
-              if (!selectedRecord) return;
-              setActionLoading(true);
-              try {
-                const payload = { studentEmail: selectedRecord.email || selectedRecord.id, action: 'reject', rejectionReason };
-                if (!rejectionReason?.trim()) {
-                  alert('Please enter a rejection reason before rejecting.');
-                  setActionLoading(false);
-                  return;
-                }
-                if (selectedRecord.mode === 'login') {
-                  await counselorApprovalsService.handleLoginApproval(payload);
-                } else {
-                  await counselorApprovalsService.handlePersonalDataApproval(payload);
-                }
-                window.location.reload();
-              } catch (err) {
-                console.error(err);
-                alert(err.message || 'Action failed');
-              } finally {
-                setActionLoading(false);
-                closeSummaryDialog();
-              }
-            }}
-          >
-            Reject
-          </Button>
-          <Button
-            variant="contained"
-            color="success"
-            disabled={!selectedRecord || actionLoading}
-            onClick={async () => {
-              if (!selectedRecord) return;
-              setActionLoading(true);
-              try {
-                const payload = { studentEmail: selectedRecord.email || selectedRecord.id, action: 'approve' };
-                if (selectedRecord.mode === 'login') {
-                  await counselorApprovalsService.handleLoginApproval(payload);
-                } else {
-                  await counselorApprovalsService.handlePersonalDataApproval(payload);
-                }
-                window.location.reload();
-              } catch (err) {
-                console.error(err);
-                alert(err.message || 'Action failed');
-              } finally {
-                setActionLoading(false);
-                closeSummaryDialog();
-              }
-            }}
-          >
-            Approve
-          </Button>
-        </DialogActions>
-      </Dialog>
+
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} justifyContent="flex-end" sx={{ width: '100%' }}>
+                <Button onClick={closeSummaryDialog} disabled={actionLoading} variant="outlined">
+                  Close
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  disabled={!selectedRecord || actionLoading}
+                  onClick={async () => {
+                    if (!selectedRecord) return;
+                    if (!rejectionReason?.trim()) {
+                      alert('Please enter a rejection reason before rejecting.');
+                      return;
+                    }
+                    setActionLoading(true);
+                    try {
+                      const payload = { studentEmail: selectedRecord.email || selectedRecord.id, action: 'reject', rejectionReason };
+                      if (selectedRecord.mode === 'login') {
+                        await counselorApprovalsService.handleLoginApproval(payload);
+                      } else {
+                        await counselorApprovalsService.handlePersonalDataApproval(payload);
+                      }
+                      window.location.reload();
+                    } catch (err) {
+                      console.error(err);
+                      alert(err.message || 'Action failed');
+                    } finally {
+                      setActionLoading(false);
+                      closeSummaryDialog();
+                    }
+                  }}
+                >
+                  Reject
+                </Button>
+                <Button
+                  variant="contained"
+                  color="success"
+                  disabled={!selectedRecord || actionLoading}
+                  onClick={async () => {
+                    if (!selectedRecord) return;
+                    setActionLoading(true);
+                    try {
+                      const payload = { studentEmail: selectedRecord.email || selectedRecord.id, action: 'approve' };
+                      if (selectedRecord.mode === 'login') {
+                        await counselorApprovalsService.handleLoginApproval(payload);
+                      } else {
+                        await counselorApprovalsService.handlePersonalDataApproval(payload);
+                      }
+                      window.location.reload();
+                    } catch (err) {
+                      console.error(err);
+                      alert(err.message || 'Action failed');
+                    } finally {
+                      setActionLoading(false);
+                      closeSummaryDialog();
+                    }
+                  }}
+                >
+                  Approve
+                </Button>
+              </Stack>
+            </Paper>
+          </Box>
+        </Box>
+      )}
 
       <Dialog open={actionDialogOpen} onClose={closeActionDialog} fullWidth>
         <DialogTitle>Approval action</DialogTitle>
