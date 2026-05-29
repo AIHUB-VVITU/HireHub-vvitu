@@ -11,6 +11,7 @@ import SelectRolePage from './pages/auth/SelectRolePage';
 import Login from './pages/auth/Login';
 import Signup from './pages/auth/Signup';
 import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
+import PendingApprovalPage from './pages/auth/PendingApprovalPage';
 
 // Role-specific Auth Pages
 import StudentLogin from './pages/student/StudentLogin';
@@ -78,7 +79,17 @@ const PublicRoute = ({ children }) => {
   if (isAuthenticated) {
     // Redirect authenticated users away from public pages
     const role = user?.role;
-    if (role === 'student') {
+      if (role === 'student') {
+      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+      if (onboardingStatus === 'pending_login_approval') {
+        return <Navigate to={user?.counselorId || user?.counselorEmail ? '/pending-approval' : '/student/onboarding'} replace />;
+      }
+      if (onboardingStatus === 'pending_profile_verification') {
+        return <Navigate to="/pending-approval" replace />;
+      }
+      if (onboardingStatus === 'login_approved') {
+        return <Navigate to="/student/profile" replace />;
+      }
       return <Navigate to="/student/drives" replace />;
     }
     if (role === 'cdc_member') {
@@ -86,6 +97,9 @@ const PublicRoute = ({ children }) => {
     }
     if (role === 'cdc_director') {
       return <Navigate to="/director/drives" replace />;
+    }
+    if (role === 'counselor') {
+      return <Navigate to="/counselor/dashboard" replace />;
     }
     // Fallback for any other authenticated role
     return <Navigate to="/" replace />;
@@ -136,6 +150,7 @@ function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/select-role" element={<SelectRolePage />} />
                 <Route path="/auth/oauth/callback" element={<OAuthCallbackPage />} />
+                <Route path="/pending-approval" element={<PendingApprovalPage />} />
                 <Route path="/alumni-talks" element={<AlumniTalksPublic />} />
                 
                 {/* Legacy routes (redirect to role selection) */}
@@ -149,6 +164,8 @@ function App() {
                 {/* ---------- CDC Member Authentication ---------- */}
                 <Route path="/cdc/login" element={<CDCLogin />} />
                 <Route path="/cdc/signup" element={<CDCSignup />} />
+                <Route path="/cds/login" element={<CDCLogin />} />
+                <Route path="/cds/signup" element={<CDCSignup />} />
 
                 {/* ---------- CDC Director Authentication ---------- */}
                 <Route path="/director/login" element={<DirectorLogin />} />
@@ -158,9 +175,9 @@ function App() {
                 {/* <Route path="/hod/login" element={<HodLogin />} /> */}
                 {/* <Route path="/hod/signup" element={<HodSignup />} /> */}
 
-                {/* [ON-HOLD] Counselor Authentication */}
-                {/* <Route path="/counselor/login" element={<CounselorLogin />} /> */}
-                {/* <Route path="/counselor/signup" element={<CounselorSignup />} /> */}
+                {/* Counselor Authentication */}
+                <Route path="/counselor/login" element={<CounselorLogin />} />
+                <Route path="/counselor/signup" element={<CounselorSignup />} />
 
                 {/* [ON-HOLD] Parent Authentication */}
                 {/* <Route path="/parent/login" element={<ParentLogin />} /> */}
@@ -186,7 +203,18 @@ function App() {
                 <Route
                   path="/cdc/*"
                   element={
-                    <ProtectedRoute role="cdc_member">
+                    <ProtectedRoute role={['cdc_member', 'cdc_director']}>
+                      <MainLayout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route path="*" element={<CdcRoutes />} />
+                </Route>
+
+                <Route
+                  path="/cds/*"
+                  element={
+                    <ProtectedRoute role={['cdc_member', 'cdc_director']}>
                       <MainLayout />
                     </ProtectedRoute>
                   }
@@ -218,8 +246,8 @@ function App() {
                   <Route path="*" element={<HodRoutes />} />
                 </Route> */}
 
-                {/* [ON-HOLD] Counselor Routes */}
-                {/* <Route
+                {/* Counselor Routes */}
+                <Route
                   path="/counselor/*"
                   element={
                     <ProtectedRoute role="counselor">
@@ -228,7 +256,7 @@ function App() {
                   }
                 >
                   <Route path="*" element={<CounselorRoutes />} />
-                </Route> */}
+                </Route>
 
                 {/* [ON-HOLD] Parent Routes */}
                 {/* <Route

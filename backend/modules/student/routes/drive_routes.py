@@ -5,6 +5,7 @@ import uuid
 
 from shared.core.database import drives, applications, profiles, db
 from auth.auth_middleware import student_auth, admin_auth
+from shared.middleware.auth import get_current_user, require_onboarding_complete
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/drives", tags=["Drives"])
@@ -227,7 +228,7 @@ def get_all_drives(
     min_ctc: float = None,
     max_ctc: float = None,
     location: str = None,
-    user=Depends(student_auth)
+    user=Depends(get_current_user)
 ):
     """Get all drives with optional filtering and sorting"""
     from shared.core.database import profiles
@@ -353,7 +354,7 @@ def get_all_drives(
 # GET ACTIVE DRIVES
 # ----------------------------------
 @router.get("/active")
-def get_active_drives(user=Depends(student_auth)):
+def get_active_drives(user=Depends(get_current_user)):
     try:
         # Only show active drives to students (not pending/rejected/closed).
         # Also include legacy documents where status is missing.
@@ -386,7 +387,7 @@ def get_active_drives(user=Depends(student_auth)):
 # GET DRIVE BY ID OR CODE
 # ----------------------------------
 @router.get("/{drive_id}")
-def get_drive_by_id(drive_id: str, user=Depends(student_auth)):
+def get_drive_by_id(drive_id: str, user=Depends(get_current_user)):
     drive = None
 
     if ObjectId.is_valid(drive_id):
@@ -428,7 +429,7 @@ def get_drive_by_id(drive_id: str, user=Depends(student_auth)):
 # GET DRIVE STATS
 # ----------------------------------
 @router.get("/{drive_id}/stats")
-def get_drive_stats(drive_id: str, user=Depends(student_auth)):
+def get_drive_stats(drive_id: str, user=Depends(get_current_user)):
     drive = None
     if ObjectId.is_valid(drive_id):
         drive = drives.find_one({"_id": ObjectId(drive_id)})
@@ -471,7 +472,7 @@ def get_drive_stats(drive_id: str, user=Depends(student_auth)):
 # APPLY TO DRIVE
 # ----------------------------------
 @router.post("/{drive_id}/apply")
-def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
+def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_complete)):
     email = user["email"]
 
     drive = None
@@ -585,7 +586,7 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
 # GET ELIGIBLE STUDENTS FOR A DRIVE
 # ----------------------------------
 @router.get("/{drive_id}/eligible-students")
-def get_eligible_students(drive_id: str, user=Depends(student_auth)):
+def get_eligible_students(drive_id: str, user=Depends(get_current_user)):
     """Get list of all eligible students for a drive"""
     try:
         drive = None
@@ -766,7 +767,7 @@ def create_drive_update(
 # GET DRIVE UPDATES
 # ----------------------------------
 @router.get("/{drive_id}/updates")
-def get_drive_updates(drive_id: str, user=Depends(student_auth)):
+def get_drive_updates(drive_id: str, user=Depends(get_current_user)):
     """Get all updates for a drive (reverse chronological order)"""
     drive = None
     if ObjectId.is_valid(drive_id):

@@ -3,7 +3,6 @@ import {
   Toolbar,
   IconButton,
   Typography,
-  Badge,
   Box,
   Button,
   Tooltip,
@@ -11,23 +10,22 @@ import {
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  Search as SearchIcon,
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
   Logout as LogoutIcon,
   Person as PersonIcon
 } from '@mui/icons-material';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeContext } from '../../context/ThemeContext';
 import { studentService } from '../../services/studentService';
 import * as cdcService from '../../services/cdcService';
 import * as directorDashboardService from '../../services/directorDashboardService';
+import NotificationBell from '../notifications/NotificationBell';
 
-const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
+const Navbar = ({ onDrawerToggle }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const { user, logout } = useAuth();
   const { mode, toggleTheme } = useThemeContext();
 
@@ -39,6 +37,10 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
         return '/student/drives';
       case 'cdc_member':
         return '/cdc/jobs';
+      case 'cdc_director':
+        return '/director/drives';
+      case 'counselor':
+        return '/counselor/dashboard';
       default:
         return '/'; // Fallback to landing page
     }
@@ -124,7 +126,7 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
               Hire Hub | VVIT
             </Typography>
             <Typography variant="caption" sx={{ display: { xs: 'none', md: 'block' } }}>
-              Precision in Placement. Excellence in Careers.
+              Precision in Placement. Excellence in Careers with Career Development Service.
             </Typography>
           </Box>
         </Box>
@@ -138,14 +140,7 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
             </IconButton>
           </Tooltip>
 
-          {/* Global Search trigger - only for logged-in users */}
-          {user && (
-            <Tooltip title="Search (Ctrl+K)">
-              <IconButton color="inherit" onClick={onSearchOpen} aria-label="Open global search">
-                <SearchIcon />
-              </IconButton>
-            </Tooltip>
-          )}
+          {user && <NotificationBell />}
 
           {/* User actions */}
           <Box sx={{ display: 'flex', alignItems: 'center' }}>

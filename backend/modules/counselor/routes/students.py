@@ -12,6 +12,7 @@ import os
 
 from shared.middleware.auth import require_counselor
 from shared.core.database import users, profiles, applications, drives, documents
+from shared.core.onboarding_contract import STUDENT_ONBOARDING_STATUS
 
 router = APIRouter(prefix="/api/counselor/students")
 
@@ -61,6 +62,14 @@ def ensure_student_assigned_to_counselor(counselor: dict, student: dict):
         raise HTTPException(status_code=403, detail="Student not assigned to this counselor")
 
 
+def is_student_verified_for_counselor(student_doc: dict) -> bool:
+    status = normalize_status(student_doc.get("onboardingStatus"))
+    return status in {
+        normalize_status(STUDENT_ONBOARDING_STATUS["VERIFIED"]),
+        normalize_status(STUDENT_ONBOARDING_STATUS["ACTIVE"]),
+    } or bool(student_doc.get("isOnboardingComplete"))
+
+
 @router.get("")
 async def get_assigned_students(
     current_user: dict = Depends(require_counselor),
@@ -102,7 +111,45 @@ async def get_assigned_students(
     if status:
         query["placementStatus"] = status
     
-    # Get students
+    # Get students and keep only those who have completed counselor verification.
+    student_users = list(users.find(
+        {
+            "role": "student",
+            "email": {"$in": assigned_emails},
+        },
+        {"password": 0},
+    ))
+    verified_emails = {
+        str(student.get("email") or "").strip().lower()
+        for student in student_users
+        if is_student_verified_for_counselor(student)
+    }
+
+    if not verified_emails:
+        return {
+            "success": True,
+            "students": [],
+            "total": 0,
+            "message": "No verified counselees are available yet. Students will appear here after counselor verification is completed.",
+        }
+
+    query = {"email": {"$in": list(verified_emails)}}
+
+    if search:
+        query["$and"] = [
+            {"email": {"$in": list(verified_emails)}},
+            {
+                "$or": [
+                    {"firstName": {"$regex": search, "$options": "i"}},
+                    {"lastName": {"$regex": search, "$options": "i"}},
+                    {"rollNumber": {"$regex": search, "$options": "i"}}
+                ]
+            }
+        ]
+
+    if status:
+        query["placementStatus"] = status
+
     students = list(profiles.find(query))
     
     # Enrich with application data
@@ -152,6 +199,20 @@ async def get_student_details(
     
     # Check if student is assigned to this counselor
     ensure_student_assigned_to_counselor(counselor, student)
+
+    student_user = users.find_one(
+        {
+            "email": str(student.get("email") or "").strip().lower(),
+            "role": "student",
+        },
+        {"password": 0},
+    ) or {}
+
+    if not is_student_verified_for_counselor(student_user):
+        raise HTTPException(
+            status_code=403,
+            detail="Student details are available after counselor verification is completed.",
+        )
     
     # Get applications
     student_email = str(student.get("email") or "").strip().lower()
@@ -162,6 +223,9 @@ async def get_student_details(
         "role": "parent",
         **build_email_match_query("childEmail", student_email)
     })
+
+    # Prefer parent details saved on the student's profile (edited by student) when available
+    profile_parent = student.get("parentDetails") if isinstance(student, dict) else None
 
     # Get profile documents (non drive-specific)
     student_roll_numbers = [
@@ -194,6 +258,37 @@ async def get_student_details(
     interviews = len([a for a in student_apps if normalize_status(a.get("status")) in {"interview", "interview_scheduled", "interviewed"}])
     rejected = len([a for a in student_apps if normalize_status(a.get("status")) == "rejected"])
     
+    # build parent payload preferring profile_parent then parent_user
+    parent_payload = {}
+    if profile_parent and isinstance(profile_parent, dict) and (profile_parent.get('name') or profile_parent.get('email') or profile_parent.get('phone')):
+        parent_payload = {
+            "id": profile_parent.get("id") or None,
+            "name": profile_parent.get("name") or "N/A",
+            "email": profile_parent.get("email") or None,
+            "phone": profile_parent.get("phone") or None,
+            "relation": profile_parent.get("relation") or None,
+        }
+    elif parent_user:
+        parent_payload = {
+            "id": str(parent_user.get("_id")) if parent_user else None,
+            "name": (
+                f"{parent_user.get('firstName', '')} {parent_user.get('lastName', '')}".strip()
+                or parent_user.get("name")
+                or "N/A"
+            ) if parent_user else "N/A",
+            "email": parent_user.get("email") if parent_user else None,
+            "phone": parent_user.get("phone") if parent_user else None,
+            "relation": parent_user.get("relation") if parent_user else None,
+        }
+    else:
+        parent_payload = {
+            "id": None,
+            "name": "N/A",
+            "email": None,
+            "phone": None,
+            "relation": None,
+        }
+
     return {
         "success": True,
         "student": {
@@ -218,17 +313,7 @@ async def get_student_details(
             "profilePhoto": student.get("profilePhoto"),
             "address": student.get("address", {}),
         },
-        "parent": {
-            "id": str(parent_user.get("_id")) if parent_user else None,
-            "name": (
-                f"{parent_user.get('firstName', '')} {parent_user.get('lastName', '')}".strip()
-                or parent_user.get("name")
-                or "N/A"
-            ) if parent_user else "N/A",
-            "email": parent_user.get("email") if parent_user else None,
-            "phone": parent_user.get("phone") if parent_user else None,
-            "relation": parent_user.get("relation") if parent_user else None,
-        },
+        "parent": parent_payload,
         "applicationStats": {
             "total": len(student_apps),
             "selected": selected,

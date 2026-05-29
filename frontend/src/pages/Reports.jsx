@@ -73,8 +73,8 @@ const Reports = () => {
 
   const getRoleDisplayName = (role) => {
     switch (role) {
-      case 'cdc_member': return 'CDC Member';
-      case 'cdc_director': return 'CDC Director';
+      case 'cdc_member': return 'CDS Member';
+      case 'cdc_director': return 'CDS Director';
       case 'hod': return 'Head of Department';
       case 'counselor': return 'Counselor';
       case 'parent': return 'Parent';

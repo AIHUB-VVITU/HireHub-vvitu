@@ -612,24 +612,44 @@ def create_notification(
     Create new job notification (placement drive)
     Protected route - requires authentication
     
-    If submit_for_approval=True, status will be set to "Pending Approval" regardless of the status in notification_data
+    If submit_for_approval=True, status will be set to "Pending Approval" for members.
+    For CDS directors, new drives are auto-approved and move directly to Active.
     """
     try:
+        is_director = current_user.get("role") == "cdc_director"
+
         # Override status if submitting for approval
         data_dict = notification_data.model_dump(exclude={"cdcMember", "dateCreated"})
-        if submit_for_approval:
+        if submit_for_approval and not is_director:
             data_dict["status"] = "Pending Approval"
+        elif is_director:
+            data_dict["status"] = "Active"
         
         # Transform to drives format
         drive_doc = transform_to_drive_format(data_dict, current_user["email"])
         
         # Insert into drives collection
         result = drives.insert_one(drive_doc)
+
+        if is_director:
+            drives.update_one(
+                {"_id": result.inserted_id},
+                {
+                    "$set": {
+                        "status": "Active",
+                        "approvedBy": current_user["email"],
+                        "approvedAt": datetime.now(),
+                        "approvalRequest": None,
+                        "pendingAction": None,
+                        "updatedAt": datetime.now(),
+                    }
+                },
+            )
         
         # Get created drive
         created_drive = drives.find_one({"_id": result.inserted_id})
 
-        if submit_for_approval:
+        if submit_for_approval and not is_director:
             after_snapshot = build_approval_snapshot({
                 **created_drive,
                 "status": "Active"

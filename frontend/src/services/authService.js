@@ -60,6 +60,27 @@ export const authService = {
     fetchClient('/auth/me', {
       method: 'GET',
     }),
+  getOnboardingStatus: () =>
+    fetchClient('/auth/onboarding/status', {
+      method: 'GET',
+    }),
+
+  getCounselorOnboardingStatus: () =>
+    fetchClient('/api/counselor/auth/onboarding/status', {
+      method: 'GET',
+    }),
+
+  resolveCounselorPasskey: (passkey) =>
+    fetchClient('/api/counselor/auth/onboarding/resolve-passkey', {
+      method: 'POST',
+      body: JSON.stringify({ passkey }),
+    }),
+
+  completeCounselorOnboarding: (payload) =>
+    fetchClient('/api/counselor/auth/onboarding/complete', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   buildOAuthStartUrl: (provider, role, mode = 'login', returnTo = '/') => {
     const params = new URLSearchParams({

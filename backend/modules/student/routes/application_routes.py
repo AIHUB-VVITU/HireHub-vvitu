@@ -3,7 +3,7 @@ from bson import ObjectId
 from datetime import datetime
 
 from auth.auth_middleware import student_auth
-from shared.middleware.auth import require_cdc_member
+from shared.middleware.auth import require_cdc_member, require_onboarding_complete
 from shared.core.database import applications, drives, db
 from .notification_routes import create_notification
 
@@ -154,7 +154,7 @@ def get_application_detail(application_id: str, payload=Depends(student_auth)):
 def withdraw_application(
     application_id: str,
     data: dict,
-    payload=Depends(student_auth)
+    payload=Depends(require_onboarding_complete)
 ):
     result = applications.update_one(
         {
@@ -283,7 +283,7 @@ def add_feedback(application_id: str, data: dict, cdc_member=Depends(require_cdc
 async def update_application_resume(
     application_id: str,
     resume_data: dict,
-    payload=Depends(student_auth)
+    payload=Depends(require_onboarding_complete)
 ):
     """
     Update resume for a specific application

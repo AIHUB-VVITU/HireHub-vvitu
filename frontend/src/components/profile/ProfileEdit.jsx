@@ -16,17 +16,27 @@ import {
   useMediaQuery,
   useTheme,
   Autocomplete,
-  CircularProgress
+  CircularProgress,
+  Alert
 } from '@mui/material';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { profileUpdateSchema } from '../../utils/validators';
 import { useDebounce } from '../../utils/hooks/useDebounce';
 import { educationLookupService } from '../../services/educationLookupService';
+import { studentService } from '../../services/studentService';
 
 const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+  const studentEmailMeta = profile?.studentEmailMeta || {};
+  const normalizedMetaProgram = String(studentEmailMeta.programCode || '').trim();
+  const normalizedProfileBranch = String(profile?.branch || '').trim();
+  const derivedBranch = normalizedProfileBranch || normalizedMetaProgram;
+  const derivedCollege = String(studentEmailMeta.collegeName || 'VVIT').trim();
+  const derivedAdmissionYear = studentEmailMeta.admissionYear || '';
+  const derivedPassoutYear = studentEmailMeta.passoutYear || '';
+
   const {
     register,
     handleSubmit,
@@ -41,6 +51,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
       firstName: '',
       lastName: '',
       phone: '',
+      counselorId: '',
       branch: '',
       year: '',
       cgpa: '',
@@ -62,6 +73,12 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
         twitter: '',
         leetcode: '',
         youtube: ''
+      },
+      parentDetails: {
+        name: '',
+        email: '',
+        phone: '',
+        relation: ''
       },
       education: {
         tenth: {
@@ -94,6 +111,14 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
     }
   });
 
+  const normalizeOption = (value) => String(value || '').trim().toLowerCase();
+  const resolveAutocompleteValue = (options, value) => {
+    const currentValue = String(value || '').trim();
+    if (!currentValue) return '';
+    const exactMatch = options.find((option) => normalizeOption(option) === normalizeOption(currentValue));
+    return exactMatch || currentValue;
+  };
+
   // 🔥 ABSOLUTELY REQUIRED
   useEffect(() => {
     if (open && profile) {
@@ -101,7 +126,8 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
         firstName: profile.firstName || '',
         lastName: profile.lastName || '',
         phone: profile.phone || '',
-        branch: typeof profile.branch === 'string' ? profile.branch : '',
+        counselorId: profile?.counselorDetails?.id || profile?.counselorId || '',
+        branch: derivedBranch,
         year: typeof profile.year === 'string' ? profile.year : '',
         cgpa: profile.cgpa ?? '',
         backlogs: profile.backlogs ?? '',
@@ -123,6 +149,12 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
           leetcode: profile.socialLinks?.leetcode || '',
           youtube: profile.socialLinks?.youtube || ''
         },
+        parentDetails: {
+          name: profile.parentDetails?.name || '',
+          email: profile.parentDetails?.email || '',
+          phone: profile.parentDetails?.phone || '',
+          relation: profile.parentDetails?.relation || ''
+        },
         education: {
           tenth: {
             board: profile.education?.tenth?.board || '',
@@ -140,10 +172,10 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
             imageUrl: profile.education?.twelfth?.imageUrl || ''
           },
           graduation: {
-            college: profile.education?.graduation?.college || '',
-            branch: profile.education?.graduation?.branch || '',
-            startYear: profile.education?.graduation?.startYear || '',
-            expectedGraduation: profile.education?.graduation?.expectedGraduation || '',
+            college: profile.education?.graduation?.college || derivedCollege,
+            branch: profile.education?.graduation?.branch || derivedBranch,
+            startYear: profile.education?.graduation?.startYear || derivedAdmissionYear,
+            expectedGraduation: profile.education?.graduation?.expectedGraduation || derivedPassoutYear,
             currentCgpa: profile.education?.graduation?.currentCgpa || '',
             activeBacklogs: profile.education?.graduation?.activeBacklogs || '',
             clearedBacklogs: profile.education?.graduation?.clearedBacklogs || '',
@@ -179,6 +211,8 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
     twelfth: '',
     graduation: ''
   });
+  const [counselorOptions, setCounselorOptions] = useState([]);
+  const [counselorLoading, setCounselorLoading] = useState(false);
 
   const boardQuery = useDebounce((watch('education.tenth.board') || watch('education.twelfth.board') || '').trim(), 250);
   const collegeQuery = useDebounce(watch('education.graduation.college') || '', 300);
@@ -186,7 +220,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
   const twelfthSchoolQuery = useDebounce(watch('education.twelfth.school') || '', 300);
 
   const onSubmit = (data) => {
-    onSave(data);
+    return onSave(data);
   };
 
   const handleEducationImageSelect = (section, fieldPath) => (event) => {
@@ -306,6 +340,31 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
     };
   }, [tenthSchoolQuery, twelfthSchoolQuery]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadCounselors = async () => {
+      setCounselorLoading(true);
+      try {
+        const counselors = await studentService.getCounselors();
+        if (!cancelled) {
+          setCounselorOptions(Array.isArray(counselors) ? counselors : []);
+        }
+      } catch {
+        if (!cancelled) {
+          setCounselorOptions([]);
+        }
+      } finally {
+        if (!cancelled) setCounselorLoading(false);
+      }
+    };
+
+    loadCounselors();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // watch selected state to populate districts
   const selectedState = watch('address.state');
   const districtsForState = indiaDistricts[selectedState] || [];
@@ -316,7 +375,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
   const watchedPincode = watch('address.pincode');
 
   useEffect(() => {
-    const pincode = watchedPincode;
+    const pincode = String(watchedPincode || '').replace(/\D/g, '').slice(0, 6);
     if (!pincode || pincode.length !== 6) {
       setPinError('');
       return;
@@ -324,34 +383,58 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
 
     if (lastFetchedPinRef.current === pincode) return; // already fetched
 
+    const applyPinLookup = (entry) => {
+      const postOffice = Array.isArray(entry?.PostOffice) ? entry.PostOffice[0] : null;
+      const place = Array.isArray(entry?.places) ? entry.places[0] : null;
+
+      const city = postOffice?.Name || postOffice?.Block || place?.place_name || place?.place || '';
+      const district = postOffice?.District || place?.district || place?.district_name || '';
+      const state = postOffice?.State || place?.state || place?.state_name || '';
+
+      if (city) setValue('address.city', city, { shouldDirty: true });
+      if (district) setValue('address.district', district, { shouldDirty: true });
+      if (state) setValue('address.state', state, { shouldDirty: true });
+
+      return Boolean(city || district || state);
+    };
+
     const fetchPin = async () => {
       setPinLoading(true);
       setPinError('');
+
+      const sources = [
+        `https://api.postalpincode.in/pincode/${pincode}`,
+        `https://api.zippopotam.us/in/${pincode}`,
+        `https://api.worldpostallocations.com/pincode?postalcode=${pincode}&countrycode=IN`,
+      ];
+
       try {
-        const res = await fetch(`https://api.postalpincode.in/pincode/${pincode}`);
-        const json = await res.json();
-        if (!Array.isArray(json) || json.length === 0) {
-          setPinError('Failed to verify PIN code');
-          setPinLoading(false);
-          return;
+        let matched = false;
+
+        for (const url of sources) {
+          const res = await fetch(url, { headers: { Accept: 'application/json' } });
+          if (!res.ok) {
+            continue;
+          }
+
+          const json = await res.json();
+          if (Array.isArray(json)) {
+            matched = applyPinLookup(json[0]);
+          } else {
+            matched = applyPinLookup(json);
+          }
+
+          if (matched) {
+            lastFetchedPinRef.current = pincode;
+            break;
+          }
         }
 
-        const entry = json[0];
-        if (entry.Status !== 'Success' || !Array.isArray(entry.PostOffice) || entry.PostOffice.length === 0) {
-          setPinError('PIN code not found. Please check the number.');
-          setPinLoading(false);
-          return;
+        if (!matched) {
+          setPinError('PIN lookup could not resolve city/state automatically. You can continue manually.');
         }
-
-        const po = entry.PostOffice[0];
-        // Auto-fill city, district, state
-        if (po.Name) setValue('address.city', po.Name);
-        if (po.District) setValue('address.district', po.District);
-        if (po.State) setValue('address.state', po.State);
-
-        lastFetchedPinRef.current = pincode;
       } catch (err) {
-        setPinError('Error verifying PIN code. Please try again later.');
+        setPinError('PIN lookup temporarily unavailable. You can continue manually.');
       } finally {
         setPinLoading(false);
       }
@@ -389,8 +472,10 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 fullWidth
                 label="First Name"
                 {...register('firstName')}
+                disabled
                 error={!!errors.firstName}
-                helperText={errors.firstName?.message}
+                helperText={errors.firstName?.message || 'Synced from login data'}
+                InputProps={{ readOnly: true }}
               />
             </Grid>
 
@@ -400,7 +485,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 label="Last Name"
                 {...register('lastName')}
                 error={!!errors.lastName}
-                helperText={errors.lastName?.message}
+                helperText={errors.lastName?.message || 'Optional - edit only if needed'}
               />
             </Grid>
 
@@ -419,8 +504,50 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 label="Phone"
                 placeholder="10-digit mobile number"
                 {...register('phone')}
+                disabled
                 error={!!errors.phone}
-                helperText={errors.phone?.message || "Enter your contact number"}
+                helperText={errors.phone?.message || 'Synced from login data'}
+                InputProps={{ readOnly: true }}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Parent / Guardian Name"
+                {...register('parentDetails.name')}
+                error={!!errors['parentDetails?.name']}
+                helperText={errors.parentDetails?.name?.message || 'Optional but recommended'}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Parent / Guardian Email"
+                {...register('parentDetails.email')}
+                error={!!errors.parentDetails?.email}
+                helperText={errors.parentDetails?.email?.message || ''}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Parent / Guardian Phone"
+                {...register('parentDetails.phone')}
+                error={!!errors.parentDetails?.phone}
+                helperText={errors.parentDetails?.phone?.message || ''}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Relation"
+                {...register('parentDetails.relation')}
+                error={!!errors.parentDetails?.relation}
+                helperText={errors.parentDetails?.relation?.message || ''}
               />
             </Grid>
           </Grid>
@@ -445,9 +572,9 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
               <TextField
                 fullWidth
                 label="Branch"
-                value={profile?.branch || ''}
+                value={derivedBranch || ''}
                 disabled
-                helperText="Contact placement office to update branch"
+                helperText="Synced from VVIT email parsing"
               />
             </Grid>
 
@@ -496,6 +623,45 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 helperText="Number of active backlogs"
               />
             </Grid>
+
+            <Grid size={12}>
+              <Controller
+                name="counselorId"
+                control={control}
+                render={({ field }) => (
+                  <Autocomplete
+                    options={counselorOptions}
+                    loading={counselorLoading}
+                    value={counselorOptions.find((item) => String(item.id) === String(field.value)) || null}
+                    onChange={(_, value) => field.onChange(value?.id || '')}
+                    disabled
+                    getOptionLabel={(option) => {
+                      if (!option) return '';
+                      const branch = option.branch || option.department;
+                      return branch ? `${option.name} (${branch})` : option.name;
+                    }}
+                    isOptionEqualToValue={(option, value) => String(option.id) === String(value?.id)}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Choose Counselor"
+                        placeholder="Selected during onboarding"
+                        helperText="Counselor selection is locked after onboarding"
+                        InputProps={{
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {counselorLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          )
+                        }}
+                      />
+                    )}
+                  />
+                )}
+              />
+            </Grid>
           </Grid>
 
           <Typography variant="subtitle1" sx={{ mt: 3, fontWeight: 600 }}>
@@ -522,11 +688,13 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 render={({ field }) => (
                   <Autocomplete
                     freeSolo
+                    autoHighlight
+                    autoSelect
                     options={boardOptions}
                     loading={boardLoading}
                     inputValue={field.value || ''}
-                    onInputChange={(_, value) => field.onChange(value || '')}
-                    onChange={(_, value) => field.onChange(typeof value === 'string' ? value : (value || ''))}
+                    onInputChange={(_, value) => field.onChange(resolveAutocompleteValue(boardOptions, value))}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? resolveAutocompleteValue(boardOptions, value) : (value || ''))}
                     renderInput={(params) => (
                       <TextField
                         {...params}
@@ -556,11 +724,13 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 render={({ field }) => (
                   <Autocomplete
                     freeSolo
+                    autoHighlight
+                    autoSelect
                     options={schoolOptions}
                     loading={schoolLoading}
                     value={field.value || ''}
-                    onInputChange={(_, value) => field.onChange(value)}
-                    onChange={(_, value) => field.onChange(value || '')}
+                    onInputChange={(_, value) => field.onChange(resolveAutocompleteValue(schoolOptions, value))}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? resolveAutocompleteValue(schoolOptions, value) : (value || ''))}
                     renderInput={(params) => (
                       <TextField
                         {...params}
@@ -621,6 +791,8 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 render={({ field }) => (
                   <Autocomplete
                     freeSolo
+                    autoHighlight
+                    autoSelect
                     options={boardOptions}
                     loading={boardLoading}
                     inputValue={field.value || ''}
@@ -655,6 +827,8 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 render={({ field }) => (
                   <Autocomplete
                     freeSolo
+                    autoHighlight
+                    autoSelect
                     options={schoolOptions}
                     loading={schoolLoading}
                     value={field.value || ''}
@@ -689,10 +863,12 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 render={({ field }) => (
                   <Autocomplete
                     freeSolo
+                    autoHighlight
+                    autoSelect
                     options={streams}
                     inputValue={field.value || ''}
-                    onInputChange={(_, value) => field.onChange(value || '')}
-                    onChange={(_, value) => field.onChange(typeof value === 'string' ? value : (value || ''))}
+                      onInputChange={(_, value) => field.onChange(resolveAutocompleteValue(streams, value))}
+                      onChange={(_, value) => field.onChange(typeof value === 'string' ? resolveAutocompleteValue(streams, value) : (value || ''))}
                     renderInput={(params) => (
                       <TextField {...params} label="Stream" placeholder="Science / Commerce / Arts" />
                     )}
@@ -739,18 +915,21 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 render={({ field }) => (
                   <Autocomplete
                     freeSolo
+                    autoHighlight
+                    autoSelect
                     options={collegeOptions}
                     loading={collegeLoading}
                     value={field.value || ''}
-                    onInputChange={(_, value) => field.onChange(value)}
-                    onChange={(_, value) => field.onChange(value || '')}
+                    disabled
+                    onInputChange={(_, value) => field.onChange(resolveAutocompleteValue(collegeOptions, value))}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? resolveAutocompleteValue(collegeOptions, value) : (value || ''))}
                     renderInput={(params) => (
                       <TextField
                         {...params}
                         fullWidth
                         label="College / University"
-                        placeholder="Type to search live institutions"
-                        helperText={`Source: ${institutionSourceLabel}`}
+                        placeholder="Derived from VVIT email"
+                        helperText="Synced from student email"
                         InputProps={{
                           ...params.InputProps,
                           endAdornment: (
@@ -774,12 +953,15 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 render={({ field }) => (
                   <Autocomplete
                     freeSolo
+                    autoHighlight
+                    autoSelect
                     options={branches}
                     inputValue={field.value || ''}
-                    onInputChange={(_, value) => field.onChange(value || '')}
-                    onChange={(_, value) => field.onChange(typeof value === 'string' ? value : (value || ''))}
+                      disabled
+                    onInputChange={(_, value) => field.onChange(resolveAutocompleteValue(branches, value))}
+                    onChange={(_, value) => field.onChange(typeof value === 'string' ? resolveAutocompleteValue(branches, value) : (value || ''))}
                     renderInput={(params) => (
-                      <TextField {...params} label="Branch / Department" placeholder="Search branch" />
+                      <TextField {...params} label="Branch / Department" placeholder="Synced from VVIT email" helperText="Derived from VVIT student email" />
                     )}
                   />
                 )}
@@ -787,11 +969,11 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
             </Grid>
 
             <Grid size={6}>
-              <TextField fullWidth type="number" label="Start Year" {...register('education.graduation.startYear')} />
+              <TextField fullWidth type="number" label="Start Year" disabled {...register('education.graduation.startYear')} helperText="Synced from VVIT email" />
             </Grid>
 
             <Grid size={6}>
-              <TextField fullWidth type="number" label="Expected Graduation Year" {...register('education.graduation.expectedGraduation')} />
+              <TextField fullWidth type="number" label="Expected Graduation Year" disabled {...register('education.graduation.expectedGraduation')} helperText="Synced from VVIT email" />
             </Grid>
 
             <Grid size={6}>
@@ -954,10 +1136,10 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 fullWidth 
                 label="PIN Code" 
                 placeholder="6-digit PIN code"
-                inputProps={{ maxLength: 6 }}
+                inputProps={{ maxLength: 6, inputMode: 'numeric', pattern: '[0-9]*' }}
                 {...register('address.pincode')} 
-                error={!!errors.address?.pincode || !!pinError}
-                helperText={pinLoading ? 'Verifying PIN code...' : (pinError ? pinError : (errors.address?.pincode?.message || 'Enter 6-digit PIN code'))}
+                error={!!errors.address?.pincode}
+                helperText={pinLoading ? 'Verifying PIN code...' : (errors.address?.pincode?.message || pinError || 'Enter 6-digit PIN code')}
               />
             </Grid>
             <Grid size={6}>

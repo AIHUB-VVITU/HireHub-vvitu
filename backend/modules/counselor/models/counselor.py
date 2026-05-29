@@ -51,6 +51,34 @@ class Token(BaseModel):
     user: CounselorResponse
 
 
+class CounselorOnboardingForm(BaseModel):
+    """Post-OAuth onboarding verification form for counselors."""
+    name: Optional[str] = None
+    profilePicture: Optional[str] = None
+    passkey: str = Field(..., min_length=4)
+    title: str = Field(..., min_length=2, max_length=100)
+    branch: str = Field(..., min_length=2, max_length=50)
+    designation: str = Field(..., min_length=2, max_length=100)
+    collegeEmail: EmailStr
+    phone: str = Field(..., min_length=10, max_length=15)
+
+
+class CounselorOnboardingStatusResponse(BaseModel):
+    """Counselor onboarding status summary."""
+    onboardingStatus: str
+    isOnboardingComplete: bool
+    isActive: bool
+    role: str = "counselor"
+    email: str
+    name: Optional[str] = None
+    branch: Optional[str] = None
+    title: Optional[str] = None
+    designation: Optional[str] = None
+    collegeEmail: Optional[str] = None
+    phone: Optional[str] = None
+    profilePicture: Optional[str] = None
+
+
 # ========================
 # DASHBOARD SCHEMAS
 # ========================

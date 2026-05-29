@@ -123,6 +123,45 @@ def require_counselor(token: str = Depends(oauth2_scheme)):
     return user
 
 
+def require_onboarding_complete(token: str = Depends(oauth2_scheme)):
+    """Require that a student has completed onboarding (approved + verified).
+
+    Returns the decoded token user dict on success. Raises 403 with rejection reason when gated.
+    """
+    user = get_current_user(token)
+
+    if user.get("role") != "student":
+        raise HTTPException(403, "Student access required")
+
+    # Ensure DB record indicates onboarding complete
+    try:
+        db_user = users.find_one({"email": user.get("email"), "role": "student"})
+    except Exception:
+        db_user = None
+
+    if not db_user:
+        raise HTTPException(404, "Student record not found")
+
+    # If explicitly allowed
+    if db_user.get("isOnboardingComplete"):
+        return user
+
+    # Otherwise, build informative rejection message
+    last_login_rej = db_user.get("lastLoginRejection")
+    last_personal_rej = db_user.get("lastPersonalDataRejection")
+    reason = None
+    if last_login_rej and isinstance(last_login_rej, dict):
+        reason = last_login_rej.get("rejectionReason")
+    elif last_personal_rej and isinstance(last_personal_rej, dict):
+        reason = last_personal_rej.get("rejectionReason")
+
+    detail = "Onboarding incomplete. Contact your counselor for approval."
+    if reason:
+        detail = f"Onboarding blocked: {reason}"
+
+    raise HTTPException(403, detail)
+
+
 def require_parent(token: str = Depends(oauth2_scheme)):
     """Parent authentication - requires parent role and extracts childEmail"""
     try:

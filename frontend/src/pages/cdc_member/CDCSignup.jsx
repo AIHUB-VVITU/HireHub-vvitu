@@ -30,7 +30,7 @@ const CDCSignup = () => {
     email: '',
     phone: '',
     rollNumber: '',
-    branch: 'CDC', // Default branch for CDC members
+    branch: 'CDS', // Default branch for CDS members
     password: '',
     confirmPassword: ''
   });
@@ -130,17 +130,17 @@ const CDCSignup = () => {
         <Box sx={{ textAlign: 'center', mb: 4 }}>
           <Box component="img" src="/logo.png" alt="Hire Hub" loading="lazy" sx={{ height: 60, mb: 2 }} />
           <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
-            CDC Member Registration
+            CDS Member Registration
           </Typography>
           <Chip
             icon={<BusinessCenterIcon />}
-            label="CDC Portal"
+            label="CDS Portal"
             color="primary"
             size="small"
             sx={{ mb: 1 }}
           />
           <Typography variant="body2" color="text.secondary">
-            Create your CDC member account
+            Create your CDS member account
           </Typography>
         </Box>
 

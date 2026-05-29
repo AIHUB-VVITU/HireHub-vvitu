@@ -178,11 +178,13 @@ from modules.cdc_director.routes.dashboard import router as director_dashboard_r
 # ============================
 # COUNSELOR MODULE ROUTES
 # ============================
-# from modules.counselor.routes.auth import router as counselor_auth_router
-# from modules.counselor.routes.dashboard import router as counselor_dashboard_router
-# from modules.counselor.routes.students import router as counselor_students_router
-# from modules.counselor.routes.analytics import router as counselor_analytics_router
-# from modules.counselor.routes.calendar import router as counselor_calendar_router
+from modules.counselor.routes.auth import router as counselor_auth_router
+from modules.counselor.routes.dashboard import router as counselor_dashboard_router
+from modules.counselor.routes.students import router as counselor_students_router
+from modules.counselor.routes.analytics import router as counselor_analytics_router
+from modules.counselor.routes.calendar import router as counselor_calendar_router
+from modules.counselor.routes.approvals import router as counselor_approvals_router
+from modules.counselor.routes.notifications import router as counselor_notifications_router
 
 # ============================
 # PARENT MODULE ROUTES
@@ -262,6 +264,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+# Ensure CORS headers exist on EVERY response (including error responses)
+# This is a small safety-net for development so client-side CORS errors are clearer.
+@app.middleware("http")
+async def _ensure_cors_headers(request, call_next):
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        # If an unhandled exception occurs, construct a minimal JSON response
+        # so the client sees a JSON error and still receives CORS headers.
+        from fastapi.responses import JSONResponse
+        response = JSONResponse({"detail": "Internal server error"}, status_code=500)
+
+    # Only set when not already present to avoid interfering with CORSMiddleware
+    if not response.headers.get("access-control-allow-origin"):
+        response.headers["Access-Control-Allow-Origin"] = settings.FRONTEND_APP_URL
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Access-Control-Allow-Methods"] = "GET,POST,PUT,DELETE,OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Authorization,Content-Type"
+
+    return response
+
 # ============================
 # STUDENT API ROUTES
 # ============================
@@ -303,13 +327,15 @@ app.include_router(director_dashboard_router, tags=["Director Dashboard"])
 # app.include_router(hod_calendar_router, prefix="/api/hod", tags=["HOD Calendar"])
 
 # ============================
-# [ON-HOLD] COUNSELOR API ROUTES
+# COUNSELOR API ROUTES
 # ============================
-# app.include_router(counselor_auth_router, tags=["Counselor Auth"])
-# app.include_router(counselor_dashboard_router, tags=["Counselor Dashboard"])
-# app.include_router(counselor_students_router, tags=["Counselor Students"])
-# app.include_router(counselor_analytics_router, tags=["Counselor Analytics"])
-# app.include_router(counselor_calendar_router, prefix="/api/counselor", tags=["Counselor Calendar"])
+app.include_router(counselor_auth_router, tags=["Counselor Auth"])
+app.include_router(counselor_dashboard_router, tags=["Counselor Dashboard"])
+app.include_router(counselor_students_router, tags=["Counselor Students"])
+app.include_router(counselor_analytics_router, tags=["Counselor Analytics"])
+app.include_router(counselor_calendar_router, tags=["Counselor Calendar"])
+app.include_router(counselor_approvals_router, tags=["Counselor Approvals"])
+app.include_router(counselor_notifications_router, tags=["Counselor Notifications"])
 
 # ============================
 # [ON-HOLD] PARENT API ROUTES
@@ -345,7 +371,7 @@ def root():
     return {
         "status": "✅ HireHub backend running",
         "version": "2.0.0",
-        "modules": ["student", "cdc", "cdc_director"],
+        "modules": ["student", "cdc", "cdc_director", "counselor"],
         "database": settings.DB_NAME
     }
 

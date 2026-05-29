@@ -4,20 +4,31 @@ import CounselorStudents from "./Students";
 import CounselorApplications from "./Applications";
 import CounselorAnalytics from "./Analytics";
 import CounselorCalendar from "./Calendar";
+import AllDrives from "./AllDrives";
+import Approvals from "./Approvals";
+import Onboarding from "./Onboarding";
+import Profile from "./Profile";
+import MeetingInfo from "../students/MeetingInfo";
+import TrainingAndLearning from "../students/TrainingAndLearning";
 import NotFound from "../NotFound";
-import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
-import Reports from "../Reports";
+import { Navigate } from "react-router-dom";
 
 function CounselorRoutes() {
   return (
     <Routes>
-      <Route path="dashboard" element={<CounselorDashboard />} />
+      <Route index element={<AllDrives />} />
+      <Route path="onboarding" element={<Onboarding />} />
+      <Route path="dashboard" element={<Navigate to="/counselor/approvals" replace />} />
+      <Route path="meeting-info" element={<MeetingInfo />} />
+      <Route path="training-learning" element={<TrainingAndLearning />} />
       <Route path="students" element={<CounselorStudents />} />
       <Route path="applications" element={<CounselorApplications />} />
-      <Route path="analytics" element={<CounselorAnalytics />} />
-      <Route path="calendar" element={<CounselorCalendar />} />
-      <Route path="alumni-talks" element={<AlumniTalksPublic />} />
-      <Route path="reports" element={<Reports />} />
+      <Route path="approvals" element={<Approvals />} />
+      <Route path="profile" element={<Profile />} />
+
+      {/* Kept on hold for sidebar simplicity */}
+      {/* <Route path="calendar" element={<CounselorCalendar />} /> */}
+      {/* <Route path="analytics" element={<CounselorAnalytics />} /> */}
 
       {/* fallback */}
       <Route path="*" element={<NotFound />} />

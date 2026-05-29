@@ -2,6 +2,30 @@
 
 from typing import Dict, Any, List
 
+
+FIELD_DEFINITIONS = [
+    # Personal Info (20%)
+    {"key": "firstName", "label": "First name", "section": "personal", "weight": 5, "source": "user"},
+    {"key": "lastName", "label": "Last name", "section": "personal", "weight": 5, "source": "user"},
+    {"key": "phone", "label": "Phone number", "section": "personal", "weight": 5, "source": "user"},
+    {"key": "email", "label": "Email address", "section": "personal", "weight": 5, "source": "user"},
+
+    # Academic Info (20%)
+    {"key": "rollNumber", "label": "Roll number", "section": "academic", "weight": 5, "source": "user"},
+    {"key": "branch", "label": "Branch", "section": "academic", "weight": 5, "source": "profile"},
+    {"key": "year", "label": "Year", "section": "academic", "weight": 5, "source": "profile"},
+    {"key": "cgpa", "label": "CGPA", "section": "academic", "weight": 5, "source": "profile"},
+
+    # Skills & Projects (30%)
+    {"key": "skills", "label": "Skills", "section": "skillsProjects", "weight": 10, "source": "profile"},
+    {"key": "projects", "label": "Projects", "section": "skillsProjects", "weight": 20, "source": "profile"},
+
+    # Documents (20%)
+    {"key": "resume", "label": "Resume", "section": "documents", "weight": 10, "source": "profile"},
+    {"key": "profilePhoto", "label": "Profile photo", "section": "documents", "weight": 10, "source": "profile"},
+    {"key": "education", "label": "Education", "section": "education", "weight": 10, "source": "profile"},
+]
+
 def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[str, Any]:
     """
     Calculate profile completion percentage based on multiple criteria
@@ -10,43 +34,35 @@ def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[st
     
     # Define all checkable fields with their weights
     fields_to_check = {
-        # Personal Info (20%)
-        "firstName": {"weight": 5, "value": user_data.get("firstName")},
-        "lastName": {"weight": 5, "value": user_data.get("lastName")},
-        "phone": {"weight": 5, "value": user_data.get("phone")},
-        "email": {"weight": 5, "value": user_data.get("email")},
-        
-        # Academic Info (20%)
-        "rollNumber": {"weight": 5, "value": user_data.get("rollNumber")},
-        "branch": {"weight": 5, "value": profile_data.get("branch")},
-        "year": {"weight": 5, "value": profile_data.get("year")},
-        "cgpa": {"weight": 5, "value": profile_data.get("cgpa")},
-        
-        # Skills & Projects (30%)
-        "skills": {"weight": 10, "value": profile_data.get("skills", [])},
-        "projects": {"weight": 20, "value": profile_data.get("projects", [])},
-        
-        # Documents (20%)
-        "resume": {"weight": 10, "value": profile_data.get("resume")},
-        "profilePhoto": {"weight": 10, "value": profile_data.get("profilePhoto")},
-        
-        # Additional Info (10%)
-        "socialLinks": {"weight": 5, "value": profile_data.get("socialLinks", {})},
-        "address": {"weight": 5, "value": profile_data.get("address", {})},
+        definition["key"]: {
+            "label": definition["label"],
+            "section": definition["section"],
+            "weight": definition["weight"],
+            "value": user_data.get(definition["key"]) if definition["source"] == "user" else profile_data.get(definition["key"], [] if definition["key"] in ["skills", "projects"] else None),
+        }
+        for definition in FIELD_DEFINITIONS
     }
     
     total_weight = 100
     achieved_weight = 0
     missing_fields = []
+    missing_field_details = []
     
     for field_name, field_info in fields_to_check.items():
         value = field_info["value"]
         weight = field_info["weight"]
         
         is_filled = False
+
+        if field_name == "education":
+            is_filled = bool(
+                profile_data.get("education", {}).get("tenth")
+                and profile_data.get("education", {}).get("twelfth")
+                and profile_data.get("education", {}).get("graduation")
+            )
         
         # Check if field is filled based on type
-        if isinstance(value, str) and value.strip():
+        elif isinstance(value, str) and value.strip():
             is_filled = True
         elif isinstance(value, (int, float)) and value is not None:
             is_filled = True
@@ -59,6 +75,13 @@ def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[st
             achieved_weight += weight
         else:
             missing_fields.append(field_name)
+            missing_field_details.append({
+                "key": field_name,
+                "label": field_info.get("label", field_name),
+                "section": field_info.get("section", "other"),
+                "weight": weight,
+                "source": "synced" if field_info.get("source") == "user" else "profile",
+            })
     
     completion_percentage = round(achieved_weight, 2)
     
@@ -93,18 +116,25 @@ def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[st
             "completed": profile_data.get("resume") and profile_data.get("profilePhoto"),
             "percentage": 20 if (profile_data.get("resume") and profile_data.get("profilePhoto")) else 0
         },
-        "additional": {
-            "completed": bool(profile_data.get("socialLinks", {}).get("linkedin") or 
-                            profile_data.get("socialLinks", {}).get("github")),
-            "percentage": 10 if (profile_data.get("socialLinks", {}).get("linkedin") or 
-                                profile_data.get("socialLinks", {}).get("github")) else 0
+        "education": {
+            "completed": bool(profile_data.get("education", {}).get("tenth") and profile_data.get("education", {}).get("twelfth") and profile_data.get("education", {}).get("graduation")),
+            "percentage": 10 if (profile_data.get("education", {}).get("tenth") and profile_data.get("education", {}).get("twelfth") and profile_data.get("education", {}).get("graduation")) else 0
+        },
+        "optional": {
+            "completed": bool(
+                profile_data.get("socialLinks", {}).get("linkedin") or
+                profile_data.get("socialLinks", {}).get("github") or
+                profile_data.get("address")
+            ),
+            "percentage": 0
         }
     }
     
     return {
         "completionPercentage": completion_percentage,
-        "isComplete": completion_percentage >= 80,  # 80% threshold for "complete"
+        "isComplete": completion_percentage >= 100,
         "missingFields": missing_fields,
+        "missingFieldDetails": missing_field_details,
         "categories": categories,
         "fieldsCount": {
             "total": len(fields_to_check),

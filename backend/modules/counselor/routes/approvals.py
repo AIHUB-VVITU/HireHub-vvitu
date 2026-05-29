@@ -1,0 +1,348 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from datetime import datetime
+from typing import Optional, List
+from bson import ObjectId
+
+from shared.core.database import users, profiles, audit_logs, notifications
+from shared.middleware.auth import require_counselor
+from shared.core.onboarding_contract import (
+    STUDENT_ONBOARDING_STATUS,
+    MANDATORY_REJECTION_REASON,
+)
+
+router = APIRouter(prefix="/api/counselor/approvals")
+
+
+class StudentApprovalItem(BaseModel):
+    email: str
+    name: Optional[str]
+    admissionYear: Optional[int]
+    programCode: Optional[str]
+    onboardingStatus: Optional[str]
+
+
+class ApprovalActionRequest(BaseModel):
+    studentEmail: str = Field(..., example="23bq1a4201@vvit.net")
+    action: str = Field(..., description="approve|reject")
+    rejectionReason: Optional[str] = None
+
+
+class PersonalDataApprovalItem(BaseModel):
+    email: str
+    name: Optional[str]
+    profile: Optional[dict]
+    onboardingStatus: Optional[str]
+
+
+def _resolve_current_counselor(current_user: dict):
+    counselor = None
+    sub = current_user.get("sub")
+    if sub and ObjectId.is_valid(sub):
+        counselor = users.find_one({"_id": ObjectId(sub), "role": "counselor"})
+    if not counselor:
+        counselor = users.find_one({"email": current_user.get("email"), "role": "counselor"})
+    return counselor
+
+
+def _sanitize_profile_doc(profile: dict):
+    """Return a shallow copy of profile with non-serializable fields converted
+    to JSON-friendly values and large fields removed for approval list payloads."""
+    if not isinstance(profile, dict):
+        return profile
+
+    out = {}
+    for k, v in profile.items():
+        # Remove very large or sensitive fields
+        if k in ("profilePhoto", "resumeUrl"):
+            continue
+
+        # Convert ObjectId to string
+        try:
+            if isinstance(v, ObjectId):
+                out[k] = str(v)
+                continue
+        except Exception:
+            pass
+
+        out[k] = v
+
+    return out
+
+
+def _counselor_filter(counselor: dict):
+    if not counselor:
+        return {}
+
+    counselor_id = str(counselor.get("_id"))
+    counselor_email = counselor.get("email")
+    return {
+        "$or": [
+            {"counselorId": counselor_id},
+            {"counselorEmail": counselor_email},
+            {"counselorDetails.id": counselor_id},
+            {"counselorDetails.email": counselor_email},
+        ]
+    }
+
+
+@router.get("/personal_data", response_model=List[PersonalDataApprovalItem])
+async def list_pending_personal_data_approvals(current_user: dict = Depends(require_counselor)):
+    """List students awaiting personal data verification.
+
+    This route is tolerant of counselor mappings that may live on either the
+    `users` or `profiles` collection. It collects all students with the
+    pending profile verification status and then filters them by the
+    counselor association (id or email) to ensure counselors reliably see
+    submissions assigned to them.
+    """
+    counselor = _resolve_current_counselor(current_user)
+
+    base_query = {"role": "student", "onboardingStatus": STUDENT_ONBOARDING_STATUS["PENDING_PROFILE_VERIFICATION"]}
+
+    cursor = users.find(base_query)
+    results = []
+
+    for s in cursor:
+        email = s.get("email")
+        profile = profiles.find_one({"email": email}) or s.get("profile") or {}
+        profile = _sanitize_profile_doc(profile)
+
+        # If no counselor context is provided, include all pending items
+        include = True
+        if counselor:
+            include = False
+            counselor_id = str(counselor.get("_id"))
+            counselor_email = counselor.get("email")
+
+            # Check mappings on the user doc
+            if str(s.get("counselorId") or "") == counselor_id or (s.get("counselorEmail") or "") == counselor_email:
+                include = True
+
+            # Check mappings on the profile doc
+            if not include:
+                prof_counselor_id = str((profile or {}).get("counselorId") or "")
+                prof_counselor_email = (profile or {}).get("counselorEmail") or ""
+                if prof_counselor_id == counselor_id or prof_counselor_email == counselor_email:
+                    include = True
+
+            # Also check nested counselorDetails where present
+            if not include:
+                details = (s.get("counselorDetails") or {})
+                pd = (profile or {}).get("counselorDetails") or {}
+                if str(details.get("id") or "") == counselor_id or details.get("email") == counselor_email:
+                    include = True
+                if str(pd.get("id") or "") == counselor_id or pd.get("email") == counselor_email:
+                    include = True
+
+        if not include:
+            continue
+
+        results.append(
+            PersonalDataApprovalItem(
+                email=email,
+                name=s.get("name"),
+                profile=profile,
+                onboardingStatus=s.get("onboardingStatus"),
+            )
+        )
+
+    return results
+
+
+@router.post("/personal_data", response_model=dict)
+async def handle_personal_data_approval(payload: ApprovalActionRequest, current_user: dict = Depends(require_counselor)):
+    """Approve or reject a student's personal data verification. Rejection requires a reason when configured."""
+    action = (payload.action or "").strip().lower()
+    student_email = (payload.studentEmail or "").strip().lower()
+
+    if action not in ("approve", "reject"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid action")
+
+    student = users.find_one({"email": student_email, "role": "student"})
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+
+    now = datetime.utcnow()
+
+    if action == "approve":
+        updates = {
+            "onboardingStatus": STUDENT_ONBOARDING_STATUS["VERIFIED"],
+            "isOnboardingComplete": True,
+            "isActive": True,
+            "personalDataApprovedBy": current_user.get("email"),
+            "personalDataApprovedAt": now,
+            "updatedAt": now,
+        }
+        users.update_one({"_id": student.get("_id")}, {"$set": updates})
+        audit_logs.insert_one({
+            "event": "student_personal_data_approved",
+            "studentEmail": student_email,
+            "by": current_user.get("email"),
+            "at": now,
+        })
+        try:
+            notifications.insert_one({
+                "email": student_email,
+                "title": "Profile Verified",
+                "message": f"Your profile has been verified by {current_user.get('email')}",
+                "type": "success",
+                "isRead": False,
+                "meta": {"action": "profile_verified"},
+                "createdAt": now,
+            })
+        except Exception:
+            pass
+        return {"success": True, "message": "Student personal data approved"}
+
+    # action == reject
+    if MANDATORY_REJECTION_REASON and not payload.rejectionReason:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Rejection reason required")
+
+    rejection_record = {
+        "rejectionReason": payload.rejectionReason,
+        "rejectedBy": current_user.get("email"),
+        "rejectedAt": now,
+    }
+
+    updates = {
+        "onboardingStatus": STUDENT_ONBOARDING_STATUS["PENDING_PROFILE_VERIFICATION"],
+        "isOnboardingComplete": False,
+        "isActive": False,
+        "lastPersonalDataRejection": rejection_record,
+        "updatedAt": now,
+    }
+
+    users.update_one({"_id": student.get("_id")}, {"$set": updates})
+    audit_logs.insert_one({
+        "event": "student_personal_data_rejected",
+        "studentEmail": student_email,
+        "by": current_user.get("email"),
+        "reason": payload.rejectionReason,
+        "at": now,
+    })
+    try:
+        notifications.insert_one({
+            "email": student_email,
+            "title": "Profile Rejected",
+            "message": f"Your profile verification was rejected: {payload.rejectionReason}",
+            "type": "error",
+            "isRead": False,
+            "meta": {"action": "profile_rejected"},
+            "createdAt": now,
+        })
+    except Exception:
+        pass
+
+    return {"success": True, "message": "Student personal data rejected", "reason": payload.rejectionReason}
+
+
+@router.get("/login", response_model=List[StudentApprovalItem])
+async def list_pending_login_approvals(current_user: dict = Depends(require_counselor)):
+    """List students awaiting counselor login approval."""
+    counselor = _resolve_current_counselor(current_user)
+    query = {"role": "student", "onboardingStatus": STUDENT_ONBOARDING_STATUS["PENDING_LOGIN_APPROVAL"]}
+    if counselor:
+        query.update(_counselor_filter(counselor))
+
+    cursor = users.find(query)
+    results = []
+    for s in cursor:
+        results.append(
+            StudentApprovalItem(
+                email=s.get("email"),
+                name=s.get("name"),
+                admissionYear=s.get("admissionYear") or s.get("profile", {}).get("admissionYear"),
+                programCode=s.get("programCode") or s.get("profile", {}).get("programCode"),
+                onboardingStatus=s.get("onboardingStatus"),
+            )
+        )
+
+    return results
+
+
+@router.post("/login", response_model=dict)
+async def handle_login_approval(payload: ApprovalActionRequest, current_user: dict = Depends(require_counselor)):
+    """Approve or reject a student's login. Rejection requires a reason when configured."""
+    action = (payload.action or "").strip().lower()
+    student_email = (payload.studentEmail or "").strip().lower()
+
+    if action not in ("approve", "reject"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid action")
+
+    student = users.find_one({"email": student_email, "role": "student"})
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+
+    now = datetime.utcnow()
+
+    if action == "approve":
+        updates = {
+            "onboardingStatus": STUDENT_ONBOARDING_STATUS["LOGIN_APPROVED"],
+            "isOnboardingComplete": False,
+            "isActive": False,
+            "loginApprovedBy": current_user.get("email"),
+            "loginApprovedAt": now,
+            "updatedAt": now,
+        }
+        users.update_one({"_id": student.get("_id")}, {"$set": updates})
+        audit_logs.insert_one({
+            "event": "student_login_approved",
+            "studentEmail": student_email,
+            "by": current_user.get("email"),
+            "at": now,
+        })
+        try:
+            notifications.insert_one({
+                "email": student_email,
+                "title": "Login Approved",
+                "message": f"Your account login has been approved by {current_user.get('email')}",
+                "type": "success",
+                "isRead": False,
+                "meta": {"action": "login_approved"},
+                "createdAt": now,
+            })
+        except Exception:
+            pass
+        return {"success": True, "message": "Student login approved"}
+
+    # action == reject
+    if MANDATORY_REJECTION_REASON and not payload.rejectionReason:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Rejection reason required")
+
+    rejection_record = {
+        "rejectionReason": payload.rejectionReason,
+        "rejectedBy": current_user.get("email"),
+        "rejectedAt": now,
+    }
+
+    updates = {
+        "onboardingStatus": "draft",
+        "isOnboardingComplete": False,
+        "isActive": False,
+        "lastLoginRejection": rejection_record,
+        "updatedAt": now,
+    }
+
+    users.update_one({"_id": student.get("_id")}, {"$set": updates})
+    audit_logs.insert_one({
+        "event": "student_login_rejected",
+        "studentEmail": student_email,
+        "by": current_user.get("email"),
+        "reason": payload.rejectionReason,
+        "at": now,
+    })
+    try:
+        notifications.insert_one({
+            "email": student_email,
+            "title": "Login Rejected",
+            "message": f"Your account login was rejected: {payload.rejectionReason}",
+            "type": "error",
+            "isRead": False,
+            "meta": {"action": "login_rejected"},
+            "createdAt": now,
+        })
+    except Exception:
+        pass
+
+    return {"success": True, "message": "Student login rejected", "reason": payload.rejectionReason}

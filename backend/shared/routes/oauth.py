@@ -33,6 +33,12 @@ from shared.core.config import (
     MICROSOFT_USERINFO_URL,
     SECRET_KEY,
 )
+from shared.core.onboarding_contract import (
+    COUNSELOR_ONBOARDING_STATUS,
+    ONBOARDING_AUTH_POLICY,
+    STUDENT_ONBOARDING_STATUS,
+    parse_vvit_student_email,
+)
 from shared.core.database import profiles, users
 
 router = APIRouter(prefix="/auth/oauth", tags=["OAuth Authentication"])
@@ -129,6 +135,7 @@ def _normalize_profile(provider: str, profile: dict[str, Any]) -> dict[str, Any]
     name = profile.get("name") or profile.get("displayName") or profile.get("given_name")
     first_name = profile.get("given_name")
     last_name = profile.get("family_name")
+    picture = profile.get("picture") or profile.get("photo") or profile.get("avatar")
     if not first_name and not last_name:
         first_name, last_name = _split_name(name, email)
 
@@ -137,6 +144,7 @@ def _normalize_profile(provider: str, profile: dict[str, Any]) -> dict[str, Any]
         "name": name or f"{first_name} {last_name}".strip(),
         "firstName": first_name or "",
         "lastName": last_name or "",
+        "profilePicture": picture,
         "subject": profile.get("sub") or profile.get("oid") or profile.get("id"),
     }
 
@@ -155,9 +163,40 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
     email = normalized_profile["email"]
     subject = normalized_profile.get("subject") or secrets.token_hex(16)
     now = datetime.utcnow()
+    parsed_student_meta: dict[str, Any] | None = None
+    if role == "student" and provider == "microsoft":
+        try:
+            parsed_student_meta = parse_vvit_student_email(email)
+        except Exception:
+            parsed_student_meta = None
 
     existing_user = users.find_one({"email": email, "role": role})
     if existing_user:
+        counselor_defaults = {}
+        student_defaults = {}
+        if role == "counselor":
+            counselor_defaults = {
+                "onboardingStatus": existing_user.get("onboardingStatus", COUNSELOR_ONBOARDING_STATUS["DRAFT"]),
+                "isOnboardingComplete": existing_user.get("isOnboardingComplete", False),
+                "isActive": existing_user.get("isActive", False),
+            }
+        if role == "student":
+            student_defaults = {
+                "onboardingStatus": existing_user.get("onboardingStatus", STUDENT_ONBOARDING_STATUS["PENDING_LOGIN_APPROVAL"]),
+                "isOnboardingComplete": existing_user.get("isOnboardingComplete", False),
+                "isActive": existing_user.get("isActive", False),
+            }
+            if parsed_student_meta:
+                student_defaults.update({
+                    "rollNumber": existing_user.get("rollNumber") or f"{parsed_student_meta['admissionYear'] % 100:02d}{parsed_student_meta['collegeCode']}{parsed_student_meta['studentTypeCode']}{parsed_student_meta['branchNumericCode']}{parsed_student_meta['rollSequence']}",
+                    "branch": existing_user.get("branch") or parsed_student_meta.get("programCode"),
+                    "department": existing_user.get("department") or parsed_student_meta.get("programCode"),
+                    "admissionYear": existing_user.get("admissionYear") or parsed_student_meta.get("admissionYear"),
+                    "passoutYear": existing_user.get("passoutYear") or parsed_student_meta.get("passoutYear"),
+                    "studentType": existing_user.get("studentType") or parsed_student_meta.get("studentType"),
+                    "studentEmailMeta": parsed_student_meta,
+                })
+
         users.update_one(
             {"_id": existing_user["_id"]},
             {
@@ -165,6 +204,7 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
                     "firstName": normalized_profile["firstName"] or existing_user.get("firstName", ""),
                     "lastName": normalized_profile["lastName"] or existing_user.get("lastName", ""),
                     "name": normalized_profile["name"] or existing_user.get("name", ""),
+                    "profilePicture": normalized_profile.get("profilePicture") or existing_user.get("profilePicture"),
                     "updatedAt": now,
                     "lastLoginAt": now,
                     f"oauthProviders.{provider}": {
@@ -173,6 +213,8 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
                         "linkedAt": existing_user.get("createdAt", now),
                         "lastLoginAt": now,
                     },
+                    **counselor_defaults,
+                    **student_defaults,
                 }
             },
         )
@@ -183,6 +225,7 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
             "lastName": normalized_profile["lastName"],
             "name": normalized_profile["name"],
             "email": email,
+            "profilePicture": normalized_profile.get("profilePicture"),
             "phone": None,
             "password": hashlib.sha256(f"{provider}:{subject}:{email}".encode("utf-8")).hexdigest(),
             "role": role,
@@ -199,10 +242,51 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
                 }
             },
         }
+
+        if role == "counselor":
+            user_doc.update({
+                "onboardingStatus": COUNSELOR_ONBOARDING_STATUS["DRAFT"],
+                "isOnboardingComplete": False,
+                "isActive": False,
+            })
+        if role == "student":
+            user_doc.update({
+                "onboardingStatus": STUDENT_ONBOARDING_STATUS["PENDING_LOGIN_APPROVAL"],
+                "isOnboardingComplete": False,
+                "isActive": False,
+            })
+            if parsed_student_meta:
+                user_doc.update({
+                    "rollNumber": f"{parsed_student_meta['admissionYear'] % 100:02d}{parsed_student_meta['collegeCode']}{parsed_student_meta['studentTypeCode']}{parsed_student_meta['branchNumericCode']}{parsed_student_meta['rollSequence']}",
+                    "branch": parsed_student_meta.get("programCode"),
+                    "department": parsed_student_meta.get("programCode"),
+                    "admissionYear": parsed_student_meta.get("admissionYear"),
+                    "passoutYear": parsed_student_meta.get("passoutYear"),
+                    "studentType": parsed_student_meta.get("studentType"),
+                    "studentEmailMeta": parsed_student_meta,
+                })
+
         result = users.insert_one(user_doc)
         user_doc["_id"] = result.inserted_id
 
     if role == "student":
+        profile_set_payload = {
+            "firstName": normalized_profile["firstName"],
+            "lastName": normalized_profile["lastName"],
+            "updatedAt": now,
+        }
+        if parsed_student_meta:
+            profile_set_payload.update({
+                "rollno": user_doc.get("rollNumber"),
+                "rollNumber": user_doc.get("rollNumber"),
+                "branch": parsed_student_meta.get("programCode"),
+                "department": parsed_student_meta.get("programCode"),
+                "admissionYear": parsed_student_meta.get("admissionYear"),
+                "passoutYear": parsed_student_meta.get("passoutYear"),
+                "studentType": parsed_student_meta.get("studentType"),
+                "studentEmailMeta": parsed_student_meta,
+            })
+
         profiles.update_one(
             {"email": email},
             {
@@ -219,14 +303,19 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
                     "placementStatus": "Active",
                     "createdAt": now,
                 },
-                "$set": {
-                    "firstName": normalized_profile["firstName"],
-                    "lastName": normalized_profile["lastName"],
-                    "updatedAt": now,
-                },
+                "$set": profile_set_payload,
             },
             upsert=True,
         )
+
+        profile_doc = profiles.find_one({"email": email}, {"counselorId": 1, "counselorEmail": 1}) or {}
+        if profile_doc.get("counselorId") or profile_doc.get("counselorEmail"):
+            user_doc["counselorId"] = profile_doc.get("counselorId")
+            user_doc["counselorEmail"] = profile_doc.get("counselorEmail")
+            users.update_one(
+                {"_id": user_doc["_id"]},
+                {"$set": {"counselorId": profile_doc.get("counselorId"), "counselorEmail": profile_doc.get("counselorEmail")}},
+            )
 
     access_token = _create_access_token(
         {
@@ -247,10 +336,24 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
             "firstName": user_doc.get("firstName", ""),
             "lastName": user_doc.get("lastName", ""),
             "name": user_doc.get("name", ""),
+            "profilePicture": user_doc.get("profilePicture"),
+            "title": user_doc.get("title"),
+            "designation": user_doc.get("designation"),
+            "collegeEmail": user_doc.get("collegeEmail"),
+            "phone": user_doc.get("phone"),
             "role": role,
             "rollNumber": user_doc.get("rollNumber"),
             "department": user_doc.get("department"),
             "childEmail": user_doc.get("childEmail"),
+            "onboardingStatus": user_doc.get("onboardingStatus"),
+            "isOnboardingComplete": user_doc.get("isOnboardingComplete"),
+            "admissionYear": user_doc.get("admissionYear"),
+            "passoutYear": user_doc.get("passoutYear"),
+            "studentType": user_doc.get("studentType"),
+            "branch": user_doc.get("branch"),
+            "profilePhoto": user_doc.get("profilePicture"),
+            "counselorId": user_doc.get("counselorId"),
+            "counselorEmail": user_doc.get("counselorEmail"),
         },
     }
 
@@ -285,6 +388,10 @@ def start_oauth(provider: str, role: str = Query("student"), mode: str = Query("
         raise HTTPException(status_code=400, detail="Unsupported role for OAuth sign-in")
     if role == "student" and provider == "google":
         raise HTTPException(status_code=403, detail="Google OAuth is disabled for student role")
+    if ONBOARDING_AUTH_POLICY.get("studentRequireOAuthOnly") and role == "student" and provider != "microsoft":
+        raise HTTPException(status_code=403, detail="Student onboarding must use Microsoft OAuth")
+    if ONBOARDING_AUTH_POLICY.get("counselorRequireOAuthOnly") and role == "counselor" and provider != "google":
+        raise HTTPException(status_code=403, detail="Counselor onboarding must use Google OAuth")
 
     state = _sign_state({
         "provider": provider,
@@ -335,6 +442,10 @@ async def oauth_callback(provider: str, code: str | None = None, state: str | No
         raise HTTPException(status_code=400, detail="OAuth provider mismatch")
     if state_data.get("role") == "student" and provider == "google":
         raise HTTPException(status_code=403, detail="Google OAuth is disabled for student role")
+    if ONBOARDING_AUTH_POLICY.get("studentRequireOAuthOnly") and state_data.get("role") == "student" and provider != "microsoft":
+        raise HTTPException(status_code=403, detail="Student onboarding must use Microsoft OAuth")
+    if ONBOARDING_AUTH_POLICY.get("counselorRequireOAuthOnly") and state_data.get("role") == "counselor" and provider != "google":
+        raise HTTPException(status_code=403, detail="Counselor onboarding must use Google OAuth")
 
     endpoints = _provider_endpoints(provider)
     if not endpoints["client_secret"]:
@@ -349,7 +460,18 @@ async def oauth_callback(provider: str, code: str | None = None, state: str | No
     }
 
     async with httpx.AsyncClient(timeout=20) as client:
-        token_response = await client.post(endpoints["token_url"], data=token_payload, headers={"Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            token_response = await client.post(
+                endpoints["token_url"],
+                data=token_payload,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+        except httpx.RequestError:
+            return RedirectResponse(
+                url=f"{FRONTEND_APP_URL.rstrip('/')}/auth/oauth/callback?{urlencode({'error': f'{provider}_token_exchange_unreachable'})}",
+                status_code=302,
+            )
+
         if token_response.status_code >= 400:
             return RedirectResponse(url=f"{FRONTEND_APP_URL.rstrip('/')}/auth/oauth/callback?{urlencode({'error': f'{provider}_token_exchange_failed'})}", status_code=302)
 
@@ -358,10 +480,16 @@ async def oauth_callback(provider: str, code: str | None = None, state: str | No
         if not provider_access_token:
             return RedirectResponse(url=f"{FRONTEND_APP_URL.rstrip('/')}/auth/oauth/callback?{urlencode({'error': f'{provider}_access_token_missing'})}", status_code=302)
 
-        userinfo_response = await client.get(
-            endpoints["userinfo_url"],
-            headers={"Authorization": f"Bearer {provider_access_token}"},
-        )
+        try:
+            userinfo_response = await client.get(
+                endpoints["userinfo_url"],
+                headers={"Authorization": f"Bearer {provider_access_token}"},
+            )
+        except httpx.RequestError:
+            return RedirectResponse(
+                url=f"{FRONTEND_APP_URL.rstrip('/')}/auth/oauth/callback?{urlencode({'error': f'{provider}_userinfo_unreachable'})}",
+                status_code=302,
+            )
 
     if userinfo_response.status_code >= 400:
         return RedirectResponse(url=f"{FRONTEND_APP_URL.rstrip('/')}/auth/oauth/callback?{urlencode({'error': f'{provider}_userinfo_failed'})}", status_code=302)

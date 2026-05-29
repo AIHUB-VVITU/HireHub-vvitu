@@ -43,7 +43,7 @@ const problemPoints = [
   },
   {
     title: 'Manual Coordination',
-    text: 'CDC members need a cleaner way to create, update, and submit information without repeating work across different channels.'
+    text: 'CDS members need a cleaner way to create, update, and submit information without repeating work across different channels.'
   },
   {
     title: 'Invisible Approvals',
@@ -64,10 +64,10 @@ const roleCards = [
     ]
   },
   {
-    title: 'CDC Members',
+    title: 'CDS Members',
     icon: <GroupsIcon />,
     accent: '#28A745',
-    summary: 'CDC members use HireHub to manage the operational side of drives and meeting information.',
+    summary: 'CDS members use HireHub to manage the operational side of drives and meeting information.',
     items: [
       'Use streamlined CRUD controls.',
       'Submit updates instantly for approval.',
@@ -75,10 +75,10 @@ const roleCards = [
     ]
   },
   {
-    title: 'CDC Directors',
+    title: 'CDS Directors',
     icon: <AdminIcon />,
     accent: '#D97706',
-    summary: 'CDC directors use HireHub to oversee approvals, compare changes, and preserve accountability.',
+    summary: 'CDS directors use HireHub to oversee approvals, compare changes, and preserve accountability.',
     items: [
       'Review pending requests in one workspace.',
       'Compare old vs new values in dialogs.',
@@ -95,7 +95,7 @@ const featureCards = [
   },
   {
     title: 'Accountability Trails',
-    text: 'Rejection reasons stay visible to CDC members so decisions are not hidden.',
+    text: 'Rejection reasons stay visible to CDS members so decisions are not hidden.',
     icon: <VisibilityIcon />
   },
   {
@@ -193,7 +193,7 @@ const HomePage = () => {
                   Campus Placements, Unified.
                 </Typography>
                 <Typography variant="h6" sx={{ maxWidth: 780, color: alpha('#fff', 0.92), lineHeight: 1.7 }}>
-                  One platform for placement discovery, coordination, approval, and trust. HireHub explains the value of the entire placement journey before anyone logs in, so students, CDC members, and directors understand exactly where the system fits.
+                  One platform for placement discovery, coordination, approval, and trust. HireHub explains the value of the entire placement journey before anyone logs in, so students, CDS members, and directors understand exactly where the system fits.
                 </Typography>
 
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -232,7 +232,7 @@ const HomePage = () => {
                 </Stack>
 
                 <Stack direction="row" spacing={1.1} useFlexGap flexWrap="wrap">
-                  {['Students', 'CDC Members', 'CDC Directors'].map((label) => (
+                  {['Students', 'CDS Members', 'CDS Directors'].map((label) => (
                     <Chip
                       key={label}
                       label={label}
@@ -307,7 +307,7 @@ const HomePage = () => {
 
                   {[
                     { title: 'Student view', text: 'Discover drives, read meetings, and stay aligned with updates.', color: '#4F8DF7' },
-                    { title: 'CDC member view', text: 'Create, edit, submit, and respond through a focused workflow.', color: '#22C55E' },
+                    { title: 'CDS member view', text: 'Create, edit, submit, and respond through a focused workflow.', color: '#22C55E' },
                     { title: 'Director view', text: 'Review delta changes, approve fast, and keep accountability visible.', color: '#F59E0B' }
                   ].map((row) => (
                     <Box key={row.title} sx={{ display: 'flex', gap: 1.5, p: 1.6, borderRadius: 3, border: surfaceBorder, bgcolor: alpha(theme.palette.background.paper, theme.palette.mode === 'dark' ? 0.12 : 0.8) }}>
@@ -459,7 +459,7 @@ const HomePage = () => {
                       {
                         step: '2',
                         title: 'Coordination',
-                        text: storyMode === 'before' ? 'Manual check-ins and duplicated work.' : 'CDC updates are created and submitted cleanly.',
+                        text: storyMode === 'before' ? 'Manual check-ins and duplicated work.' : 'CDS updates are created and submitted cleanly.',
                         color: theme.palette.mode === 'dark' ? '#34D399' : '#16A34A'
                       },
                       {
@@ -497,7 +497,7 @@ const HomePage = () => {
                       Scenario example
                     </Typography>
                     <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
-                      Before HireHub, a student could not quickly see what was happening, a CDC member had to coordinate manually, and the director had little review context. After HireHub, the same chain becomes visible, structured, and accountable.
+                      Before HireHub, a student could not quickly see what was happening, a CDS member had to coordinate manually, and the director had little review context. After HireHub, the same chain becomes visible, structured, and accountable.
                     </Typography>
                   </Box>
                 </Stack>
@@ -515,7 +515,7 @@ const HomePage = () => {
               How HireHub adapts to each role.
             </Typography>
             <Typography color="text.secondary" sx={{ maxWidth: 840, lineHeight: 1.8 }}>
-              The homepage should show that the same system behaves differently depending on who opens it: students, CDC members, and directors each get a different depth of information and action.
+              The homepage should show that the same system behaves differently depending on who opens it: students, CDS members, and directors each get a different depth of information and action.
             </Typography>
           </Stack>
 

@@ -4,7 +4,7 @@ export const getRoleRedirectPath = (role) => {
     cdc_member: '/cdc/jobs',
     cdc_director: '/director/drives',
     hod: '/hod/dashboard',
-    counselor: '/counselor/dashboard',
+    counselor: '/counselor/approvals',
     parent: '/parent/dashboard',
     alumni: '/alumni/dashboard'
   };

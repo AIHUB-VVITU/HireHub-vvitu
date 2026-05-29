@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 
 import DashboardHome from "./dashboard/DashboardHome";
 import ActiveDrives from "./dashboard/ActiveDrives";
+import StudentOnboarding from "./onboarding/StudentOnboarding";
 import ProfileView from "./profile/ProfileView";
 import MyApplications from "./applications/MyApplications";
 import DriveDetail from "../DriveDetail";
@@ -12,6 +13,7 @@ import TrainingAndLearning from "./TrainingAndLearning";
 export default function StudentRoutes() {
   return (
     <Routes>
+      <Route path="onboarding" element={<StudentOnboarding />} />
       <Route index element={<Navigate to="drives" replace />} />
       <Route path="drives" element={<ActiveDrives />} />
       <Route path="drives/:id" element={<DriveDetail />} />

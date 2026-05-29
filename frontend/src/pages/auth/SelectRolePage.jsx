@@ -43,8 +43,8 @@ const SelectRolePage = () => {
       gradient: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`
     },
     {
-      id: 'cdc',
-      title: 'CDC Member',
+      id: 'cds',
+      title: 'CDS Member',
       icon: BusinessCenterIcon,
       shortDescription: 'Manage drives, review applications, and coordinate recruitment',
       loginPath: '/cdc/login',
@@ -54,13 +54,23 @@ const SelectRolePage = () => {
     },
     {
       id: 'director',
-      title: 'CDC Director',
+      title: 'CDS Director',
       icon: AdminIcon,
       shortDescription: 'Oversee operations, analyze performance, and manage strategy',
       loginPath: '/director/login',
       signupPath: '/director/signup',
       color: theme.palette.error.main,
       gradient: `linear-gradient(135deg, ${theme.palette.error.light} 0%, ${theme.palette.error.dark} 100%)`
+    },
+    {
+      id: 'counselor',
+      title: 'Counselor',
+      icon: PsychologyIcon,
+      shortDescription: 'Track assigned students, counseling sessions, and placement readiness',
+      loginPath: '/counselor/login',
+      signupPath: '/counselor/signup',
+      color: theme.palette.secondary.main,
+      gradient: `linear-gradient(135deg, ${theme.palette.secondary.light} 0%, ${theme.palette.secondary.dark} 100%)`
     }
   ];
 
@@ -207,7 +217,7 @@ const SelectRolePage = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       {/* Navbar */}
-      <Navbar onDrawerToggle={() => {}} onSearchOpen={() => {}} />
+      <Navbar onDrawerToggle={() => {}} />
 
       {/* Main Content - Scrollable between fixed header and footer */}
       <Box

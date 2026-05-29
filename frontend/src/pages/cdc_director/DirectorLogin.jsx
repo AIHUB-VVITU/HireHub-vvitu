@@ -99,7 +99,7 @@ const DirectorLogin = () => {
             sx={{ height: 70, mb: 2 }}
           />
           <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
-            CDC Director Login
+            CDS Director Login
           </Typography>
           <Chip
             icon={<AdminIcon />}

@@ -3,8 +3,12 @@ Unified Configuration for HireHub
 Supports both Student and CDC modules
 """
 
+from pathlib import Path
 from pydantic_settings import BaseSettings
 from typing import List, Optional
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -48,6 +52,16 @@ class Settings(BaseSettings):
     MICROSOFT_AUTH_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/authorize"
     MICROSOFT_TOKEN_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
     MICROSOFT_USERINFO_URL: str = "https://graph.microsoft.com/oidc/userinfo"
+
+    # ========================================
+    # ONBOARDING CONTRACT CONFIGURATION
+    # ========================================
+    STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY: bool = True
+    COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY: bool = True
+    COUNSELOR_BRANCH_PASSKEYS_JSON: str = '{"CSM":"HIREHUBCSM2026"}'
+    VVIT_COLLEGE_CODE_MAP_JSON: str = '{"BQ":"VVIT"}'
+    VVIT_STUDENT_TYPE_MAP_JSON: str = '{"1A":"regular","5A":"lateral"}'
+    VVIT_BRANCH_CODE_MAP_JSON: str = '{"01":{"programCode":"CIV","branchName":"Civil Engineering"},"02":{"programCode":"EEE","branchName":"Electrical and Electronics Engineering"},"03":{"programCode":"MEC","branchName":"Mechanical Engineering"},"04":{"programCode":"ECE","branchName":"Electronics and Communication Engineering"},"05":{"programCode":"CSE","branchName":"Computer Science and Engineering"},"12":{"programCode":"INF","branchName":"Information Technology"},"42":{"programCode":"CSM","branchName":"CSE (Artificial Intelligence & Machine Learning)"},"43":{"programCode":"CAI","branchName":"CSE (Artificial Intelligence)"},"44":{"programCode":"CAD","branchName":"CSE (AI & Data Science)"},"45":{"programCode":"CIC","branchName":"CSE (IoT & Cybersecurity including Blockchain)"},"49":{"programCode":"CSO","branchName":"CSE (Internet of Things)"}}'
     
     # ========================================
     # CORS CONFIGURATION
@@ -98,7 +112,7 @@ class Settings(BaseSettings):
     DATA_GOV_COLLEGE_RESOURCE_ID: Optional[str] = None
     
     class Config:
-        env_file = ".env"
+        env_file = str(PROJECT_ROOT / ".env")
         case_sensitive = True
         extra = "ignore"
 
@@ -128,3 +142,10 @@ MICROSOFT_CLIENT_SECRET = settings.MICROSOFT_CLIENT_SECRET
 MICROSOFT_AUTH_URL_TEMPLATE = settings.MICROSOFT_AUTH_URL_TEMPLATE
 MICROSOFT_TOKEN_URL_TEMPLATE = settings.MICROSOFT_TOKEN_URL_TEMPLATE
 MICROSOFT_USERINFO_URL = settings.MICROSOFT_USERINFO_URL
+
+STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY = settings.STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY
+COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY = settings.COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY
+COUNSELOR_BRANCH_PASSKEYS_JSON = settings.COUNSELOR_BRANCH_PASSKEYS_JSON
+VVIT_COLLEGE_CODE_MAP_JSON = settings.VVIT_COLLEGE_CODE_MAP_JSON
+VVIT_STUDENT_TYPE_MAP_JSON = settings.VVIT_STUDENT_TYPE_MAP_JSON
+VVIT_BRANCH_CODE_MAP_JSON = settings.VVIT_BRANCH_CODE_MAP_JSON

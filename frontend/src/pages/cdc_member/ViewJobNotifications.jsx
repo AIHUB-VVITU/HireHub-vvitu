@@ -68,6 +68,7 @@ import { useQuery } from '@tanstack/react-query';
 import queryService from '../../services/queryService';
 import CoordinatorQueryDialog from '../../components/drives/CoordinatorQueryDialog';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
 import {
   getAllNotifications,
@@ -92,6 +93,7 @@ import EmptyState from '../../components/common/EmptyState';
 
 const ViewJobNotifications = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const theme = useTheme();
   const [notifications, setNotifications] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1453,7 +1455,7 @@ const ViewJobNotifications = () => {
             <Button
               variant="contained"
               startIcon={<AddIcon />}
-              onClick={() => navigate('/cdc/create-job')}
+              onClick={() => navigate(user?.role === 'cdc_director' ? '/director/create-job' : '/cdc/create-job')}
               aria-label="Create new drive"
               sx={{
                 bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.9)' : 'rgba(255, 255, 255, 0.95)',

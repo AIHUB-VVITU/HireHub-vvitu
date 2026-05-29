@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Box,
   Typography,
   Paper,
   Button,
+  Alert,
   Grid,
   Avatar,
   Divider,
@@ -11,6 +13,7 @@ import {
   Stack,
   Link,
   IconButton,
+  Tooltip,
   useTheme
 } from '@mui/material';
 import {
@@ -33,13 +36,15 @@ import {
   Delete,
   OpenInNew,
   SupportAgent,
-  FamilyRestroom
+  FamilyRestroom,
+  InfoOutlined
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { studentService } from '../../../services/studentService';
 import { documentService } from '../../../services/documentService';
 import { driveService } from '../../../services/driveService';
 import toast from 'react-hot-toast';
+import { useAuth } from '../../../context/AuthContext';
 
 // Import components
 import ProfileEdit from '../../../components/profile/ProfileEdit';
@@ -132,6 +137,8 @@ const ProfileView = () => {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [resumeDialogOpen, setResumeDialogOpen] = useState(false);
   const [photoDialogOpen, setPhotoDialogOpen] = useState(false);
+  const { updateUser } = useAuth();
+  const navigate = useNavigate();
 
   const queryClient = useQueryClient();
 
@@ -163,15 +170,44 @@ const ProfileView = () => {
   // Update profile mutation
   const updateMutation = useMutation({
     mutationFn: studentService.updateProfile,
-    onSuccess: () => {
-      queryClient.invalidateQueries(['student-profile']);
-      toast.success('Profile updated successfully');
-      setEditDialogOpen(false);
-    },
     onError: () => {
       toast.error('Failed to update profile');
     },
   });
+
+  const submitForVerificationMutation = useMutation({
+    mutationFn: studentService.submitForVerification,
+    onError: () => {
+      toast.error('Failed to submit profile for verification');
+    },
+    onSuccess: () => {
+      // Update local auth state so UI reflects pending verification immediately
+      updateUser({
+        onboardingStatus: 'pending_profile_verification',
+        isOnboardingComplete: false,
+        isActive: false,
+        lastPersonalDataRejection: null,
+      });
+      // Refresh profile data
+      queryClient.invalidateQueries(['student-profile']);
+      toast.success('Your details have been submitted to your counselor for verification.');
+      // Redirect to the unified pending approval page so the user sees the same flow
+      navigate('/pending-approval');
+    }
+  });
+
+  const handleProfileSave = async (data) => {
+    await updateMutation.mutateAsync(data);
+    await submitForVerificationMutation.mutateAsync();
+    updateUser({
+      onboardingStatus: 'pending_profile_verification',
+      isOnboardingComplete: false,
+      isActive: false,
+    });
+    await queryClient.invalidateQueries(['student-profile']);
+    toast.success('Your details have been submitted to your counselor for verification. Please wait for their review.');
+    setEditDialogOpen(false);
+  };
 
   // Upload resume mutation
   const uploadResumeMutation = useMutation({
@@ -451,19 +487,118 @@ const ProfileView = () => {
 
   if (isLoading) return <Loading />;
 
-  const profileStrengthPercent = student?.profileStrength?.maxScore
-    ? Math.round((student.profileStrength.score / student.profileStrength.maxScore) * 100)
-    : 0;
-  const profileBreakdown = student?.profileStrength?.breakdown || {};
-  const profileMetricConfig = [
-    { key: 'profileCompletion', label: 'Profile', max: 30 },
-    { key: 'skills', label: 'Skills', max: 15 },
-    { key: 'projects', label: 'Projects', max: 25 },
-    { key: 'experience', label: 'Experience', max: 15 },
-    { key: 'education', label: 'Education', max: 10 },
-    { key: 'certifications', label: 'Certifications', max: 10 },
-    { key: 'socialPresence', label: 'Social', max: 5 },
+  const profileCompletion = student?.profileCompletion || {};
+  const profileCompletionPercent = Number(profileCompletion?.completionPercentage || 0);
+  const completionCategories = profileCompletion?.categories || {};
+  const completionMissingFields = Array.isArray(profileCompletion?.missingFields) ? profileCompletion.missingFields : [];
+  const completionMissingFieldDetails = Array.isArray(profileCompletion?.missingFieldDetails) ? profileCompletion.missingFieldDetails : [];
+  const hasExperience = Array.isArray(student?.experience) && student.experience.length > 0;
+  const studentOnboardingStatus = String(student?.onboardingStatus || '').toLowerCase();
+  const isProfileReadyForSubmission = profileCompletionPercent >= 100 && completionMissingFieldDetails.length === 0;
+  const isVerificationPending = studentOnboardingStatus === 'pending_profile_verification';
+  // Allow submission when profile is fully complete (100%).
+  // If the student was previously rejected for personal data, allow resubmission even
+  // while the onboardingStatus is `pending_profile_verification`.
+  const canSubmitForVerification = isProfileReadyForSubmission && (!isVerificationPending || Boolean(student?.lastPersonalDataRejection));
+  const isSubmitBlockedByProfile = !isProfileReadyForSubmission && !isVerificationPending;
+  const submitButtonLabel = isVerificationPending
+    ? 'Submitted to Counselor'
+    : (student?.lastPersonalDataRejection ? 'Resubmit Profile' : 'Submit for Verification');
+  const submitButtonTooltip = isVerificationPending
+    ? 'Your details are already with your counselor for verification.'
+    : isSubmitBlockedByProfile
+      ? `Please complete these required fields before submitting: ${completionMissingFieldDetails.map((field) => field.label).join(', ') || completionMissingFields.join(', ') || 'the remaining required fields'}`
+      : 'Submit your completed profile to your counselor for verification.';
+
+  const sectionIndicators = [
+    { key: 'personal', label: 'Personal', completed: !!completionCategories.personal?.completed },
+    { key: 'academic', label: 'Academic', completed: !!completionCategories.academic?.completed },
+    { key: 'skillsProjects', label: 'Skills & Projects', completed: !!completionCategories.skillsProjects?.completed },
+    { key: 'documents', label: 'Documents', completed: !!completionCategories.documents?.completed },
+    { key: 'education', label: 'Education', completed: !!completionCategories.education?.completed },
+    { key: 'optional', label: 'Optional Info', completed: !!completionCategories.optional?.completed },
   ];
+
+  const completionTooltipContent = (
+    <Box sx={{ maxWidth: 320, p: 0.5 }}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.75 }}>
+        Profile completion details
+      </Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700, color: '#fff', mb: 0.5 }}>
+        {profileCompletionPercent}% complete
+      </Typography>
+      <Typography variant="caption" sx={{ display: 'block', mb: 1, color: 'rgba(255,255,255,0.85)' }}>
+        Required sections must be done before full access is unlocked. Optional fields improve your profile but do not block completion.
+      </Typography>
+      <Chip
+        label={isProfileReadyForSubmission ? 'Ready to submit' : `Not ready to submit${profileCompletionPercent < 100 ? ` - ${100 - profileCompletionPercent}% left` : ''}`}
+        size="small"
+        color={isProfileReadyForSubmission ? 'success' : 'warning'}
+        variant={isProfileReadyForSubmission ? 'filled' : 'outlined'}
+        sx={{ mb: 1.1, height: 22, color: isProfileReadyForSubmission ? '#0F172A' : '#fff', borderColor: 'rgba(255,255,255,0.35)' }}
+      />
+      <Stack spacing={1} sx={{ mb: 1 }}>
+        {sectionIndicators.map((section) => (
+          <Box key={section.key} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
+            <Typography variant="body2" sx={{ color: '#fff' }}>
+              {section.label}
+            </Typography>
+            <Chip
+              label={section.completed ? 'Done' : 'Pending'}
+              size="small"
+              color={section.completed ? 'success' : 'warning'}
+              variant={section.completed ? 'filled' : 'outlined'}
+              sx={{ height: 22, color: section.completed ? '#0F172A' : '#fff', borderColor: 'rgba(255,255,255,0.35)' }}
+            />
+          </Box>
+        ))}
+      </Stack>
+      <Typography variant="caption" sx={{ display: 'block', mb: 0.75, color: 'rgba(255,255,255,0.85)' }}>
+        {completionMissingFieldDetails.length > 0 ? 'Still incomplete:' : completionMissingFields.length > 0 ? 'Still incomplete:' : 'All required fields are complete.'}
+      </Typography>
+      {completionMissingFieldDetails.length > 0 ? (
+        <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+          {completionMissingFieldDetails.map((field) => (
+            <Chip
+              key={field.key}
+              label={`${field.section === 'personal' ? 'Personal' : field.section === 'academic' ? 'Academic' : field.section === 'skillsProjects' ? 'Skills & Projects' : field.section === 'documents' ? 'Documents' : 'Other'}: ${field.label}`}
+              size="small"
+              variant="outlined"
+              sx={{ height: 22, color: '#fff', borderColor: 'rgba(255,255,255,0.35)' }}
+            />
+          ))}
+        </Stack>
+      ) : completionMissingFields.length > 0 ? (
+        <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+          {completionMissingFields.map((field) => (
+            <Chip
+              key={field}
+              label={field}
+              size="small"
+              variant="outlined"
+              sx={{ height: 22, color: '#fff', borderColor: 'rgba(255,255,255,0.35)' }}
+            />
+          ))}
+        </Stack>
+      ) : null}
+
+      <Divider sx={{ my: 1.25, borderColor: 'rgba(255,255,255,0.12)' }} />
+      <Typography variant="caption" sx={{ display: 'block', mb: 0.75, color: 'rgba(255,255,255,0.85)' }}>
+        Optional recommendation:
+      </Typography>
+      <Chip
+        label={hasExperience ? 'Internships / Experience added' : 'Add internships / experience to strengthen your profile'}
+        size="small"
+        color={hasExperience ? 'success' : 'warning'}
+        variant={hasExperience ? 'filled' : 'outlined'}
+        sx={{
+          height: 22,
+          color: hasExperience ? '#0F172A' : '#fff',
+          borderColor: 'rgba(255,255,255,0.35)',
+        }}
+      />
+    </Box>
+  );
 
   const hasCounselorDetails = Boolean(
     student?.counselorDetails &&
@@ -535,7 +670,31 @@ const ProfileView = () => {
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                   <Chip label={`CGPA: ${student?.cgpa || 'N/A'}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
                   <Chip label={`Backlogs: ${student?.backlogs || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-                  <Chip label={`Profile Completion: ${profileStrengthPercent}%`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                  <Tooltip
+                    title={completionTooltipContent}
+                    arrow
+                    placement="bottom-start"
+                    enterTouchDelay={0}
+                    leaveTouchDelay={3000}
+                    componentsProps={{
+                      tooltip: {
+                        sx: {
+                          bgcolor: '#111827',
+                          color: '#fff',
+                          border: '1px solid rgba(255,255,255,0.12)',
+                          boxShadow: '0 16px 40px rgba(15, 23, 42, 0.35)',
+                        }
+                      },
+                      arrow: {
+                        sx: { color: '#111827' }
+                      }
+                    }}
+                  >
+                    <Stack direction="row" spacing={0.5} alignItems="center" sx={{ bgcolor: 'rgba(255,255,255,0.18)', borderRadius: 999, px: 1, py: 0.35 }}>
+                      <Chip label={`Profile Completion: ${profileCompletionPercent}%`} size="small" sx={{ bgcolor: 'transparent', color: '#fff', px: 0, '& .MuiChip-label': { px: 0 } }} />
+                      <InfoOutlined sx={{ fontSize: 18, color: '#fff' }} />
+                    </Stack>
+                  </Tooltip>
                 </Stack>
               </Box>
             </Box>
@@ -558,6 +717,30 @@ const ProfileView = () => {
               >
                 Edit Profile
               </Button>
+
+              <Tooltip
+                title={submitButtonTooltip}
+                arrow
+                placement="bottom"
+                enterTouchDelay={0}
+                leaveTouchDelay={3000}
+              >
+                <span>
+                  <Button
+                    variant={isVerificationPending ? 'outlined' : 'contained'}
+                    color="secondary"
+                    onClick={() => submitForVerificationMutation.mutate()}
+                    disabled={!canSubmitForVerification || isVerificationPending}
+                    sx={{
+                      textTransform: 'none',
+                      fontWeight: 700,
+                      ml: 1,
+                    }}
+                  >
+                    {submitButtonLabel}
+                  </Button>
+                </span>
+              </Tooltip>
 
               <Button
                 variant="outlined"
@@ -591,6 +774,22 @@ const ProfileView = () => {
                 </Button>
               )}
             </Stack>
+
+            {isVerificationPending && (
+              <Alert
+                severity="info"
+                icon={<InfoOutlined fontSize="inherit" />}
+                sx={{
+                  mt: 2,
+                  bgcolor: 'rgba(255,255,255,0.12)',
+                  color: '#fff',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  '& .MuiAlert-icon': { color: '#fff' },
+                }}
+              >
+                Your details have been sent for counselor verification. You can wait here until the counselor reviews them, and they will appear in My Approvals under Personal Data Verification.
+              </Alert>
+            )}
           </Box>
         </Box>
       </Box>
@@ -957,8 +1156,8 @@ const ProfileView = () => {
         open={editDialogOpen}
         onClose={() => setEditDialogOpen(false)}
         profile={student}
-        onSave={updateMutation.mutate}
-        isLoading={updateMutation.isPending}
+        onSave={handleProfileSave}
+        isLoading={updateMutation.isPending || submitForVerificationMutation.isPending}
       />
 
       <ResumeUpload
