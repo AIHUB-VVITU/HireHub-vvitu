@@ -3,6 +3,7 @@ from ..models.director import DirectorLogin, DirectorCreate, DirectorResponse, T
 from shared.middleware.auth import require_cdc_director
 from shared.core.database import users
 from shared.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
+from shared.core.onboarding_contract import CDC_ONBOARDING_STATUS, get_cdc_onboarding_passkey, get_cdc_onboarding_team_name
 from bson import ObjectId
 from datetime import datetime, timedelta
 from jose import jwt
@@ -85,6 +86,10 @@ def login(credentials: DirectorLogin):
         role="cdc_director",
         department=user.get("department", "Career Development Cell"),
         phone=user.get("phone"),
+        profilePicture=user.get("profilePicture"),
+        onboardingStatus=user.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
+        isOnboardingComplete=bool(user.get("isOnboardingComplete", False)),
+        isActive=bool(user.get("isActive", False)),
         createdAt=user.get("createdAt", datetime.utcnow())
     )
     
@@ -150,6 +155,10 @@ def signup(director_data: DirectorCreate):
         role="cdc_director",
         department=director_data.department,
         phone=director_data.phone,
+        profilePicture=None,
+        onboardingStatus=CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"],
+        isOnboardingComplete=False,
+        isActive=False,
         createdAt=director_doc["createdAt"]
     )
 
@@ -183,6 +192,10 @@ def get_current_director(current_user: dict = Depends(require_cdc_director)):
         role="cdc_director",
         department=director.get("department", "Career Development Cell"),
         phone=director.get("phone"),
+        profilePicture=director.get("profilePicture"),
+        onboardingStatus=director.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
+        isOnboardingComplete=bool(director.get("isOnboardingComplete", False)),
+        isActive=bool(director.get("isActive", False)),
         createdAt=director.get("createdAt", datetime.utcnow())
     )
 
@@ -198,4 +211,80 @@ def logout(current_user: dict = Depends(require_cdc_director)):
     return {
         "success": True,
         "message": "Logged out successfully"
+    }
+
+
+@router.get("/onboarding/status")
+def get_onboarding_status(current_user: dict = Depends(require_cdc_director)):
+    director = users.find_one({"email": current_user.get("email"), "role": "cdc_director"})
+    if not director:
+        raise HTTPException(status_code=404, detail="Director not found")
+
+    return {
+        "success": True,
+        "email": director.get("email"),
+        "name": director.get("name"),
+        "title": director.get("title"),
+        "designation": director.get("designation"),
+        "department": director.get("department"),
+        "phone": director.get("phone"),
+        "profilePicture": director.get("profilePicture"),
+        "onboardingStatus": director.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
+        "isOnboardingComplete": bool(director.get("isOnboardingComplete", False)),
+        "isActive": bool(director.get("isActive", False)),
+    }
+
+
+@router.post("/onboarding/resolve-passkey")
+def resolve_passkey(data: dict, current_user: dict = Depends(require_cdc_director)):
+    passkey = str(data.get("passkey") or "").strip()
+    if passkey != get_cdc_onboarding_passkey():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid onboarding passkey")
+
+    return {
+        "success": True,
+        "team": get_cdc_onboarding_team_name(),
+    }
+
+
+@router.post("/onboarding/complete")
+def complete_onboarding(data: dict, current_user: dict = Depends(require_cdc_director)):
+    passkey = str(data.get("passkey") or "").strip()
+    if passkey != get_cdc_onboarding_passkey():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid onboarding passkey")
+
+    now = datetime.utcnow()
+    updates = {
+        "name": str(data.get("name") or current_user.get("name") or "").strip(),
+        "title": str(data.get("title") or "").strip(),
+        "designation": str(data.get("designation") or "").strip(),
+        "phone": str(data.get("phone") or "").strip(),
+        "department": get_cdc_onboarding_team_name(),
+        "onboardingStatus": CDC_ONBOARDING_STATUS["ACTIVE"],
+        "isOnboardingComplete": True,
+        "isActive": True,
+        "updatedAt": now,
+        "onboardingCompletedAt": now,
+    }
+    if data.get("profilePicture"):
+        updates["profilePicture"] = data.get("profilePicture")
+
+    users.update_one({"email": current_user.get("email"), "role": "cdc_director"}, {"$set": updates})
+    updated = users.find_one({"email": current_user.get("email"), "role": "cdc_director"})
+
+    return {
+        "success": True,
+        "message": "CDC director onboarding completed",
+        "user": {
+            "email": updated.get("email"),
+            "name": updated.get("name"),
+            "title": updated.get("title"),
+            "designation": updated.get("designation"),
+            "phone": updated.get("phone"),
+            "department": updated.get("department"),
+            "profilePicture": updated.get("profilePicture"),
+            "onboardingStatus": updated.get("onboardingStatus"),
+            "isOnboardingComplete": updated.get("isOnboardingComplete"),
+            "isActive": updated.get("isActive"),
+        }
     }

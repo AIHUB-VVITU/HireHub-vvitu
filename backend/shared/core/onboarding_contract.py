@@ -17,6 +17,9 @@ import re
 from typing import Any, Dict
 
 from shared.core.config import (
+    CDC_ONBOARDING_PASSKEY,
+    CDC_ONBOARDING_TEAM_NAME,
+    CDC_ONBOARDING_REQUIRE_GOOGLE_ONLY,
     COUNSELOR_BRANCH_PASSKEYS_JSON,
     COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY,
     STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY,
@@ -44,6 +47,13 @@ COUNSELOR_ONBOARDING_STATUS = {
 }
 
 
+# CDC onboarding lifecycle states.
+CDC_ONBOARDING_STATUS = {
+    "PENDING_PASSKEY_CONFIRMATION": "pending_passkey_confirmation",
+    "ACTIVE": "active",
+}
+
+
 # Approval tabs on counselor approvals page.
 COUNSELOR_APPROVAL_TABS = {
     "STUDENT_LOGIN": "student_login_approvals",
@@ -59,6 +69,7 @@ MANDATORY_REJECTION_REASON = True
 ONBOARDING_AUTH_POLICY = {
     "studentRequireOAuthOnly": STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY,
     "counselorRequireOAuthOnly": COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY,
+    "cdcRequireGoogleOnly": CDC_ONBOARDING_REQUIRE_GOOGLE_ONLY,
 }
 
 
@@ -75,6 +86,16 @@ def _load_json_config(raw_value: str, fallback: Dict[str, Any]) -> Dict[str, Any
 def get_counselor_branch_passkeys() -> Dict[str, str]:
     """Returns branch->passkey mapping from secure env config."""
     return _load_json_config(COUNSELOR_BRANCH_PASSKEYS_JSON, {"CSM": "HIREHUBCSM2026"})
+
+
+def get_cdc_onboarding_passkey() -> str:
+    """Returns the shared CDC onboarding passkey."""
+    return CDC_ONBOARDING_PASSKEY
+
+
+def get_cdc_onboarding_team_name() -> str:
+    """Returns the shared CDC team name used after passkey confirmation."""
+    return CDC_ONBOARDING_TEAM_NAME
 
 
 def get_vvit_college_code_map() -> Dict[str, str]:

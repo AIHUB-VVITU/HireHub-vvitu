@@ -22,6 +22,10 @@ import { useThemeContext } from '../../context/ThemeContext';
 import { studentService } from '../../services/studentService';
 import * as cdcService from '../../services/cdcService';
 import * as directorDashboardService from '../../services/directorDashboardService';
+import * as counselorService from '../../services/counselorService';
+import * as parentService from '../../services/parentService';
+import * as alumniService from '../../services/alumniService';
+import * as hodService from '../../services/hodService';
 import NotificationBell from '../notifications/NotificationBell';
 
 const Navbar = ({ onDrawerToggle }) => {
@@ -54,8 +58,16 @@ const Navbar = ({ onDrawerToggle }) => {
         return '/cdc/profile';
       case 'cdc_director':
         return '/director/profile';
+      case 'counselor':
+        return '/counselor/profile';
+      case 'parent':
+        return '/parent/child-profile';
+      case 'alumni':
+        return '/alumni/profile';
+      case 'hod':
+        return '/hod/profile';
       default:
-        return '/student/profile';
+        return '/';
     }
   };
 
@@ -70,6 +82,16 @@ const Navbar = ({ onDrawerToggle }) => {
           return cdcService.getCDCProfile();
         case 'cdc_director':
           return directorDashboardService.getDirectorProfile();
+        case 'counselor':
+          return counselorService.getCounselorProfile();
+        case 'parent':
+          // Parent profile endpoints are not centralized; use stored session user info for avatar
+          return null;
+        case 'alumni':
+          return alumniService.getAlumniProfile();
+        case 'hod':
+          // HOD profile endpoint isn't available in service; fallback to session user info
+          return null;
         default:
           return null;
       }
@@ -149,18 +171,33 @@ const Navbar = ({ onDrawerToggle }) => {
                 <Tooltip title="Profile">
                   <IconButton onClick={handleProfileClick} color="inherit">
                     <Avatar
-                      src={profile?.profilePictureUrl || ''}
-                      alt={user.firstName}
+                      src={profile?.profilePictureUrl || profile?.profilePicture || profile?.profilePhoto || user?.profilePicture || ''}
+                      alt={user?.name || `${user?.firstName || ''} ${user?.lastName || ''}`}
                     >
-                      {!profile?.profilePictureUrl && <PersonIcon />}
+                      {/* Fallback initials */}
+                      {!(profile?.profilePictureUrl || profile?.profilePicture || profile?.profilePhoto || user?.profilePicture) && (
+                        <>
+                          {(user?.firstName || user?.lastName || user?.name) ?
+                            `${(user?.firstName || user?.name || '')?.[0] || ''}${(user?.lastName || '')?.[0] || ''}` :
+                            <PersonIcon />
+                          }
+                        </>
+                      )}
                     </Avatar>
                   </IconButton>
                 </Tooltip>
                 <Button
-                  color="inherit"
                   onClick={handleLogout}
                   startIcon={<LogoutIcon />}
-                  sx={{ ml: 1, display: { xs: 'none', md: 'flex' } }}
+                  sx={{
+                    ml: 1,
+                    display: { xs: 'none', md: 'flex' },
+                    bgcolor: 'error.main',
+                    color: '#fff',
+                    textTransform: 'none',
+                    fontWeight: 700,
+                    '&:hover': { bgcolor: 'error.dark' }
+                  }}
                 >
                   Logout
                 </Button>

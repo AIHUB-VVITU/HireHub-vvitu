@@ -20,6 +20,7 @@ import CDCLogin from './pages/cdc_member/CDCLogin';
 import CDCSignup from './pages/cdc_member/CDCSignup';
 import DirectorLogin from './pages/cdc_director/DirectorLogin';
 import DirectorSignup from './pages/cdc_director/DirectorSignup';
+import CDCOnboarding from './pages/cdc/CDCOnboarding';
 import HodLogin from './pages/hod/Login';
 import HodSignup from './pages/hod/Signup';
 import CounselorLogin from './pages/counselor/Login';
@@ -93,9 +94,17 @@ const PublicRoute = ({ children }) => {
       return <Navigate to="/student/drives" replace />;
     }
     if (role === 'cdc_member') {
+      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+      if (onboardingStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive) {
+        return <Navigate to="/cdc/onboarding" replace />;
+      }
       return <Navigate to="/cdc/jobs" replace />;
     }
     if (role === 'cdc_director') {
+      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+      if (onboardingStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive) {
+        return <Navigate to="/cdc/onboarding" replace />;
+      }
       return <Navigate to="/director/drives" replace />;
     }
     if (role === 'counselor') {
@@ -208,6 +217,7 @@ function App() {
                     </ProtectedRoute>
                   }
                 >
+                  <Route path="onboarding" element={<CDCOnboarding />} />
                   <Route path="*" element={<CdcRoutes />} />
                 </Route>
 
@@ -219,6 +229,7 @@ function App() {
                     </ProtectedRoute>
                   }
                 >
+                  <Route path="onboarding" element={<CDCOnboarding />} />
                   <Route path="*" element={<CdcRoutes />} />
                 </Route>
 

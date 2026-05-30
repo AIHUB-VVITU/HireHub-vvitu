@@ -967,7 +967,7 @@ const Approvals = () => {
           <Box
             sx={{
               width: '100%',
-              maxWidth: 1220,
+              maxWidth: 1500,
               height: '100%',
               display: 'flex',
               flexDirection: 'column',
@@ -981,7 +981,6 @@ const Approvals = () => {
                 px: { xs: 2, md: 2.5 },
                 py: 1.5,
                 borderRadius: 3,
-                width: '100%',
                 bgcolor: 'rgba(15, 23, 42, 0.96)',
                 color: '#fff',
                 border: '1px solid rgba(255,255,255,0.08)',
@@ -1018,14 +1017,13 @@ const Approvals = () => {
                 display: 'flex',
                 justifyContent: 'center',
                 alignItems: 'flex-start',
-                width: '100%',
               }}
             >
               <Paper
                 variant="outlined"
                 sx={{
                   width: '100%',
-                  maxWidth: 1180,
+                  maxWidth: 1100,
                   bgcolor: '#fff',
                   borderRadius: 4,
                   overflow: 'hidden',
@@ -1033,7 +1031,7 @@ const Approvals = () => {
                   borderColor: 'rgba(148,163,184,0.38)',
                 }}
               >
-                <Box sx={{ width: '100%', height: { xs: '72vh', md: '74vh' }, bgcolor: '#fff' }}>
+                <Box sx={{ width: '100%', height: { xs: '70vh', md: '72vh' }, bgcolor: '#fff' }}>
                   <Box
                     component="iframe"
                     title="Student summary preview"
@@ -1049,7 +1047,6 @@ const Approvals = () => {
               sx={{
                 p: { xs: 1.75, md: 2 },
                 borderRadius: 3,
-                width: '100%',
                 bgcolor: 'background.paper',
                 borderColor: 'divider',
                 display: 'grid',
@@ -1066,11 +1063,10 @@ const Approvals = () => {
                   minRows={4}
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
-                  sx={{ bgcolor: '#fff' }}
                 />
               </Box>
 
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} justifyContent="flex-end" sx={{ width: '100%' }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} justifyContent="flex-end">
                 <Button onClick={closeSummaryDialog} disabled={actionLoading} variant="outlined">
                   Close
                 </Button>

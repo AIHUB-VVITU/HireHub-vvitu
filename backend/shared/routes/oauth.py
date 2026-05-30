@@ -34,6 +34,7 @@ from shared.core.config import (
     SECRET_KEY,
 )
 from shared.core.onboarding_contract import (
+    CDC_ONBOARDING_STATUS,
     COUNSELOR_ONBOARDING_STATUS,
     ONBOARDING_AUTH_POLICY,
     STUDENT_ONBOARDING_STATUS,
@@ -180,6 +181,12 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
                 "isOnboardingComplete": existing_user.get("isOnboardingComplete", False),
                 "isActive": existing_user.get("isActive", False),
             }
+        if role in {"cdc_member", "cdc_director"}:
+            counselor_defaults = {
+                "onboardingStatus": existing_user.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
+                "isOnboardingComplete": existing_user.get("isOnboardingComplete", False),
+                "isActive": existing_user.get("isActive", False),
+            }
         if role == "student":
             student_defaults = {
                 "onboardingStatus": existing_user.get("onboardingStatus", STUDENT_ONBOARDING_STATUS["PENDING_LOGIN_APPROVAL"]),
@@ -246,6 +253,12 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
         if role == "counselor":
             user_doc.update({
                 "onboardingStatus": COUNSELOR_ONBOARDING_STATUS["DRAFT"],
+                "isOnboardingComplete": False,
+                "isActive": False,
+            })
+        if role in {"cdc_member", "cdc_director"}:
+            user_doc.update({
+                "onboardingStatus": CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"],
                 "isOnboardingComplete": False,
                 "isActive": False,
             })
@@ -326,6 +339,9 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
             "department": user_doc.get("department"),
             "childEmail": user_doc.get("childEmail"),
             "name": user_doc.get("name"),
+            "onboardingStatus": user_doc.get("onboardingStatus"),
+            "isOnboardingComplete": user_doc.get("isOnboardingComplete"),
+            "isActive": user_doc.get("isActive"),
         }
     )
 
@@ -347,6 +363,7 @@ def _upsert_oauth_user(provider: str, normalized_profile: dict[str, Any], role: 
             "childEmail": user_doc.get("childEmail"),
             "onboardingStatus": user_doc.get("onboardingStatus"),
             "isOnboardingComplete": user_doc.get("isOnboardingComplete"),
+            "isActive": user_doc.get("isActive"),
             "admissionYear": user_doc.get("admissionYear"),
             "passoutYear": user_doc.get("passoutYear"),
             "studentType": user_doc.get("studentType"),
@@ -392,6 +409,8 @@ def start_oauth(provider: str, role: str = Query("student"), mode: str = Query("
         raise HTTPException(status_code=403, detail="Student onboarding must use Microsoft OAuth")
     if ONBOARDING_AUTH_POLICY.get("counselorRequireOAuthOnly") and role == "counselor" and provider != "google":
         raise HTTPException(status_code=403, detail="Counselor onboarding must use Google OAuth")
+    if ONBOARDING_AUTH_POLICY.get("cdcRequireGoogleOnly") and role in {"cdc_member", "cdc_director"} and provider != "google":
+        raise HTTPException(status_code=403, detail="CDC onboarding must use Google OAuth")
 
     state = _sign_state({
         "provider": provider,
@@ -446,6 +465,8 @@ async def oauth_callback(provider: str, code: str | None = None, state: str | No
         raise HTTPException(status_code=403, detail="Student onboarding must use Microsoft OAuth")
     if ONBOARDING_AUTH_POLICY.get("counselorRequireOAuthOnly") and state_data.get("role") == "counselor" and provider != "google":
         raise HTTPException(status_code=403, detail="Counselor onboarding must use Google OAuth")
+    if ONBOARDING_AUTH_POLICY.get("cdcRequireGoogleOnly") and state_data.get("role") in {"cdc_member", "cdc_director"} and provider != "google":
+        raise HTTPException(status_code=403, detail="CDC onboarding must use Google OAuth")
 
     endpoints = _provider_endpoints(provider)
     if not endpoints["client_secret"]:

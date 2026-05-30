@@ -48,6 +48,13 @@ const CDCLogin = () => {
       const res = await login(email, password, 'cdc_member');
 
       if (res.success) {
+        const onboardingStatus = String(res.user?.onboardingStatus || '').toLowerCase();
+        if (onboardingStatus === 'pending_passkey_confirmation' || !res.user?.isOnboardingComplete || !res.user?.isActive) {
+          toast.success('Please confirm your CDC account first.');
+          navigate('/cdc/onboarding', { replace: true });
+          return;
+        }
+
         toast.success(`Welcome back, ${res.user?.firstName || 'CDS Member'}!`);
         navigate(getRoleRedirectPath(res.user?.role || 'cdc_member'), { replace: true });
       }

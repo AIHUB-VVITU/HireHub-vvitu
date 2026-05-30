@@ -3,7 +3,7 @@ from datetime import datetime
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from shared.core.database import meeting_reads, meetings
+from shared.core.database import meeting_reads, meetings, notifications, users
 from shared.middleware.auth import get_current_user, require_cdc_director, require_cdc_member
 
 from ..models.meeting import MeetingCreate, MeetingDecision, MeetingUpdate
@@ -83,6 +83,28 @@ def _upsert_pending_state(existing, payload, current_user, action):
     return base
 
 
+def _create_notification(email: str, title: str, message: str, notification_type: str = "info", meta: dict | None = None):
+    notifications.insert_one({
+        "email": email,
+        "title": title,
+        "message": message,
+        "type": notification_type,
+        "isRead": False,
+        "createdAt": _now(),
+        "meta": meta or {},
+    })
+
+
+def _notify_cdc_directors(title: str, message: str, notification_type: str = "info", meta: dict | None = None):
+    _create_notification("cdc_directors", title, message, notification_type=notification_type, meta=meta)
+
+
+def _notify_meeting_creator(meeting_doc: dict, title: str, message: str, notification_type: str = "info", meta: dict | None = None):
+    creator_email = meeting_doc.get("createdBy")
+    if creator_email:
+      _create_notification(creator_email, title, message, notification_type=notification_type, meta=meta)
+
+
 @router.get("/me")
 def get_my_meetings(current_user: dict = Depends(require_cdc_member)):
     query = {"createdBy": current_user["email"]}
@@ -155,6 +177,12 @@ def create_meeting(meeting_data: MeetingCreate, current_user: dict = Depends(req
     )
     result = meetings.insert_one(doc)
     created = meetings.find_one({"_id": result.inserted_id})
+    _notify_cdc_directors(
+        "New meeting pending approval",
+        f"{current_user['email']} created {created.get('title') or 'a meeting'} and submitted it for approval.",
+        notification_type="warning",
+        meta={"action": "meeting_created", "meetingId": str(result.inserted_id)}
+    )
     return {"success": True, "message": "Meeting created and submitted for approval", "data": _normalize_meeting(created)}
 
 
@@ -232,6 +260,19 @@ def approve_meeting(meeting_id: str, current_user: dict = Depends(require_cdc_di
         },
     )
     updated = meetings.find_one({"_id": meeting_obj_id})
+    _notify_meeting_creator(
+        updated,
+        "Meeting approved",
+        f"Your meeting {updated.get('title') or 'meeting'} was approved by {current_user['email']}.",
+        notification_type="success",
+        meta={"action": "meeting_approved", "meetingId": str(meeting_obj_id)}
+    )
+    _notify_cdc_directors(
+        "Meeting approved",
+        f"{updated.get('title') or 'Meeting'} was approved by {current_user['email']}.",
+        notification_type="success",
+        meta={"action": "meeting_approved", "meetingId": str(meeting_obj_id)}
+    )
     return {"success": True, "message": "Meeting approved", "data": _normalize_meeting(updated)}
 
 
@@ -265,6 +306,13 @@ def reject_meeting(meeting_id: str, decision: MeetingDecision, current_user: dic
         },
     )
     updated = meetings.find_one({"_id": meeting_obj_id})
+    _notify_meeting_creator(
+        updated,
+        "Meeting rejected",
+        f"Your meeting {updated.get('title') or 'meeting'} was rejected: {decision.reason}",
+        notification_type="error",
+        meta={"action": "meeting_rejected", "meetingId": str(meeting_obj_id)}
+    )
     return {"success": True, "message": "Meeting rejected", "data": _normalize_meeting(updated)}
 
 

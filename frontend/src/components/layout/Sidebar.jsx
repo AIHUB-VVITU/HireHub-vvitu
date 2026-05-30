@@ -104,6 +104,12 @@ const CDC_NAVIGATION_ITEMS = [
     path: '/cdc/training-learning',
     icon: <PsychologyIcon />,
     section: 'main'
+  },
+  {
+    title: 'Profile',
+    path: '/cdc/profile',
+    icon: <PersonIcon />,
+    section: 'main'
   }
 ];
 
@@ -130,6 +136,12 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     icon: <EventIcon />,
     section: 'main',
     badge: true
+  },
+  {
+    title: 'Profile',
+    path: '/director/profile',
+    icon: <PersonIcon />,
+    section: 'main'
   }
 ];
 
@@ -401,49 +413,60 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
       if (!user?.role) return {};
 
       if (user.role === 'student') {
-        const [notificationCount, meetingCount] = await Promise.all([
-          notificationService.getUnreadCount(),
+        // Student drives page shows active drives and applied/eligible chips.
+        // Use active drives count to match the Drives page metrics.
+        const [activeDrivesResp, meetingCount] = await Promise.all([
+          driveService.getActiveDrives(),
           meetingService.getUnreadMeetingCount(),
         ]);
+        const activeDrives = Array.isArray(activeDrivesResp?.data) ? activeDrivesResp.data : (Array.isArray(activeDrivesResp) ? activeDrivesResp : []);
         return {
-          '/student/drives': notificationCount?.count || 0,
+          '/student/drives': activeDrives.length || 0,
           '/student/meeting-info': meetingCount?.count || 0,
         };
       }
 
       if (user.role === 'cdc_member') {
-        const response = await fetchClient('/api/cdc/notifications?limit=200');
-        const drives = response?.data?.notifications || [];
-        const pendingCount = drives.filter((drive) => {
-          const status = String(drive?.status || '').trim().toLowerCase();
-          return ['pending approval', 'rejected', 'inactive', 'closed'].includes(status);
-        }).length;
-        return {
-          '/cdc/jobs': pendingCount,
-        };
+        // Show active drives count for CDC members to match Jobs page metrics
+        try {
+          const dashboard = await cdcService.getCDCDashboard();
+          const active = dashboard?.stats?.activeDrives ?? 0;
+          return { '/cdc/jobs': active };
+        } catch (err) {
+          // Fallback to existing notifications endpoint
+          const response = await fetchClient('/api/cdc/notifications?limit=200');
+          const drives = response?.data?.notifications || [];
+          const pendingCount = drives.filter((drive) => {
+            const status = String(drive?.status || '').trim().toLowerCase();
+            return ['pending approval', 'rejected', 'inactive', 'closed'].includes(status);
+          }).length;
+          return { '/cdc/jobs': pendingCount };
+        }
       }
 
       if (user.role === 'cdc_director') {
-        const [pendingDrives, pendingMeetings] = await Promise.all([
+        const [pendingDrives, pendingMeetings, unreadNotifications] = await Promise.all([
           getPendingApprovals(),
           getPendingMeetings(),
+          notificationService.getUnreadCount(),
         ]);
         return {
           '/director/pending-approvals': (pendingDrives?.data || []).length,
-          '/director/meeting-approvals': (pendingMeetings?.data || []).length,
+          '/director/meeting-approvals': unreadNotifications?.count || (pendingMeetings?.data || []).length,
         };
       }
 
       if (user.role === 'counselor') {
+        // Sidebar should reflect the same counts shown on the 'My Counselees' page
         const [assignedStudentsResponse, dashboard] = await Promise.all([
           getAssignedStudents(),
           getCounselorDashboard(),
         ]);
-        const verifiedCounselees = Array.isArray(assignedStudentsResponse?.students)
+        const assigned = Array.isArray(assignedStudentsResponse?.students)
           ? assignedStudentsResponse.students.length
-          : assignedStudentsResponse?.total || 0;
+          : (assignedStudentsResponse?.total || 0);
         return {
-          '/counselor/students': verifiedCounselees,
+          '/counselor/students': assigned || 0,
           '/counselor/approvals': dashboard?.stats?.activeApplications || 0,
         };
       }

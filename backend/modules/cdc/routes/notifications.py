@@ -289,6 +289,70 @@ def notification_helper(notification: dict) -> dict:
     return drive_to_notification_response(notification)
 
 
+@router.post('/read-all')
+def mark_all_read(cdc_user=Depends(require_cdc_member)):
+    """Mark all CDC notifications as read for the current CDC member (personal notifications)."""
+    email = cdc_user.get('email')
+    # For CDC notifications stored in notifications collection with email field
+    notifications.update_many({'email': email, 'isRead': False}, {'$set': {'isRead': True}})
+    return {"message": "All CDC notifications marked as read"}
+
+
+def _serialize_notification_doc(notification_doc: dict) -> dict:
+    return {
+        "id": str(notification_doc.get("_id")),
+        "title": notification_doc.get("title", "Notification"),
+        "message": notification_doc.get("message", ""),
+        "type": notification_doc.get("type", "info"),
+        "isRead": notification_doc.get("isRead", False),
+        "createdAt": notification_doc.get("createdAt"),
+        "meta": notification_doc.get("meta", {}),
+    }
+
+
+def _director_notification_query(current_user: dict, unread_only: bool = False):
+    director_email = current_user.get("email")
+    query = {
+        "email": {"$in": [director_email, "cdc_directors"]},
+        "title": {"$exists": True},
+    }
+    if unread_only:
+        query["isRead"] = False
+    return query
+
+
+@router.get("/director")
+def list_director_notifications(current_user=Depends(require_cdc_director)):
+    cursor = notifications.find(_director_notification_query(current_user)).sort("createdAt", -1).limit(200)
+    return {"success": True, "data": {"notifications": [_serialize_notification_doc(doc) for doc in cursor]}}
+
+
+@router.get("/director/unread/count")
+def director_unread_count(current_user=Depends(require_cdc_director)):
+    count = notifications.count_documents(_director_notification_query(current_user, unread_only=True))
+    return {"success": True, "count": count}
+
+
+@router.post("/director/read-all")
+def director_mark_all_read(current_user=Depends(require_cdc_director)):
+    query = _director_notification_query(current_user, unread_only=True)
+    result = notifications.update_many(query, {"$set": {"isRead": True}})
+    return {"success": True, "message": f"Marked {result.modified_count} notifications as read"}
+
+
+@router.post("/director/{notification_id}/read")
+def director_mark_read(notification_id: str, current_user=Depends(require_cdc_director)):
+    notification = notifications.find_one({"_id": ObjectId(notification_id)})
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+
+    if notification.get("email") not in {current_user.get("email"), "cdc_directors"}:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    notifications.update_one({"_id": ObjectId(notification_id)}, {"$set": {"isRead": True}})
+    return {"success": True, "message": "Notification marked as read"}
+
+
 def create_student_notification(email: str, title: str, message: str, notification_type: str = "info", 
                                  category: str = "drive", related_id: str = None, action_url: str = None):
     """

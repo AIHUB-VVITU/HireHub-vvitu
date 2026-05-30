@@ -3,6 +3,7 @@ from ..models.cdc_member import CDCMemberLogin, CDCMemberCreate, CDCMemberRespon
 from shared.middleware.auth import require_cdc_member
 from shared.core.database import users, cdc_members
 from shared.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
+from shared.core.onboarding_contract import CDC_ONBOARDING_STATUS, get_cdc_onboarding_passkey, get_cdc_onboarding_team_name
 from bson import ObjectId
 from datetime import datetime, timedelta
 from jose import jwt
@@ -80,6 +81,10 @@ def login(credentials: CDCMemberLogin):
         department=user.get("department"),
         designation=user.get("designation"),
         phone=user.get("phone"),
+        profilePicture=user.get("profilePicture"),
+        onboardingStatus=user.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
+        isOnboardingComplete=bool(user.get("isOnboardingComplete", False)),
+        isActive=bool(user.get("isActive", False)),
         createdAt=user.get("createdAt", datetime.utcnow())
     )
 
@@ -169,6 +174,10 @@ def get_current_user_info(current_user: dict = Depends(require_cdc_member)):
         department=user.get("department"),
         designation=user.get("designation"),
         phone=user.get("phone"),
+        profilePicture=user.get("profilePicture"),
+        onboardingStatus=user.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
+        isOnboardingComplete=bool(user.get("isOnboardingComplete", False)),
+        isActive=bool(user.get("isActive", False)),
         createdAt=user.get("createdAt", datetime.utcnow())
     )
 
@@ -190,4 +199,80 @@ def refresh_token(current_user: dict = Depends(require_cdc_member)):
     return {
         "access_token": access_token,
         "token_type": "bearer"
+    }
+
+
+@router.get("/onboarding/status")
+def get_onboarding_status(current_user: dict = Depends(require_cdc_member)):
+    user = users.find_one({"email": current_user.get("email"), "role": "cdc_member"})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    return {
+        "success": True,
+        "email": user.get("email"),
+        "name": user.get("name"),
+        "title": user.get("title"),
+        "designation": user.get("designation"),
+        "department": user.get("department"),
+        "phone": user.get("phone"),
+        "profilePicture": user.get("profilePicture"),
+        "onboardingStatus": user.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
+        "isOnboardingComplete": bool(user.get("isOnboardingComplete", False)),
+        "isActive": bool(user.get("isActive", False)),
+    }
+
+
+@router.post("/onboarding/resolve-passkey")
+def resolve_passkey(data: dict, current_user: dict = Depends(require_cdc_member)):
+    passkey = str(data.get("passkey") or "").strip()
+    if passkey != get_cdc_onboarding_passkey():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid onboarding passkey")
+
+    return {
+        "success": True,
+        "team": get_cdc_onboarding_team_name(),
+    }
+
+
+@router.post("/onboarding/complete")
+def complete_onboarding(data: dict, current_user: dict = Depends(require_cdc_member)):
+    passkey = str(data.get("passkey") or "").strip()
+    if passkey != get_cdc_onboarding_passkey():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid onboarding passkey")
+
+    now = datetime.utcnow()
+    updates = {
+        "name": str(data.get("name") or current_user.get("name") or "").strip(),
+        "title": str(data.get("title") or "").strip(),
+        "designation": str(data.get("designation") or "").strip(),
+        "phone": str(data.get("phone") or "").strip(),
+        "department": get_cdc_onboarding_team_name(),
+        "onboardingStatus": CDC_ONBOARDING_STATUS["ACTIVE"],
+        "isOnboardingComplete": True,
+        "isActive": True,
+        "updatedAt": now,
+        "onboardingCompletedAt": now,
+    }
+    if data.get("profilePicture"):
+        updates["profilePicture"] = data.get("profilePicture")
+
+    users.update_one({"email": current_user.get("email"), "role": "cdc_member"}, {"$set": updates})
+    updated = users.find_one({"email": current_user.get("email"), "role": "cdc_member"})
+
+    return {
+        "success": True,
+        "message": "CDC member onboarding completed",
+        "user": {
+            "email": updated.get("email"),
+            "name": updated.get("name"),
+            "title": updated.get("title"),
+            "designation": updated.get("designation"),
+            "phone": updated.get("phone"),
+            "department": updated.get("department"),
+            "profilePicture": updated.get("profilePicture"),
+            "onboardingStatus": updated.get("onboardingStatus"),
+            "isOnboardingComplete": updated.get("isOnboardingComplete"),
+            "isActive": updated.get("isActive"),
+        }
     }

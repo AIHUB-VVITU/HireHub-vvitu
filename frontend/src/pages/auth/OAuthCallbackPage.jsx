@@ -55,6 +55,10 @@ const OAuthCallbackPage = () => {
       studentType: decoded?.studentType,
       counselorId: decoded?.counselorId,
       counselorEmail: decoded?.counselorEmail,
+      profilePicture: decoded?.profilePicture,
+      onboardingStatus: decoded?.onboardingStatus,
+      isOnboardingComplete: decoded?.isOnboardingComplete,
+      isActive: decoded?.isActive,
     };
 
     sessionStorage.setItem('access_token', accessToken);
@@ -93,6 +97,14 @@ const OAuthCallbackPage = () => {
     ) {
       window.location.replace('/counselor/onboarding');
       return;
+    }
+
+    if (['cdc_member', 'cdc_director'].includes(userInfo?.role || role)) {
+      const statusKey = String(userInfo?.onboardingStatus || '').toLowerCase();
+      if (statusKey !== 'active' || !userInfo?.isOnboardingComplete || !userInfo?.isActive) {
+        window.location.replace('/cdc/onboarding');
+        return;
+      }
     }
 
     const targetPath = returnTo || getRoleRedirectPath(userInfo?.role || role);

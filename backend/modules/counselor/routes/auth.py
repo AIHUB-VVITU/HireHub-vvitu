@@ -325,5 +325,39 @@ async def get_current_counselor(current_user: dict):
         specialization=counselor.get("specialization"),
         employeeId=counselor.get("employeeId"),
         assignedStudentsCount=assigned_count,
+        profilePicture=counselor.get("profilePicture"),
         createdAt=counselor.get("createdAt", datetime.utcnow())
     )
+
+
+@router.get("/profile/me", response_model=dict)
+async def get_counselor_profile(current_user: dict = Depends(require_counselor)):
+    """Return counselor profile data for the navbar/avatar and profile page."""
+    counselor = _get_counselor_from_current_user(current_user)
+
+    if not counselor:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Counselor not found"
+        )
+
+    return {
+        "success": True,
+        "id": str(counselor.get("_id")),
+        "firstName": counselor.get("firstName", ""),
+        "lastName": counselor.get("lastName", ""),
+        "name": counselor.get("name", ""),
+        "email": counselor.get("email", ""),
+        "role": "counselor",
+        "phone": counselor.get("phone"),
+        "department": counselor.get("department"),
+        "branch": counselor.get("branch") or counselor.get("department"),
+        "designation": counselor.get("designation"),
+        "title": counselor.get("title"),
+        "collegeEmail": counselor.get("collegeEmail"),
+        "profilePicture": counselor.get("profilePicture"),
+        "assignedStudentsCount": len(counselor.get("assignedStudents", [])),
+        "onboardingStatus": counselor.get("onboardingStatus"),
+        "isOnboardingComplete": counselor.get("isOnboardingComplete", False),
+        "isActive": counselor.get("isActive", False),
+    }

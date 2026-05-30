@@ -43,6 +43,7 @@ export const AuthProvider = ({ children }) => {
         studentType: storedUser?.studentType,
         onboardingStatus: storedUser?.onboardingStatus,
         isOnboardingComplete: storedUser?.isOnboardingComplete,
+        isActive: storedUser?.isActive,
       });
     } else {
       // Clear expired token
@@ -92,6 +93,7 @@ export const AuthProvider = ({ children }) => {
       studentType: res.user?.studentType,
       onboardingStatus: res.user?.onboardingStatus,
       isOnboardingComplete: res.user?.isOnboardingComplete,
+      isActive: res.user?.isActive,
     };
     
     sessionStorage.setItem('user_info', JSON.stringify(userInfo));

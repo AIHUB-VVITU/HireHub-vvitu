@@ -7,6 +7,7 @@ const ProtectedRoute = ({ children, role }) => {
   const location = useLocation();
   const counselorIsActive = String(user?.onboardingStatus || '').toLowerCase() === 'active' || user?.isOnboardingComplete;
   const isCounselorOnboardingPath = location.pathname === '/counselor/onboarding';
+  const isCdcOnboardingPath = location.pathname === '/cdc/onboarding' || location.pathname === '/cds/onboarding';
   const isStudentOnboardingPath = location.pathname === '/student/onboarding';
   const isStudentPendingPath = location.pathname === '/pending-approval';
   const isStudentProfilePath = location.pathname.startsWith('/student/profile');
@@ -18,6 +19,11 @@ const ProtectedRoute = ({ children, role }) => {
 
   if (user?.role === 'counselor' && !counselorIsActive && !isCounselorOnboardingPath) {
     return <Navigate to="/counselor/onboarding" replace />;
+  }
+
+  const cdcOnboarding = String(user?.onboardingStatus || '').toLowerCase();
+  if (['cdc_member', 'cdc_director'].includes(user?.role) && (cdcOnboarding === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive) && !isCdcOnboardingPath) {
+    return <Navigate to="/cdc/onboarding" replace />;
   }
 
   const onboarding = String(user?.onboardingStatus || '').toLowerCase();

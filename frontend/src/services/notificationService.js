@@ -45,56 +45,22 @@ export const notificationService = {
     }
 
     if (role === 'cdc_director') {
-      const [pendingDrives, pendingMeetings] = await Promise.all([
-        fetchClient('/api/cdc/notifications/pending-approvals'),
-        fetchClient('/api/meetings/pending'),
-      ]);
-
-      const driveItems = (pendingDrives?.data || []).map((drive) => ({
-        id: `drive-${drive.id}`,
-        title: 'Drive approval pending',
-        message: `${drive.company || 'Drive'} is waiting for CDS director approval`,
-        type: 'warning',
-        isRead: false,
-        createdAt: toIsoDate(drive.createdAt),
-        actionUrl: '/director/pending-approvals',
+      const response = await fetchClient('/api/cdc/notifications/director');
+      const items = (response?.data?.notifications || []).map((notification) => ({
+        id: notification.id,
+        title: notification.title,
+        message: notification.message,
+        type: notification.type || 'info',
+        isRead: notification.isRead || false,
+        createdAt: toIsoDate(notification.createdAt),
+        actionUrl: notification?.meta?.action === 'meeting_created'
+          ? '/director/meeting-approvals'
+          : notification?.meta?.action === 'drive_approval'
+            ? '/director/pending-approvals'
+            : '/director/pending-approvals',
       }));
 
-      const meetingItems = (pendingMeetings?.data || []).map((meeting) => ({
-        id: `meeting-${meeting.id}`,
-        title: 'Meeting approval pending',
-        message: `${meeting.title || 'Meeting'} is waiting for approval`,
-        type: 'info',
-        isRead: false,
-        createdAt: toIsoDate(meeting.createdAt),
-        actionUrl: '/director/meeting-approvals',
-      }));
-
-      const activeDriveItems = (await fetchClient('/api/cdc/notifications?status=Active'))?.data?.notifications || [];
-      const activeMeetingItems = (await fetchClient('/api/meetings/approved'))?.data?.meetings || [];
-
-      const activeItems = [
-        ...activeDriveItems.map((drive) => ({
-          id: `active-drive-${drive.id}`,
-          title: 'Drive active',
-          message: `${drive.company || 'Drive'} is now live and visible to students`,
-          type: 'success',
-          isRead: false,
-          createdAt: toIsoDate(drive.approvedAt || drive.updatedAt || drive.createdAt),
-          actionUrl: `/director/drives/${drive.id}`,
-        })),
-        ...activeMeetingItems.map((meeting) => ({
-          id: `active-meeting-${meeting.id || meeting._id}`,
-          title: 'Meeting active',
-          message: `${meeting.title || 'Meeting'} is approved and available`,
-          type: 'success',
-          isRead: false,
-          createdAt: toIsoDate(meeting.approvedAt || meeting.createdAt),
-          actionUrl: '/director/meeting-approvals',
-        })),
-      ];
-
-      return [...driveItems, ...meetingItems, ...activeItems]
+      return items
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
         .slice(0, 30);
     }
@@ -139,20 +105,13 @@ export const notificationService = {
     }
 
     if (role === 'cdc_director') {
-      const [pendingDrives, pendingMeetings] = await Promise.all([
-        fetchClient('/api/cdc/notifications/pending-approvals'),
-        fetchClient('/api/meetings/pending'),
-      ]);
-      const activeDrives = await fetchClient('/api/cdc/notifications?status=Active');
-      const activeMeetings = await fetchClient('/api/meetings/approved');
-      return {
-        count: (pendingDrives?.data || []).length + (pendingMeetings?.data || []).length + (activeDrives?.data?.notifications || []).length + (activeMeetings?.data?.meetings || []).length,
-      };
+      const response = await fetchClient('/api/cdc/notifications/director/unread/count');
+      return { count: response?.count ?? response?.data?.count ?? 0 };
     }
 
     if (role === 'counselor') {
-      const dashboard = await fetchClient('/api/counselor/dashboard');
-      return { count: dashboard?.stats?.activeApplications || 0 };
+      const response = await fetchClient('/api/counselor/notifications/unread/count');
+      return { count: response?.count ?? response?.data?.count ?? 0 };
     }
 
     return { count: 0 };
@@ -165,6 +124,21 @@ export const notificationService = {
         method: 'POST'
       });
     }
+    if (role === 'counselor') {
+      return fetchClient(`/api/counselor/notifications/${id}/read`, { method: 'POST' });
+    }
+
+    if (role === 'parent') {
+      return fetchClient(`/api/parent/notifications/${id}/read`, { method: 'PUT' });
+    }
+
+    if (role === 'cdc_member' || role === 'cdc_director') {
+      const endpoint = role === 'cdc_director'
+        ? `/api/cdc/notifications/director/${id}/read`
+        : `/api/cdc/notifications/${id}/read`;
+      return fetchClient(endpoint, { method: 'POST' }).catch(() => ({ success: true }));
+    }
+
     return Promise.resolve({ success: true });
   },
 
@@ -175,6 +149,21 @@ export const notificationService = {
         method: 'POST',
       });
     }
+    if (role === 'counselor') {
+      return fetchClient('/api/counselor/notifications/read-all', { method: 'POST' });
+    }
+
+    if (role === 'parent') {
+      return fetchClient('/api/parent/notifications/mark-all-read', { method: 'POST' });
+    }
+
+    if (role === 'cdc_member' || role === 'cdc_director') {
+      const endpoint = role === 'cdc_director'
+        ? '/api/cdc/notifications/director/read-all'
+        : '/api/cdc/notifications/read-all';
+      return fetchClient(endpoint, { method: 'POST' }).catch(() => ({ success: true }));
+    }
+
     return Promise.resolve({ success: true });
   },
 
@@ -185,6 +174,14 @@ export const notificationService = {
         method: 'DELETE',
       });
     }
+    if (role === 'parent') {
+      return fetchClient(`/api/parent/notifications/${id}`, { method: 'DELETE' });
+    }
+
+    if (role === 'counselor') {
+      return fetchClient(`/api/counselor/notifications/${id}`, { method: 'DELETE' }).catch(() => ({ success: true }));
+    }
+
     return Promise.resolve({ success: true });
   },
 

@@ -83,6 +83,10 @@ const NotificationBell = () => {
 
   const handleOpen = (event) => {
     setAnchorEl(event.currentTarget);
+    // Mark notifications read when the user opens the bell (UX: clicking bell => read)
+    if (unreadCount && unreadCount.count > 0) {
+      markAllAsReadMutation.mutate();
+    }
   };
 
   const handleClose = () => {

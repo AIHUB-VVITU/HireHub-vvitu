@@ -105,7 +105,7 @@ export const getDirectorStaff = async () => {
  * @returns {Promise} Profile object
  */
 export const getDirectorProfile = async () => {
-  return fetchClient('/api/director/profile/me');
+  return fetchClient('/api/director/auth/me');
 };
 
 /**

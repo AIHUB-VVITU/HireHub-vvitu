@@ -7,6 +7,7 @@ import { getRoleRedirectPath } from '../../utils/authRedirects';
 const OAuthProviderButtons = ({ role, mode = 'login', returnTo }) => {
   const targetPath = returnTo || getRoleRedirectPath(role);
   const showGoogleOption = role !== 'student';
+  const showMicrosoftOption = !['cdc_member', 'cdc_director'].includes(role);
 
   const handleStart = (provider) => {
     authService.startOAuthFlow(provider, role, mode, targetPath);
@@ -42,7 +43,7 @@ const OAuthProviderButtons = ({ role, mode = 'login', returnTo }) => {
           </Button>
         )}
 
-        <Button
+        {showMicrosoftOption && <Button
           fullWidth
           variant="outlined"
           startIcon={<WindowIcon />}
@@ -58,7 +59,7 @@ const OAuthProviderButtons = ({ role, mode = 'login', returnTo }) => {
           }}
         >
           Microsoft
-        </Button>
+        </Button>}
       </Stack>
     </Stack>
   );
