@@ -898,6 +898,14 @@ def update_notification(
     # Get updated drive
     updated_drive = drives.find_one({"_id": obj_id})
     
+    # If drive is closed or expired, remove associated student applications
+    if new_status in ["closed", "expired"]:
+        try:
+            deleted = applications.delete_many({"driveId": str(obj_id)})
+            print(f"[INFO] Removed {deleted.deleted_count} applications for closed/expired drive {notification_id}")
+        except Exception as e:
+            print(f"[WARNING] Failed to remove applications for drive {notification_id}: {e}")
+    
     # Update calendar events if deadline changed
     if deadline_changed and new_deadline:
         try:

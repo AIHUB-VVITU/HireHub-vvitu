@@ -222,6 +222,7 @@ from scripts.seed.seed_profiles import seed_student_profiles
 from scripts.seed.seed_drive_updates import seed_drive_updates
 from scripts.seed.seed_applications import seed_sample_applications
 from scripts.seed.seed_test_users import seed_test_users
+from scripts.seed.remove_static_drives import remove_static_drives_once
 
 # ============================
 # FASTAPI APP SETUP
@@ -242,7 +243,13 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # ============================
 if settings.DEBUG:
     try:
-        print("🌱 Seeding development data...")
+        print("🌱 Development startup: cleaning legacy static drives and seeding data...")
+        # Remove legacy static/demo drives one-time on developer machine
+        try:
+            removed_count = remove_static_drives_once()
+            print(f"[CLEANUP] Legacy static drives removed: {removed_count}")
+        except Exception as _e:
+            print(f"[CLEANUP] Failed to run removal helper: {_e}")
         seed_test_users()  # Create test accounts first
         seed_drives()
         seed_student_profiles()

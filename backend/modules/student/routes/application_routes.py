@@ -93,8 +93,22 @@ def get_my_applications(payload=Depends(student_auth)):
     email = payload["email"]
     results = []
 
-    for app in applications.find({"email": email}):
-        drive = drives.find_one({"_id": ObjectId(app["driveId"])})
+    # Iterate user's applications and remove any orphaned entries whose drive was deleted.
+    for app in list(applications.find({"email": email})):  # list() to allow safe deletion during iteration
+        try:
+            drive = drives.find_one({"_id": ObjectId(app["driveId"])})
+        except Exception:
+            drive = None
+
+        if not drive:
+            # Drive no longer exists - remove the application to keep user's view consistent
+            try:
+                applications.delete_one({"_id": app["_id"]})
+                print(f"[CLEANUP] Removed orphaned application {app.get('_id')} for user {email}")
+            except Exception as e:
+                print(f"[WARNING] Failed to remove orphaned application {app.get('_id')}: {e}")
+            continue
+
         results.append(serialize_application(app, drive))
 
     return results
@@ -107,6 +121,20 @@ def get_my_applications(payload=Depends(student_auth)):
 @router.get("/stats")
 def get_application_stats(payload=Depends(student_auth)):
     email = payload["email"]
+    # Clean up orphaned applications first
+    for app in list(applications.find({"email": email})):
+        try:
+            drive = drives.find_one({"_id": ObjectId(app["driveId"])})
+        except Exception:
+            drive = None
+
+        if not drive:
+            try:
+                applications.delete_one({"_id": app["_id"]})
+                print(f"[CLEANUP] Removed orphaned application {app.get('_id')} for user {email}")
+            except Exception as e:
+                print(f"[WARNING] Failed to remove orphaned application {app.get('_id')}: {e}")
+
     apps = list(applications.find({"email": email}))
     normalized_statuses = [normalize_status(a.get("status", "applied")) for a in apps]
 
@@ -142,7 +170,21 @@ def get_application_detail(application_id: str, payload=Depends(student_auth)):
             raise HTTPException(status_code=403, detail="Access denied to this application")
         raise HTTPException(status_code=404, detail="Application not found")
 
-    drive = drives.find_one({"_id": ObjectId(app["driveId"])})
+    # If the referenced drive is missing, delete the orphaned application and return 404
+    drive = None
+    try:
+        drive = drives.find_one({"_id": ObjectId(app["driveId"])})
+    except Exception:
+        drive = None
+
+    if not drive:
+        try:
+            applications.delete_one({"_id": app["_id"]})
+            print(f"[CLEANUP] Removed orphaned application {app.get('_id')} for user {payload.get('email')}")
+        except Exception as e:
+            print(f"[WARNING] Failed to remove orphaned application {app.get('_id')}: {e}")
+        raise HTTPException(status_code=404, detail="Application not found")
+
     return serialize_application(app, drive)
 
 
