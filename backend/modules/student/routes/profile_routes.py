@@ -305,6 +305,7 @@ def get_profile(user=Depends(student_auth)):
         "rollNumber": user_data.get("rollNumber"),
 
         "branch": profile.get("branch") if profile else None,
+        "section": profile.get("section") if profile else None,
         "year": profile.get("year") if profile else None,
         "cgpa": profile.get("cgpa") if profile else None,
         "backlogs": profile.get("backlogs") if profile else None,
@@ -378,6 +379,8 @@ def update_profile(
 
     if data.branch is not None:
         profile_update["branch"] = data.branch
+    if data.section is not None:
+        profile_update["section"] = data.section
     if data.year is not None:
         profile_update["year"] = data.year
     if data.cgpa is not None:

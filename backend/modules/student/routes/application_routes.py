@@ -394,6 +394,12 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
     
     # Get selection process stages from drive
     selection_process = drive.get("selectionProcess", [])
+    if isinstance(selection_process, str):
+        selection_process = [
+            stage.strip()
+            for stage in selection_process.split("→")
+            if stage.strip()
+        ]
     if not selection_process:
         selection_process = ["Online Test", "Technical Interview", "HR Interview"]  # Default
     

@@ -128,6 +128,7 @@ class ProfileUpdateSchema(BaseModel):
     counselorId: Optional[str] = None
 
     branch: Optional[str] = None
+    section: Optional[str] = None
     year: Optional[str] = None
     cgpa: Optional[float] = None
     backlogs: Optional[int] = None

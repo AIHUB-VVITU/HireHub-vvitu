@@ -194,7 +194,8 @@ const ViewJobNotifications = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await getAllNotifications({ limit: 1000 });
+      // Default to approved/visible drives only so pending approvals remain hidden until director review.
+      const response = await getAllNotifications({ status: 'Active', limit: 1000 });
       const notificationsList = response?.data?.notifications || [];
       const normalizedNotifications = Array.isArray(notificationsList)
         ? notificationsList.map(n => ({
@@ -1392,7 +1393,7 @@ const ViewJobNotifications = () => {
   if (isLoading) {
     return (
       <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="lg" sx={{ py: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <Container maxWidth={false} sx={{ maxWidth: '1400px', py: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
           <CircularProgress size={60} />
         </Container>
       </Box>
@@ -1403,7 +1404,7 @@ const ViewJobNotifications = () => {
     <Box sx={pageBackgroundStyle(theme)}>
       {/* Hero Section */}
       <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
+        <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <Box
@@ -1477,7 +1478,7 @@ const ViewJobNotifications = () => {
         </Box>
       </Box>
 
-      <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, pb: 6 }}>
+      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, pb: 6 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 3 }}>
             {error}

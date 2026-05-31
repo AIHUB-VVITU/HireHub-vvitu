@@ -242,8 +242,17 @@ def complete_onboarding(data: dict, current_user: dict = Depends(require_cdc_mem
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid onboarding passkey")
 
     now = datetime.utcnow()
+
+    def _strip_title_prefix(name: str) -> str:
+        if not name: return ''
+        import re
+        return re.sub(r'^(?:\s*(?:mr|mrs|ms|dr|prof)\.?\s+)+', '', name.strip(), flags=re.IGNORECASE)
+
+    raw_name = str(data.get("name") or current_user.get("name") or "").strip()
+    cleaned_name = _strip_title_prefix(raw_name)
+
     updates = {
-        "name": str(data.get("name") or current_user.get("name") or "").strip(),
+        "name": cleaned_name,
         "title": str(data.get("title") or "").strip(),
         "designation": str(data.get("designation") or "").strip(),
         "phone": str(data.get("phone") or "").strip(),
@@ -276,3 +285,34 @@ def complete_onboarding(data: dict, current_user: dict = Depends(require_cdc_mem
             "isActive": updated.get("isActive"),
         }
     }
+
+
+@router.get("/members")
+def list_cdc_members(current_user: dict = Depends(require_cdc_member)):
+    """
+    List CDC placement team members (cdc_member and cdc_director) for the shared placement team.
+    Returns a compact list suitable for populating frontend dropdowns.
+    """
+    team_name = get_cdc_onboarding_team_name()
+
+    query = {
+        "role": {"$in": ["cdc_member", "cdc_director"]},
+        "department": team_name
+    }
+
+    cursor = users.find(query)
+    members = []
+    for u in cursor:
+        members.append({
+            "id": str(u.get("_id")),
+            "name": u.get("name") or f"{u.get('firstName','')} {u.get('lastName','')}",
+            "email": u.get("email"),
+            "phone": u.get("phone"),
+            "designation": u.get("designation"),
+            "profilePicture": u.get("profilePicture"),
+            "role": u.get("role"),
+            "department": u.get("department"),
+            "title": u.get("title")
+        })
+
+    return {"success": True, "members": members}

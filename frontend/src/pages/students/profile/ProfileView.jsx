@@ -665,7 +665,7 @@ const ProfileView = () => {
                   {student?.firstName} {student?.lastName}
                 </Typography>
                 <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)', mb: 1 }}>
-                  {student?.branch || 'Branch'} • {student?.year || 'Year'}
+                  {student?.branch || 'Branch'} • {student?.section || 'Section'} • {student?.year || 'Year'}
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                   <Chip label={`CGPA: ${student?.cgpa || 'N/A'}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />

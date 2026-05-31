@@ -53,6 +53,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
       phone: '',
       counselorId: '',
       branch: '',
+      section: '',
       year: '',
       cgpa: '',
       backlogs: '',
@@ -128,6 +129,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
         phone: profile.phone || '',
         counselorId: profile?.counselorDetails?.id || profile?.counselorId || '',
         branch: derivedBranch,
+        section: profile?.section || '',
         year: typeof profile.year === 'string' ? profile.year : '',
         cgpa: profile.cgpa ?? '',
         backlogs: profile.backlogs ?? '',
@@ -194,6 +196,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
 
 
   const branches = ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'];
+  const sections = ['A', 'B', 'C', 'D', 'Other'];
   const years = ['First Year', 'Second Year', 'Third Year', 'Final Year'];
   const streams = ['Science', 'Commerce', 'Arts', 'Vocational', 'Other'];
 
@@ -575,6 +578,29 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                 value={derivedBranch || ''}
                 disabled
                 helperText="Synced from VVIT email parsing"
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="section"
+                control={control}
+                defaultValue=""
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    fullWidth
+                    select
+                    label="Section"
+                    error={!!errors.section}
+                    helperText={errors.section?.message || 'Used by CDC members for section-wise coordination'}
+                  >
+                    <MenuItem value=""><em>Select section</em></MenuItem>
+                    {sections.map((section) => (
+                      <MenuItem key={section} value={section}>{section}</MenuItem>
+                    ))}
+                  </TextField>
+                )}
               />
             </Grid>
 

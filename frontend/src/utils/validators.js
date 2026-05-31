@@ -74,6 +74,7 @@ export const profileUpdateSchema = z.object({
   counselorId: z.string().optional(),
 
   branch: z.string().optional(),
+  section: z.string().optional(),
   year: z.string().optional(),
   cgpa: z.number().optional(),
   backlogs: z.number().optional(),

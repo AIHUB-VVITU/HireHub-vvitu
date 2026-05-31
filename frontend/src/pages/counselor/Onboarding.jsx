@@ -213,11 +213,11 @@ export const CounselorOnboarding = () => {
                   onChange={handleChange('title')}
                 >
                   <MenuItem value="Mr.">Mr.</MenuItem>
-                  <MenuItem value="Mrs.">Mrs.</MenuItem>
-                  <MenuItem value="Ms.">Ms.</MenuItem>
-                  <MenuItem value="Miss">Miss</MenuItem>
-                  <MenuItem value="Dr.">Dr.</MenuItem>
-                  <MenuItem value="Prof.">Prof.</MenuItem>
+                    <MenuItem value="Mrs.">Mrs.</MenuItem>
+                    <MenuItem value="Ms.">Ms.</MenuItem>
+                    <MenuItem value="Dr.">Dr.</MenuItem>
+                    <MenuItem value="Prof.">Prof.</MenuItem>
+                    <MenuItem value="Other">Other</MenuItem>
                 </Select>
               </FormControl>
               <TextField label="Designation" value={form.designation} onChange={handleChange('designation')} fullWidth required placeholder="Assistant Professor / Counselor" />

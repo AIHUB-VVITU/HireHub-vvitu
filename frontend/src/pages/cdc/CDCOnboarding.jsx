@@ -11,6 +11,10 @@ import {
   Divider,
   Stack,
   TextField,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
   Typography,
   useTheme,
 } from '@mui/material';
@@ -191,7 +195,22 @@ const CDCOnboarding = () => {
               <Divider />
 
               <TextField label="Full Name" value={form.name} onChange={handleChange('name')} fullWidth required />
-              <TextField label="Title" value={form.title} onChange={handleChange('title')} fullWidth required placeholder="Mr. / Ms. / Dr. / Prof." />
+              <FormControl fullWidth required>
+                <InputLabel id="cdc-title-label">Title</InputLabel>
+                <Select
+                  labelId="cdc-title-label"
+                  label="Title"
+                  value={form.title}
+                  onChange={handleChange('title')}
+                >
+                  <MenuItem value="Mr.">Mr.</MenuItem>
+                  <MenuItem value="Mrs.">Mrs.</MenuItem>
+                  <MenuItem value="Ms.">Ms.</MenuItem>
+                  <MenuItem value="Dr.">Dr.</MenuItem>
+                  <MenuItem value="Prof.">Prof.</MenuItem>
+                  <MenuItem value="Other">Other</MenuItem>
+                </Select>
+              </FormControl>
               <TextField label="Designation" value={form.designation} onChange={handleChange('designation')} fullWidth required placeholder="Coordinator / Director / Team Lead" />
               <TextField label="Phone" value={form.phone} onChange={handleChange('phone')} fullWidth required />
               <TextField label="Profile Picture URL" value={form.profilePicture} fullWidth InputProps={{ readOnly: true }} helperText="Fetched from Google OAuth" />

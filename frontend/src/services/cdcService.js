@@ -226,3 +226,12 @@ export const getStudents = async (params = {}) => {
 
   return fetchClient(url);
 };
+
+
+/**
+ * Get placement team members (CDC members and directors) for dropdowns
+ * @returns {Promise} { success: boolean, members: Array }
+ */
+export const getPlacementTeamMembers = async () => {
+  return fetchClient('/api/cdc/auth/members');
+};

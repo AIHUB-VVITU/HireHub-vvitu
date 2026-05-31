@@ -11,6 +11,7 @@ from bson import ObjectId
 import pandas as pd
 import io
 from fastapi.responses import StreamingResponse
+from shared.core.onboarding_contract import get_vvit_branch_code_map
 
 class JSONEncoder(json.JSONEncoder):
     def default(self, o):
@@ -185,6 +186,26 @@ async def get_report_metadata():
     }
 
     return {"reports_all": all_reports, "filters": filters}
+
+
+@router.get('/branches')
+async def get_branch_master():
+    """
+    Returns the centralized branch master used across onboarding and eligibility checks.
+    Response: { branches: [{ code: 'CSE', name: 'Computer Science & Engineering' }, ...] }
+    """
+    branch_map = get_vvit_branch_code_map()
+    seen = set()
+    branches = []
+    # Preserve order by iterating numeric keys, but dedupe by programCode
+    for _, meta in branch_map.items():
+        code = (meta.get('programCode') or '').upper()
+        name = meta.get('branchName') or code
+        if code and code not in seen:
+            seen.add(code)
+            branches.append({"code": code, "name": name})
+
+    return {"branches": branches}
 
 def get_kpis_for_report(report_id: str, results: List[Dict]):
     """Calculate quick summary KPIs for the dashboard based on results."""

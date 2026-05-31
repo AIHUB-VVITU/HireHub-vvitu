@@ -52,11 +52,15 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { 
+import {
   getNotificationById, 
   createNotification, 
   updateNotification 
 } from '../../services/jobNotificationService';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../context/AuthContext';
+import { getPlacementTeamMembers } from '../../services/cdcService';
+import { getBranches } from '../../services/metaService';
 import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
 
 const CreateJobNotification = () => {
@@ -151,6 +155,7 @@ const CreateJobNotification = () => {
       return {
         dateCreated: existingNotification.createdAt || getCurrentDateTime(),
         cdcMember: existingNotification.cdcMember || '',
+        pointOfContact: existingNotification.pointOfContact || existingNotification.contactEmail || '',
         company: existingNotification.company || '',
         jobRole: existingNotification.jobRole || '',
         jobDescription: existingNotification.jobDescription || '',
@@ -182,6 +187,7 @@ const CreateJobNotification = () => {
     return {
       dateCreated: getCurrentDateTime(),
       cdcMember: '',
+      pointOfContact: '',
       company: '',
       jobRole: '',
       jobDescription: '',
@@ -211,10 +217,11 @@ const CreateJobNotification = () => {
 
   const getInitialSectionStatus = () => {
     if (existingNotification) {
+      const branches = existingNotification.eligibilityCriteria?.branches;
+      const hasBranches = Array.isArray(branches) && (branches.length > 0 || branches.includes('__ALL__'));
       const isEligibilityFilled = existingNotification.eligibilityCriteria && 
         (typeof existingNotification.eligibilityCriteria === 'object' 
-          ? (existingNotification.eligibilityCriteria.branches?.length > 0 || 
-             existingNotification.eligibilityCriteria.minCgpa || 
+          ? (hasBranches || existingNotification.eligibilityCriteria.minCgpa || 
              existingNotification.eligibilityCriteria.maxBacklogs !== null)
           : true); // Legacy string format
       
@@ -272,6 +279,91 @@ const CreateJobNotification = () => {
   const [editingRoundId, setEditingRoundId] = useState(null);
   const [editingRoundName, setEditingRoundName] = useState('');
 
+  // Placement team members for CDC member selection
+  const { user } = useAuth();
+  const { data: placementMembersData, isLoading: placementMembersLoading } = useQuery({
+    queryKey: ['placement-team-members'],
+    queryFn: getPlacementTeamMembers,
+    enabled: !!user,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: branchesData, isLoading: branchesLoading } = useQuery({
+    queryKey: ['branches'],
+    queryFn: getBranches,
+    enabled: true,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  useEffect(() => {
+    if (!placementMembersData || !placementMembersData.members || formData.cdcMember) return;
+    const norm = (s='') => String(s || '').trim().toLowerCase().replace(/^mr\.?\s+|^mrs\.?\s+|^ms\.?\s+|^dr\.?\s+|^prof\.?\s+/i, '');
+    const found = placementMembersData.members.find(m => (m.email || '').toLowerCase() === (user?.email || '').toLowerCase());
+    if (found) {
+      setFormData(prev => ({ ...prev, cdcMember: found.email }));
+    } else {
+      const foundByName = placementMembersData.members.find(m => norm(m.name) === norm(user?.name));
+      if (foundByName) setFormData(prev => ({ ...prev, cdcMember: foundByName.email }));
+    }
+  }, [placementMembersData, user]);
+
+  // Default pointOfContact to logged-in placement member when members load
+  useEffect(() => {
+    if (!placementMembersData || !placementMembersData.members) return;
+    if (formData.pointOfContact) return; // already set
+    const userEmail = (user?.email || '').toLowerCase();
+    const found = placementMembersData.members.find(m => (m.email || '').toLowerCase() === userEmail);
+    if (found) {
+      setFormData(prev => ({ ...prev, pointOfContact: found.email }));
+      setSectionStatus(prev => ({ ...prev, contactCard: 'completed' }));
+    } else {
+      const norm = (s='') => String(s || '').trim().toLowerCase().replace(/^mr\.?\s+|^mrs\.?\s+|^ms\.?\s+|^dr\.?\s+|^prof\.?\s+/i, '');
+      const foundByName = placementMembersData.members.find(m => norm(m.name) === norm(user?.name));
+      if (foundByName) {
+        setFormData(prev => ({ ...prev, pointOfContact: foundByName.email }));
+        setSectionStatus(prev => ({ ...prev, contactCard: 'completed' }));
+      }
+    }
+  }, [placementMembersData, user, formData.pointOfContact]);
+
+  // When selected Point of Contact changes, populate contact fields from member data
+  useEffect(() => {
+    if (!formData.pointOfContact || !placementMembersData || !placementMembersData.members) return;
+    const sel = placementMembersData.members.find(m => (m.email || m.id) === formData.pointOfContact || m.id === formData.pointOfContact || (m.email || '').toLowerCase() === (formData.pointOfContact || '').toLowerCase());
+    if (!sel) return;
+
+    const nameStr = (sel.name || '').toString().trim();
+    const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+
+    setFormData(prev => ({
+      ...prev,
+      contactName: strippedName || prev.contactName,
+      contactDesignation: sel.designation || prev.contactDesignation,
+      contactEmail: sel.email || prev.contactEmail,
+      contactPhone: sel.phone || prev.contactPhone,
+    }));
+    setSectionStatus(prev => ({ ...prev, contactCard: 'completed' }));
+  }, [formData.pointOfContact, placementMembersData]);
+
+  // When selected CDC member changes, populate contact fields from member data
+  useEffect(() => {
+    if (!formData.cdcMember || !placementMembersData || !placementMembersData.members) return;
+    const sel = placementMembersData.members.find(m => (m.email || m.id) === formData.cdcMember || m.id === formData.cdcMember || (m.email || '').toLowerCase() === (formData.cdcMember || '').toLowerCase());
+    if (!sel) return;
+
+    const nameStr = (sel.name || '').toString().trim();
+    const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+
+    setFormData(prev => ({
+      ...prev,
+      contactName: strippedName || prev.contactName,
+      contactDesignation: sel.designation || prev.contactDesignation,
+      contactEmail: sel.email || prev.contactEmail,
+      contactPhone: sel.phone || prev.contactPhone,
+      // keep contactOfficeHours unchanged
+    }));
+  }, [formData.cdcMember, placementMembersData]);
+
   const DRAFT_KEY = 'cdc_job_notification_draft';
 
   // Predefined skill options
@@ -322,9 +414,9 @@ const CreateJobNotification = () => {
     }
 
     // Special handling for contact card fields
-    if (['contactName', 'contactEmail', 'contactDesignation', 'contactPhone', 'contactOfficeHours'].includes(field)) {
+    if (['contactName', 'contactEmail', 'contactDesignation', 'contactPhone', 'contactOfficeHours', 'pointOfContact'].includes(field)) {
       const updatedFormData = { ...formData, [field]: value };
-      const isContactCardComplete = updatedFormData.contactName && updatedFormData.contactEmail;
+      const isContactCardComplete = Boolean(updatedFormData.pointOfContact) || (updatedFormData.contactName && updatedFormData.contactEmail);
       setSectionStatus(prev => ({ 
         ...prev, 
         contactCard: isContactCardComplete ? 'completed' : 'incomplete' 
@@ -553,6 +645,10 @@ const CreateJobNotification = () => {
             }
             // If it's a string (legacy), leave it as empty structure
           }
+          // Represent empty branches (meaning all branches) with '__ALL__' token for the UI
+          if (Array.isArray(eligibility.branches) && eligibility.branches.length === 0) {
+            eligibility.branches = ['__ALL__'];
+          }
           
           // Update form data with fetched notification
           setFormData({
@@ -606,10 +702,11 @@ const CreateJobNotification = () => {
           }
 
           // Update section status based on loaded data
+          const branchesLoaded = data.eligibilityCriteria?.branches;
+          const hasBranchesLoaded = Array.isArray(branchesLoaded) && (branchesLoaded.length > 0 || branchesLoaded.includes('__ALL__'));
           const isEligibilityFilled = data.eligibilityCriteria && 
             (typeof data.eligibilityCriteria === 'object' 
-              ? (data.eligibilityCriteria.branches?.length > 0 || 
-                 data.eligibilityCriteria.minCgpa || 
+              ? (hasBranchesLoaded || data.eligibilityCriteria.minCgpa || 
                  data.eligibilityCriteria.maxBacklogs !== null)
               : true); // Legacy string format
           
@@ -784,6 +881,10 @@ const CreateJobNotification = () => {
     setIsSubmitting(true);
 
     try {
+      // Convert special '__ALL__' token to empty array to indicate all-branches eligibility
+      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches) && submissionData.eligibilityCriteria.branches.includes('__ALL__')) {
+        submissionData.eligibilityCriteria.branches = [];
+      }
       // Update or create based on mode
       if (isEditMode) {
         const requiresApproval = ['Active', 'Rejected', 'Closed', 'Pending Approval'].includes(existingNotification?.status);
@@ -871,6 +972,10 @@ const CreateJobNotification = () => {
     setIsSubmitting(true);
 
     try {
+      // Convert special '__ALL__' token to empty array to indicate all-branches eligibility
+      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches) && submissionData.eligibilityCriteria.branches.includes('__ALL__')) {
+        submissionData.eligibilityCriteria.branches = [];
+      }
       // Create notification with submit_for_approval flag
       submissionData.pendingAction = 'update';
       await createNotification(submissionData, { submitForApproval: true });
@@ -1012,11 +1117,23 @@ const CreateJobNotification = () => {
                 onChange={(e) => handleInputChange('cdcMember', e.target.value)}
                 label="CDC Member"
               >
-                <MenuItem value="Dr. Rajesh Kumar">Dr. Rajesh Kumar</MenuItem>
-                <MenuItem value="Dr. Priya Sharma">Dr. Priya Sharma</MenuItem>
-                <MenuItem value="Prof. Suresh Reddy">Prof. Suresh Reddy</MenuItem>
-                <MenuItem value="Dr. Anitha Rao">Dr. Anitha Rao</MenuItem>
-                <MenuItem value="Prof. Venkat Naidu">Prof. Venkat Naidu</MenuItem>
+                {placementMembersLoading ? (
+                  <MenuItem value=""><em>Loading...</em></MenuItem>
+                ) : (!placementMembersData || !placementMembersData.members || placementMembersData.members.length === 0) ? (
+                  <MenuItem value=""><em>No members found</em></MenuItem>
+                ) : (
+                  placementMembersData.members.map((m) => {
+                    const titlePrefix = (m.title || '').toString().trim();
+                    const nameStr = (m.name || '').toString().trim();
+                    const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+                    const displayName = titlePrefix ? `${titlePrefix} ${strippedName}` : nameStr;
+                    return (
+                      <MenuItem key={m.email || m.id} value={m.email}>
+                        {displayName}{m.designation ? ` — ${m.designation}` : ''}
+                      </MenuItem>
+                    );
+                  })
+                )}
               </Select>
             </FormControl>
           </Grid>
@@ -1411,39 +1528,57 @@ const CreateJobNotification = () => {
                     value={formData.eligibilityCriteria.branches || []}
                     onChange={(e) => {
                       const value = e.target.value;
+                      // If user selects 'All Branches' we store a special token '__ALL__'
+                      let newBranches = [];
+                      if (Array.isArray(value) && value.includes('__ALL__')) {
+                        newBranches = ['__ALL__'];
+                      } else {
+                        newBranches = Array.isArray(value) ? value.filter(v => v !== '__ALL__') : [value];
+                      }
                       handleInputChange('eligibilityCriteria', { 
                         ...formData.eligibilityCriteria, 
-                        branches: Array.isArray(value) ? value : [value]
+                        branches: newBranches
                       });
                     }}
-                    renderValue={(selected) => (
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                        {selected.map((value) => (
-                          <Chip 
-                            key={value} 
-                            label={value} 
-                            size="small"
-                            icon={<Box sx={{ mr: 0.5 }}>✓</Box>}
-                            onDelete={() => {
-                              const newBranches = selected.filter(b => b !== value);
-                              handleInputChange('eligibilityCriteria', { 
-                                ...formData.eligibilityCriteria, 
-                                branches: newBranches
-                              });
-                            }}
-                          />
-                        ))}
-                      </Box>
-                    )}
+                    renderValue={(selected) => {
+                      if (Array.isArray(selected) && selected.includes('__ALL__')) {
+                        return (
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                            <Chip key="all" label="All Branches" size="small" />
+                          </Box>
+                        );
+                      }
+                      return (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                          {selected.map((value) => (
+                            <Chip 
+                              key={value} 
+                              label={value} 
+                              size="small"
+                              icon={<Box sx={{ mr: 0.5 }}>✓</Box>}
+                              onDelete={() => {
+                                const newBranches = selected.filter(b => b !== value);
+                                handleInputChange('eligibilityCriteria', { 
+                                  ...formData.eligibilityCriteria, 
+                                  branches: newBranches
+                                });
+                              }}
+                            />
+                          ))}
+                        </Box>
+                      );
+                    }}
                   >
-                    <MenuItem value="CSE">Computer Science & Engineering (CSE)</MenuItem>
-                    <MenuItem value="IT">Information Technology (IT)</MenuItem>
-                    <MenuItem value="ECE">Electronics & Communication Engineering (ECE)</MenuItem>
-                    <MenuItem value="EEE">Electrical & Electronics Engineering (EEE)</MenuItem>
-                    <MenuItem value="MECH">Mechanical Engineering (MECH)</MenuItem>
-                    <MenuItem value="CIVIL">Civil Engineering (CIVIL)</MenuItem>
-                    <MenuItem value="CHEM">Chemical Engineering (CHEM)</MenuItem>
-                    <MenuItem value="All">All Branches</MenuItem>
+                    {branchesLoading ? (
+                      <MenuItem value=""><em>Loading...</em></MenuItem>
+                    ) : (!branchesData || !branchesData.branches || branchesData.branches.length === 0) ? (
+                      <MenuItem value=""><em>No branches configured</em></MenuItem>
+                    ) : (
+                      branchesData.branches.map((b) => (
+                        <MenuItem key={b.code} value={b.code}>{b.name} ({b.code})</MenuItem>
+                      ))
+                    )}
+                    <MenuItem value="__ALL__">All Branches</MenuItem>
                   </Select>
                 </FormControl>
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
@@ -1850,14 +1985,33 @@ const CreateJobNotification = () => {
           <AccordionDetails>
             <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="Contact Person Name"
-                  value={formData.contactName}
-                  onChange={(e) => handleInputChange('contactName', e.target.value)}
-                  placeholder="e.g., Dr. Rajesh Kumar"
-                  required
-                />
+                <FormControl fullWidth>
+                  <InputLabel>Point of Contact</InputLabel>
+                  <Select
+                    value={formData.pointOfContact || ''}
+                    label="Point of Contact"
+                    onChange={(e) => handleInputChange('pointOfContact', e.target.value)}
+                    required
+                  >
+                    {placementMembersLoading ? (
+                      <MenuItem value=""><em>Loading...</em></MenuItem>
+                    ) : (!placementMembersData || !placementMembersData.members || placementMembersData.members.length === 0) ? (
+                      <MenuItem value=""><em>No members found</em></MenuItem>
+                    ) : (
+                      placementMembersData.members.map((m) => {
+                        const titlePrefix = (m.title || '').toString().trim();
+                        const nameStr = (m.name || '').toString().trim();
+                        const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+                        const displayName = titlePrefix ? `${titlePrefix} ${strippedName}` : nameStr;
+                        return (
+                          <MenuItem key={m.email || m.id} value={m.email}>
+                            {displayName}{m.designation ? ` — ${m.designation}` : ''}
+                          </MenuItem>
+                        );
+                      })
+                    )}
+                  </Select>
+                </FormControl>
               </Grid>
               <Grid item xs={12} md={6}>
                 <TextField
@@ -1865,6 +2019,7 @@ const CreateJobNotification = () => {
                   label="Designation"
                   value={formData.contactDesignation}
                   onChange={(e) => handleInputChange('contactDesignation', e.target.value)}
+                  InputProps={{ readOnly: true }}
                   placeholder="e.g., Training & Placement Officer"
                   required
                 />
@@ -1876,6 +2031,7 @@ const CreateJobNotification = () => {
                   label="Email Address"
                   value={formData.contactEmail}
                   onChange={(e) => handleInputChange('contactEmail', e.target.value)}
+                  InputProps={{ readOnly: true }}
                   placeholder="e.g., placement@vvit.edu.in"
                   required
                 />
@@ -1886,6 +2042,7 @@ const CreateJobNotification = () => {
                   label="Phone Number"
                   value={formData.contactPhone}
                   onChange={(e) => handleInputChange('contactPhone', e.target.value)}
+                  InputProps={{ readOnly: true }}
                   placeholder="e.g., +91 98765 43210"
                 />
               </Grid>
@@ -1995,11 +2152,15 @@ const CreateJobNotification = () => {
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Eligibility Criteria</Typography>
               {typeof formData.eligibilityCriteria === 'object' && formData.eligibilityCriteria !== null ? (
                 <Box>
-                  {formData.eligibilityCriteria.branches?.length > 0 && (
+                  {Array.isArray(formData.eligibilityCriteria.branches) && formData.eligibilityCriteria.branches.includes('__ALL__') ? (
+                    <Typography variant="body2" sx={{ mb: 0.5 }}>
+                      <strong>Branches:</strong> All Branches
+                    </Typography>
+                  ) : (formData.eligibilityCriteria.branches?.length > 0 && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>
                       <strong>Branches:</strong> {formData.eligibilityCriteria.branches.join(', ')}
                     </Typography>
-                  )}
+                  ))}
                   {formData.eligibilityCriteria.minCgpa && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>
                       <strong>Min CGPA:</strong> {formData.eligibilityCriteria.minCgpa}
