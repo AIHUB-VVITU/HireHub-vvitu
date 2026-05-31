@@ -757,9 +757,9 @@ const JobNotificationDetail = () => {
                           : notification.eligibilityCriteria.branches}
                       </Typography>
                     )}
-                    {notification.eligibilityCriteria.minCGPA !== undefined && (
+                    {(notification.eligibilityCriteria.minCGPA !== undefined || notification.eligibilityCriteria.minCgpa !== undefined) && (
                       <Typography variant="body1" sx={{ mb: 1 }}>
-                        <strong>Minimum CGPA:</strong> {notification.eligibilityCriteria.minCGPA}
+                        <strong>Minimum CGPA:</strong> {notification.eligibilityCriteria.minCGPA ?? notification.eligibilityCriteria.minCgpa}
                       </Typography>
                     )}
                     {notification.eligibilityCriteria.maxBacklogs !== undefined && (

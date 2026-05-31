@@ -10,6 +10,7 @@ class EligibilityCriteria(BaseModel):
     maxCgpa: Optional[float] = None              # Maximum CGPA (if any cap)
     allowedYears: Optional[List[int]] = []       # Eligible years like [3, 4]
     maxBacklogs: Optional[int] = None            # Maximum active backlogs allowed
+    genderEligibility: Optional[str] = None      # All, Male, Female, Other
 
 
 class UpdateItem(BaseModel):
@@ -27,6 +28,7 @@ class JobNotificationBase(BaseModel):
     company: str = Field(..., min_length=1, max_length=200)
     jobRole: str = Field(..., min_length=1, max_length=200)
     jobDescription: str = Field(..., min_length=10)
+    driveCategory: Optional[Literal["On Campus", "Off Campus"]] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
@@ -59,6 +61,7 @@ class JobNotificationCreate(BaseModel):
     company: str = Field(..., min_length=1, max_length=200)
     jobRole: str = Field(..., min_length=1, max_length=200)
     jobDescription: str = Field(..., min_length=10)
+    driveCategory: Optional[Literal["On Campus", "Off Campus"]] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
@@ -149,6 +152,7 @@ class JobNotificationUpdate(BaseModel):
     company: Optional[str] = None
     jobRole: Optional[str] = None
     jobDescription: Optional[str] = None
+    driveCategory: Optional[Literal["On Campus", "Off Campus"]] = None
     jobType: Optional[str] = None
     requiredSkills: Optional[List[str]] = None
     benefits: Optional[List[str]] = None
@@ -217,6 +221,7 @@ class JobNotificationResponse(BaseModel):
     company: str
     jobRole: str
     jobDescription: str
+    driveCategory: Optional[str] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []

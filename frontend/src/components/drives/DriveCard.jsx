@@ -3,6 +3,7 @@ import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid,
 import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDate, formatDateShort } from '../../utils/dateFormatter';
+import { BRANCHES } from '../../utils/constants';
 import { checkEligibility } from '../../utils/eligibilityChecker';
 import { studentService } from '../../services/studentService';
 import { driveService } from '../../services/driveService';
@@ -421,11 +422,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     ? formatDate(normalizedUpdates[0].createdAt)
     : formatDate(drive.updatedAt || drive.postedDate || drive.driveDate || drive.deadline);
 
-  const eligibleBranches = criteriaBranches.length > 0
+  const eligibleBranches = (criteriaBranches.length > 0 && !criteriaBranches.includes('__ALL__'))
     ? criteriaBranches.join(', ')
-    : 'All Branches';
+    : Object.values(BRANCHES).join(', ');
 
-  const minCgpa = drive.eligibilityCriteria?.minCGPA ?? drive.eligibilityCriteria?.cgpa ?? 'N/A';
+  const minCgpa = drive.eligibilityCriteria?.minCGPA ?? drive.eligibilityCriteria?.minCgpa ?? drive.eligibilityCriteria?.cgpa ?? null;
+  const hasMinCgpa = minCgpa !== null && minCgpa !== undefined && minCgpa !== '';
   const contactName = drive.contactPerson?.name || drive.contactName || 'N/A';
   const contactEmail = drive.contactPerson?.email || drive.contactEmail || 'N/A';
   const contactPhone = drive.contactPerson?.phone || drive.contactPhone || 'N/A';
@@ -520,7 +522,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
         ['Deadline', deadlineDisplay || 'N/A'],
         ['Created', createdDateDisplay || 'N/A'],
         ['Updated', updatedDateDisplay || 'N/A'],
-        ['Minimum CGPA', String(minCgpa)],
+        ['Minimum CGPA', hasMinCgpa ? String(minCgpa) : 'N/A'],
         ['Eligible Branches', eligibleBranches || 'All Branches'],
         ['Eligible Count', String(metricsTableData.eligible.total)],
         ['Viewed Count', String(metricsTableData.viewed.total)],
@@ -1010,7 +1012,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             </Typography>
             <Box>
               <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>
-                CGPA ≥ {minCgpa}
+                CGPA ≥ {hasMinCgpa ? minCgpa : 'N/A'}
               </Typography>
               <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>
                 {eligibleBranches}
@@ -1790,7 +1792,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   Eligibility Criteria:
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                  {drive.eligibilityCriteria.branches && drive.eligibilityCriteria.branches.length > 0 && (
+                  {Array.isArray(drive.eligibilityCriteria.branches) && drive.eligibilityCriteria.branches.length > 0 && !drive.eligibilityCriteria.branches.includes('__ALL__') && (
                     <Chip
                       label={`${drive.eligibilityCriteria.branches.join(', ')}`}
                       size="small"
@@ -1798,12 +1800,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                       icon={<School />}
                     />
                   )}
-                  {drive.eligibilityCriteria.minCGPA && (
+                  {hasMinCgpa && (
                     <Chip
-                      label={`CGPA ≥ ${drive.eligibilityCriteria.minCGPA}`}
+                      label={`CGPA ≥ ${minCgpa}`}
                       size="small"
                       variant="outlined"
-                      color={profile?.cgpa >= drive.eligibilityCriteria.minCGPA ? 'success' : 'error'}
+                      color={profile?.cgpa >= minCgpa ? 'success' : 'error'}
                     />
                   )}
                   {drive.eligibilityCriteria.maxBacklogs !== undefined && (

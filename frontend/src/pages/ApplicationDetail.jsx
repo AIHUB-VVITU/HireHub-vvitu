@@ -2458,11 +2458,11 @@ const ApplicationDetail = () => {
                     Eligibility Criteria
                   </Typography>
                   <Stack spacing={2}>
-                    {driveDetails.eligibilityCriteria?.minCGPA && (
+                    {(driveDetails.eligibilityCriteria?.minCGPA !== undefined || driveDetails.eligibilityCriteria?.minCgpa !== undefined) && (
                       <Box>
                         <Typography variant="caption" color="text.secondary">Minimum CGPA</Typography>
                         <Typography variant="body1" sx={{ fontWeight: 700, color: 'primary.main' }}>
-                          {driveDetails.eligibilityCriteria.minCGPA} / 10
+                          {(driveDetails.eligibilityCriteria.minCGPA ?? driveDetails.eligibilityCriteria.minCgpa)} / 10
                         </Typography>
                       </Box>
                     )}

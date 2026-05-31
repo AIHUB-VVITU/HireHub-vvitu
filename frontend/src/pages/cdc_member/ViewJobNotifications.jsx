@@ -88,6 +88,7 @@ import {
   BORDERS,
   TYPOGRAPHY_SCALE
 } from '../../theme/designSystem';
+import { ACADEMIC_YEARS, BRANCHES } from '../../utils/constants';
 import { formatDate, formatDeadline } from '../../utils/dateFormatter';
 import EmptyState from '../../components/common/EmptyState';
 
@@ -612,10 +613,27 @@ const ViewJobNotifications = () => {
     const eligibleBranches = Array.isArray(notification.eligibilityCriteria?.branches)
       ? notification.eligibilityCriteria.branches
       : [];
-    const minCgpa = notification.eligibilityCriteria?.minCGPA ?? notification.eligibilityCriteria?.cgpa ?? 'N/A';
-    const allowedYears = Array.isArray(notification.eligibilityCriteria?.year)
-      ? notification.eligibilityCriteria.year.join(', ')
-      : (notification.eligibilityCriteria?.year || 'All');
+    // Determine branches display: if none or contains '__ALL__' or 'All', show full branch list
+    let displayBranches = '';
+    if (Array.isArray(notification.eligibilityCriteria?.branches)) {
+      const raw = notification.eligibilityCriteria.branches || [];
+      if (raw.length === 0 || raw.includes('__ALL__') || raw.includes('All')) {
+        displayBranches = Object.values(BRANCHES).join(', ');
+      } else {
+        displayBranches = raw.join(', ');
+      }
+    } else {
+      displayBranches = Object.values(BRANCHES).join(', ');
+    }
+    const minCgpa = notification.eligibilityCriteria?.minCGPA ?? notification.eligibilityCriteria?.minCgpa ?? notification.eligibilityCriteria?.cgpa ?? 'N/A';
+    let allowedYears = '';
+    const rawYear = notification.eligibilityCriteria?.year;
+    if (Array.isArray(rawYear)) {
+      allowedYears = rawYear.length > 0 ? rawYear.join(', ') : Object.values(ACADEMIC_YEARS).join(', ');
+    } else {
+      // rawYear may be a string like 'All' or a specific year
+      allowedYears = (!rawYear || String(rawYear).toLowerCase() === 'all') ? Object.values(ACADEMIC_YEARS).join(', ') : String(rawYear);
+    }
     const metricBranchColumns = useMemo(() => {
       const branches = Array.from(new Set([
         ...eligibleBranches,
@@ -947,7 +965,7 @@ const ViewJobNotifications = () => {
             <Box sx={{ px: 1.5, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box></Typography>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | Year {allowedYears}</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | {displayBranches}</Box></Typography>
             </Box>
 
             <Box sx={{ px: 1.1, py: 1, borderRight: { lg: 1 }, borderColor: 'divider' }}>

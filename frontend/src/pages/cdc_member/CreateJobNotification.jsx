@@ -61,7 +61,19 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import { getPlacementTeamMembers } from '../../services/cdcService';
 import { getBranches } from '../../services/metaService';
+import { BRANCHES } from '../../utils/constants';
 import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
+
+const DRIVE_CATEGORY_OPTIONS = ['On Campus', 'Off Campus'];
+const GENDER_ELIGIBILITY_OPTIONS = ['All', 'Male', 'Female', 'Other'];
+const ALL_BRANCHES_TOKEN = '__ALL__';
+
+const sanitizeWhatsAppMarkdown = (text) => String(text || '')
+  .replace(/\*\*(.+?)\*\*/g, '$1')
+  .replace(/__(.+?)__/g, '$1')
+  .replace(/~~(.+?)~~/g, '$1')
+  .replace(/\s*[-*_]{3,}\s*/g, '\n')
+  .trim();
 
 const CreateJobNotification = () => {
   const theme = useTheme();
@@ -143,7 +155,8 @@ const CreateJobNotification = () => {
       let eligibility = {
         branches: [],
         minCgpa: null,
-        maxBacklogs: null
+        maxBacklogs: null,
+        genderEligibility: 'All'
       };
       
       if (existingNotification.eligibilityCriteria) {
@@ -159,6 +172,7 @@ const CreateJobNotification = () => {
         company: existingNotification.company || '',
         jobRole: existingNotification.jobRole || '',
         jobDescription: existingNotification.jobDescription || '',
+        driveCategory: existingNotification.driveCategory || 'On Campus',
         jobType: existingNotification.jobType || '',
         requiredSkills: existingNotification.requiredSkills || [],
         benefits: existingNotification.benefits || [],
@@ -191,13 +205,15 @@ const CreateJobNotification = () => {
       company: '',
       jobRole: '',
       jobDescription: '',
+      driveCategory: 'On Campus',
       jobType: '',
       requiredSkills: [],
       benefits: [],
       eligibilityCriteria: {
         branches: [],
         minCgpa: null,
-        maxBacklogs: null
+        maxBacklogs: null,
+        genderEligibility: 'All'
       },
       requiredDocuments: [],
       selectionProcess: '',
@@ -218,15 +234,18 @@ const CreateJobNotification = () => {
   const getInitialSectionStatus = () => {
     if (existingNotification) {
       const branches = existingNotification.eligibilityCriteria?.branches;
-      const hasBranches = Array.isArray(branches) && (branches.length > 0 || branches.includes('__ALL__'));
+      const hasBranches = Array.isArray(branches) && (branches.length > 0 || branches.includes(ALL_BRANCHES_TOKEN));
       const isEligibilityFilled = existingNotification.eligibilityCriteria && 
         (typeof existingNotification.eligibilityCriteria === 'object' 
           ? (hasBranches || existingNotification.eligibilityCriteria.minCgpa || 
-             existingNotification.eligibilityCriteria.maxBacklogs !== null)
+             existingNotification.eligibilityCriteria.minCGPA ||
+             existingNotification.eligibilityCriteria.maxBacklogs !== null ||
+             existingNotification.eligibilityCriteria.genderEligibility)
           : true); // Legacy string format
       
       return {
         company: existingNotification.company ? 'completed' : 'incomplete',
+        driveCategory: existingNotification.driveCategory ? 'completed' : 'incomplete',
         jobRole: existingNotification.jobRole ? 'completed' : 'incomplete',
         jobDescription: existingNotification.jobDescription ? 'completed' : 'incomplete',
         jobType: existingNotification.jobType ? 'completed' : 'incomplete',
@@ -246,6 +265,7 @@ const CreateJobNotification = () => {
     }
     return {
       company: 'incomplete',
+      driveCategory: 'incomplete',
       jobRole: 'incomplete',
       jobDescription: 'incomplete',
       jobType: 'incomplete',  // User must actively select job type
@@ -294,6 +314,27 @@ const CreateJobNotification = () => {
     enabled: true,
     staleTime: 5 * 60 * 1000,
   });
+
+  const availableBranchCodes = Array.isArray(branchesData?.branches)
+    ? branchesData.branches.map((branch) => branch.code).filter(Boolean)
+    : [];
+
+  useEffect(() => {
+    if (!availableBranchCodes.length) return;
+    setFormData((prev) => {
+      const branches = prev.eligibilityCriteria?.branches;
+      if (!Array.isArray(branches) || !branches.includes(ALL_BRANCHES_TOKEN)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        eligibilityCriteria: {
+          ...prev.eligibilityCriteria,
+          branches: availableBranchCodes
+        }
+      };
+    });
+  }, [availableBranchCodes.join('|')]);
 
   useEffect(() => {
     if (!placementMembersData || !placementMembersData.members || formData.cdcMember) return;
@@ -647,7 +688,7 @@ const CreateJobNotification = () => {
           }
           // Represent empty branches (meaning all branches) with '__ALL__' token for the UI
           if (Array.isArray(eligibility.branches) && eligibility.branches.length === 0) {
-            eligibility.branches = ['__ALL__'];
+            eligibility.branches = availableBranchCodes.length > 0 ? availableBranchCodes : [ALL_BRANCHES_TOKEN];
           }
           
           // Update form data with fetched notification
@@ -657,6 +698,7 @@ const CreateJobNotification = () => {
             company: data.company || '',
             jobRole: data.jobRole || '',
             jobDescription: data.jobDescription || '',
+            driveCategory: data.driveCategory || 'On Campus',
             jobType: data.jobType || 'Full-time',
             requiredSkills: data.requiredSkills || [],
             benefits: data.benefits || [],
@@ -703,15 +745,18 @@ const CreateJobNotification = () => {
 
           // Update section status based on loaded data
           const branchesLoaded = data.eligibilityCriteria?.branches;
-          const hasBranchesLoaded = Array.isArray(branchesLoaded) && (branchesLoaded.length > 0 || branchesLoaded.includes('__ALL__'));
+          const hasBranchesLoaded = Array.isArray(branchesLoaded) && (branchesLoaded.length > 0 || branchesLoaded.includes(ALL_BRANCHES_TOKEN));
           const isEligibilityFilled = data.eligibilityCriteria && 
             (typeof data.eligibilityCriteria === 'object' 
               ? (hasBranchesLoaded || data.eligibilityCriteria.minCgpa || 
-                 data.eligibilityCriteria.maxBacklogs !== null)
+                 data.eligibilityCriteria.minCGPA ||
+                 data.eligibilityCriteria.maxBacklogs !== null ||
+                 data.eligibilityCriteria.genderEligibility)
               : true); // Legacy string format
           
           setSectionStatus({
             company: data.company ? 'completed' : 'incomplete',
+            driveCategory: data.driveCategory ? 'completed' : 'incomplete',
             jobRole: data.jobRole ? 'completed' : 'incomplete',
             jobDescription: data.jobDescription ? 'completed' : 'incomplete',
             jobType: data.jobType ? 'completed' : 'incomplete',
@@ -813,7 +858,7 @@ const CreateJobNotification = () => {
       }
     }
 
-    const minCgpa = formData.eligibilityCriteria?.minCgpa;
+    const minCgpa = formData.eligibilityCriteria?.minCGPA ?? formData.eligibilityCriteria?.minCgpa;
     if (minCgpa !== null && minCgpa !== undefined && (Number(minCgpa) < 0 || Number(minCgpa) > 10)) {
       return 'Minimum CGPA must be between 0 and 10.';
     }
@@ -881,9 +926,20 @@ const CreateJobNotification = () => {
     setIsSubmitting(true);
 
     try {
-      // Convert special '__ALL__' token to empty array to indicate all-branches eligibility
-      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches) && submissionData.eligibilityCriteria.branches.includes('__ALL__')) {
-        submissionData.eligibilityCriteria.branches = [];
+      submissionData.jobDescription = sanitizeWhatsAppMarkdown(submissionData.jobDescription);
+
+      // Convert special '__ALL__' token or full branch selection to empty array to indicate all-branches eligibility
+      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches)) {
+        const selectedBranches = submissionData.eligibilityCriteria.branches.filter((branch) => branch !== ALL_BRANCHES_TOKEN);
+        const selectedSet = new Set(selectedBranches);
+        const allSelected = availableBranchCodes.length > 0 && availableBranchCodes.every((branch) => selectedSet.has(branch));
+        if (submissionData.eligibilityCriteria.branches.includes(ALL_BRANCHES_TOKEN) || allSelected) {
+          submissionData.eligibilityCriteria.branches = [];
+        } else {
+          submissionData.eligibilityCriteria.branches = selectedBranches;
+        }
+        submissionData.eligibilityCriteria.minCGPA = submissionData.eligibilityCriteria.minCGPA ?? submissionData.eligibilityCriteria.minCgpa ?? null;
+        delete submissionData.eligibilityCriteria.minCgpa;
       }
       // Update or create based on mode
       if (isEditMode) {
@@ -972,9 +1028,20 @@ const CreateJobNotification = () => {
     setIsSubmitting(true);
 
     try {
-      // Convert special '__ALL__' token to empty array to indicate all-branches eligibility
-      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches) && submissionData.eligibilityCriteria.branches.includes('__ALL__')) {
-        submissionData.eligibilityCriteria.branches = [];
+      submissionData.jobDescription = sanitizeWhatsAppMarkdown(submissionData.jobDescription);
+
+      // Convert special '__ALL__' token or full branch selection to empty array to indicate all-branches eligibility
+      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches)) {
+        const selectedBranches = submissionData.eligibilityCriteria.branches.filter((branch) => branch !== ALL_BRANCHES_TOKEN);
+        const selectedSet = new Set(selectedBranches);
+        const allSelected = availableBranchCodes.length > 0 && availableBranchCodes.every((branch) => selectedSet.has(branch));
+        if (submissionData.eligibilityCriteria.branches.includes(ALL_BRANCHES_TOKEN) || allSelected) {
+          submissionData.eligibilityCriteria.branches = [];
+        } else {
+          submissionData.eligibilityCriteria.branches = selectedBranches;
+        }
+        submissionData.eligibilityCriteria.minCGPA = submissionData.eligibilityCriteria.minCGPA ?? submissionData.eligibilityCriteria.minCgpa ?? null;
+        delete submissionData.eligibilityCriteria.minCgpa;
       }
       // Create notification with submit_for_approval flag
       submissionData.pendingAction = 'update';
@@ -1318,6 +1385,30 @@ const CreateJobNotification = () => {
           </AccordionDetails>
         </Accordion>
 
+        <Accordion expanded={expanded === 'driveCategory'} onChange={handleAccordionChange('driveCategory')}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+            <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+              {getLeftIcon('driveCategory')}
+              <Typography sx={{ fontWeight: 500, flexGrow: 1 }}>Drive Category</Typography>
+              {getStatusLabel(sectionStatus.driveCategory || (formData.driveCategory ? 'completed' : 'incomplete'))}
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails>
+            <FormControl fullWidth>
+              <InputLabel>Drive Category</InputLabel>
+              <Select
+                value={formData.driveCategory}
+                label="Drive Category"
+                onChange={(e) => handleInputChange('driveCategory', e.target.value)}
+              >
+                {DRIVE_CATEGORY_OPTIONS.map((option) => (
+                  <MenuItem key={option} value={option}>{option}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </AccordionDetails>
+        </Accordion>
+
         {/* Application Deadline */}
         <Accordion expanded={expanded === 'applicationDeadline'} onChange={handleAccordionChange('applicationDeadline')}>
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>
@@ -1527,37 +1618,27 @@ const CreateJobNotification = () => {
                     fullWidth
                     value={formData.eligibilityCriteria.branches || []}
                     onChange={(e) => {
-                      const value = e.target.value;
-                      // If user selects 'All Branches' we store a special token '__ALL__'
-                      let newBranches = [];
-                      if (Array.isArray(value) && value.includes('__ALL__')) {
-                        newBranches = ['__ALL__'];
-                      } else {
-                        newBranches = Array.isArray(value) ? value.filter(v => v !== '__ALL__') : [value];
-                      }
+                      const value = Array.isArray(e.target.value) ? e.target.value : [];
+                      const newBranches = value.includes(ALL_BRANCHES_TOKEN)
+                        ? [...availableBranchCodes]
+                        : value.filter((branch) => branch !== ALL_BRANCHES_TOKEN);
                       handleInputChange('eligibilityCriteria', { 
                         ...formData.eligibilityCriteria, 
                         branches: newBranches
                       });
                     }}
                     renderValue={(selected) => {
-                      if (Array.isArray(selected) && selected.includes('__ALL__')) {
-                        return (
-                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                            <Chip key="all" label="All Branches" size="small" />
-                          </Box>
-                        );
-                      }
+                      const selectedList = Array.isArray(selected) ? selected : [];
                       return (
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                          {selected.map((value) => (
+                          {selectedList.map((value) => (
                             <Chip 
                               key={value} 
                               label={value} 
                               size="small"
                               icon={<Box sx={{ mr: 0.5 }}>✓</Box>}
                               onDelete={() => {
-                                const newBranches = selected.filter(b => b !== value);
+                                const newBranches = selectedList.filter((branch) => branch !== value);
                                 handleInputChange('eligibilityCriteria', { 
                                   ...formData.eligibilityCriteria, 
                                   branches: newBranches
@@ -1592,14 +1673,33 @@ const CreateJobNotification = () => {
                   fullWidth
                   type="number"
                   label="Minimum CGPA"
-                  value={formData.eligibilityCriteria.minCgpa || ''}
+                  value={formData.eligibilityCriteria.minCGPA || formData.eligibilityCriteria.minCgpa || ''}
                   onChange={(e) => handleInputChange('eligibilityCriteria', { 
                     ...formData.eligibilityCriteria, 
+                    minCGPA: e.target.value ? parseFloat(e.target.value) : null,
                     minCgpa: e.target.value ? parseFloat(e.target.value) : null 
                   })}
                   placeholder="e.g., 7.5"
                   inputProps={{ step: 0.1, min: 0, max: 10 }}
                 />
+              </Grid>
+
+              <Grid item xs={12} md={6}>
+                <FormControl fullWidth>
+                  <InputLabel>Gender Eligibility</InputLabel>
+                  <Select
+                    value={formData.eligibilityCriteria.genderEligibility || 'All'}
+                    label="Gender Eligibility"
+                    onChange={(e) => handleInputChange('eligibilityCriteria', {
+                      ...formData.eligibilityCriteria,
+                      genderEligibility: e.target.value
+                    })}
+                  >
+                    {GENDER_ELIGIBILITY_OPTIONS.map((option) => (
+                      <MenuItem key={option} value={option}>{option}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
               </Grid>
 
               {/* Maximum Backlogs */}
@@ -2144,7 +2244,7 @@ const CreateJobNotification = () => {
             <Box>
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Job Description</Typography>
               <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
-                {formData.jobDescription || '-'}
+                {sanitizeWhatsAppMarkdown(formData.jobDescription) || '-'}
               </Typography>
             </Box>
 
@@ -2152,18 +2252,23 @@ const CreateJobNotification = () => {
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Eligibility Criteria</Typography>
               {typeof formData.eligibilityCriteria === 'object' && formData.eligibilityCriteria !== null ? (
                 <Box>
-                  {Array.isArray(formData.eligibilityCriteria.branches) && formData.eligibilityCriteria.branches.includes('__ALL__') ? (
+                  {Array.isArray(formData.eligibilityCriteria.branches) && formData.eligibilityCriteria.branches.includes(ALL_BRANCHES_TOKEN) ? (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>
-                      <strong>Branches:</strong> All Branches
+                      <strong>Branches:</strong> {Object.values(BRANCHES).join(', ')}
                     </Typography>
                   ) : (formData.eligibilityCriteria.branches?.length > 0 && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>
                       <strong>Branches:</strong> {formData.eligibilityCriteria.branches.join(', ')}
                     </Typography>
                   ))}
-                  {formData.eligibilityCriteria.minCgpa && (
+                  {(formData.eligibilityCriteria.minCGPA || formData.eligibilityCriteria.minCgpa) && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>
-                      <strong>Min CGPA:</strong> {formData.eligibilityCriteria.minCgpa}
+                      <strong>Min CGPA:</strong> {formData.eligibilityCriteria.minCGPA ?? formData.eligibilityCriteria.minCgpa}
+                    </Typography>
+                  )}
+                  {formData.eligibilityCriteria.genderEligibility && formData.eligibilityCriteria.genderEligibility !== 'All' && (
+                    <Typography variant="body2" sx={{ mb: 0.5 }}>
+                      <strong>Gender Eligibility:</strong> {formData.eligibilityCriteria.genderEligibility}
                     </Typography>
                   )}
                   {formData.eligibilityCriteria.maxBacklogs !== null && formData.eligibilityCriteria.maxBacklogs !== undefined && (

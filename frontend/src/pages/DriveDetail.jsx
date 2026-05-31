@@ -206,7 +206,8 @@ const applyMutation = useMutation({
       drive.role?.toLowerCase().includes(skill.toLowerCase())
     );
     if (hasSkillMatch) reasons.push({ text: '✨ Your Skills Match This Role', color: 'primary' });
-    if (student.cgpa >= (drive.eligibilityCriteria?.minCGPA || 0) + 1) {
+    const minCgpa = drive.eligibilityCriteria?.minCGPA ?? drive.eligibilityCriteria?.minCgpa ?? 0;
+    if (student.cgpa >= Number(minCgpa) + 1) {
       reasons.push({ text: '🎯 Your Profile Exceeds Requirements', color: 'info' });
     }
     if (eligibility.isEligible && !isApplied) {
@@ -477,13 +478,15 @@ const applyMutation = useMutation({
               <ListItem>
                 <ListItemText
                   primary="Branches"
-                  secondary={(drive.eligibilityCriteria?.branches ?? []).join(', ')}
+                  secondary={Array.isArray(drive.eligibilityCriteria?.branches) && drive.eligibilityCriteria.branches.length > 0 && !drive.eligibilityCriteria.branches.includes('__ALL__')
+                    ? drive.eligibilityCriteria.branches.join(', ')
+                    : 'All Branches'}
                 />
               </ListItem>
               <ListItem>
                 <ListItemText
                   primary="Minimum CGPA"
-                  secondary={drive.eligibilityCriteria?.minCGPA ?? '—'}
+                  secondary={drive.eligibilityCriteria?.minCGPA ?? drive.eligibilityCriteria?.minCgpa ?? '—'}
                 />
               </ListItem>
               <ListItem>

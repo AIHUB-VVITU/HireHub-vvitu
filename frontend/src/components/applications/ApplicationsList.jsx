@@ -374,7 +374,7 @@ const ApplicationsList = ({
 
   const getCriteriaSummary = (app) => {
     const criteria = app.eligibilityCriteria || {};
-    const minCgpa = criteria.minCGPA ?? criteria.cgpa ?? 'N/A';
+    const minCgpa = criteria.minCGPA ?? criteria.minCgpa ?? criteria.cgpa ?? 'N/A';
     const rawBranches = criteria.branches;
     const branches = Array.isArray(rawBranches)
       ? rawBranches

@@ -42,7 +42,7 @@ import toast from 'react-hot-toast';
 import { createMeeting, deleteMeeting, getMyMeetings, updateMeeting } from '../../services/meetingService';
 import { elevatedSurfaceStyle, heroSectionStyle, pageBackgroundStyle } from '../../theme/designSystem';
 
-const BRANCH_OPTIONS = ['CSE', 'ECE', 'EEE', 'ME', 'CE', 'IT', 'CSM', 'CSD', 'AID', 'AIDS'];
+const BRANCH_OPTIONS = ['CSE', 'ECE', 'EEE', 'ME', 'CE', 'IT', 'CSM', 'CSD', 'AID', 'AIDS', 'AIML'];
 const YEAR_OPTIONS = ['1', '2', '3', '4'];
 const PLATFORM_OPTIONS = ['Google Meet', 'Microsoft Teams', 'Zoom', 'Webex', 'Other'];
 

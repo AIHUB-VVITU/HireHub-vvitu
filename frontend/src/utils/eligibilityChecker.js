@@ -11,17 +11,46 @@ export const checkEligibility = (student, criteria) => {
 
   const reasons = [];
 
+  const normalizeList = (value) => {
+    if (Array.isArray(value)) {
+      return value.map((item) => String(item || '').trim()).filter(Boolean);
+    }
+    if (typeof value === 'string') {
+      return value.split(',').map((item) => item.trim()).filter(Boolean);
+    }
+    return [];
+  };
+
+  const canonicalizeBranch = (b) => {
+    if (!b) return '';
+    const code = String(b).trim().toUpperCase();
+    // Treat AIML as alias of CSM for matching purposes
+    if (code === 'AIML') return 'CSM';
+    return code;
+  };
+
+  const branchListIncludes = (list, branch) => {
+    const normalizedList = normalizeList(list).map(canonicalizeBranch);
+    const target = canonicalizeBranch(branch);
+    return normalizedList.includes(target);
+  };
+
+  const normalizeCgpa = (value) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
   // Check branch eligibility
-  const branches = criteria.branches || [];
-  if (branches.length > 0 && student.branch && !branches.includes(student.branch)) {
+  const branches = normalizeList(criteria.branches);
+  if (branches.length > 0 && student.branch && !branchListIncludes(branches, student.branch)) {
     reasons.push(
       `Branch not eligible (Allowed: ${branches.join(', ')})`
     );
   }
 
   // Check CGPA requirement
-  const minCGPA = criteria.minCGPA || 0;
-  const studentCGPA = student.cgpa || 0;
+  const minCGPA = normalizeCgpa(criteria.minCGPA ?? criteria.minCgpa ?? criteria.cgpa ?? 0);
+  const studentCGPA = normalizeCgpa(student.cgpa || 0);
   if (minCGPA > 0 && studentCGPA < minCGPA) {
     reasons.push(
       `CGPA below minimum (Required: ${minCGPA}, Your CGPA: ${studentCGPA})`
@@ -47,7 +76,7 @@ export const checkEligibility = (student, criteria) => {
   }
 
   // Check year/batch eligibility
-  const allowedYears = criteria.allowedYears || criteria.year || [];
+  const allowedYears = normalizeList(criteria.allowedYears || criteria.year || []);
   const currentYear = student.currentYear || student.year;
   if (allowedYears.length > 0 && currentYear && !allowedYears.includes(currentYear)) {
     reasons.push(
@@ -55,10 +84,30 @@ export const checkEligibility = (student, criteria) => {
     );
   }
 
+  const genderEligibility = String(criteria.genderEligibility || '').trim().toLowerCase();
+  const studentGender = String(student.gender || student.sex || '').trim().toLowerCase();
+  if (genderEligibility && genderEligibility !== 'all' && studentGender && genderEligibility !== studentGender) {
+    reasons.push(
+      `Gender not eligible (Allowed: ${criteria.genderEligibility})`
+    );
+  }
+
   return {
     isEligible: reasons.length === 0,
     reasons
   };
+};
+
+export const canonicalizeBranch = (b) => {
+  if (!b) return '';
+  const code = String(b).trim().toUpperCase();
+  if (code === 'AIML') return 'CSM';
+  return code;
+};
+
+export const branchListIncludes = (list, branch) => {
+  const normalizedList = (Array.isArray(list) ? list : (typeof list === 'string' ? list.split(',') : [])).map(item => String(item || '').trim()).filter(Boolean).map(canonicalizeBranch);
+  return normalizedList.includes(canonicalizeBranch(branch));
 };
 
 /**

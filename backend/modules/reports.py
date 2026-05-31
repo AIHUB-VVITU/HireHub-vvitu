@@ -205,6 +205,9 @@ async def get_branch_master():
             seen.add(code)
             branches.append({"code": code, "name": name})
 
+    if 'AIML' not in seen:
+        branches.append({"code": 'AIML', "name": 'Artificial Intelligence & Machine Learning'})
+
     return {"branches": branches}
 
 def get_kpis_for_report(report_id: str, results: List[Dict]):

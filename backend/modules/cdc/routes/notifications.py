@@ -28,6 +28,17 @@ import re
 router = APIRouter(prefix="/api/cdc/notifications", tags=["CDC Job Notifications"])
 
 
+def _sanitize_whatsapp_markdown(text: str | None) -> str:
+    if not text:
+        return ""
+    value = str(text)
+    value = re.sub(r"\*\*(.+?)\*\*", r"\1", value)
+    value = re.sub(r"__(.+?)__", r"\1", value)
+    value = re.sub(r"~~(.+?)~~", r"\1", value)
+    value = re.sub(r"(?m)^\s*[-*_]{3,}\s*$", "", value)
+    return value.strip()
+
+
 class ApplicantUpdateRequest(BaseModel):
     status: Optional[str] = None
     currentRound: Optional[str] = None
@@ -105,7 +116,8 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
     drive_doc = {
         "company": notification_data.get("company", "Unknown Company"),
         "role": notification_data.get("jobRole", "Position"),
-        "description": notification_data.get("jobDescription", ""),
+        "description": _sanitize_whatsapp_markdown(notification_data.get("jobDescription", "")),
+        "driveCategory": notification_data.get("driveCategory"),
         "jobType": notification_data.get("jobType", "Full-time"),
         "location": [notification_data.get("location")] if notification_data.get("location") else ["Not Specified"],
         "ctc": ctc,
@@ -173,6 +185,7 @@ def build_approval_snapshot(drive_data: dict) -> dict:
         "company": drive_data.get("company", ""),
         "jobRole": drive_data.get("role", ""),
         "jobDescription": drive_data.get("description", ""),
+        "driveCategory": drive_data.get("driveCategory", ""),
         "jobType": drive_data.get("jobType", ""),
         "location": normalized_location,
         "salaryLpa": drive_data.get("ctc", 0),
@@ -183,6 +196,7 @@ def build_approval_snapshot(drive_data: dict) -> dict:
         "eligibilityCriteria": drive_data.get("eligibilityCriteria", {}) or {},
         "requiredDocuments": normalized_required_documents,
         "selectionProcess": normalized_selection_process,
+        "genderEligibility": drive_data.get("eligibilityCriteria", {}).get("genderEligibility", ""),
         "contactName": drive_data.get("contactName", ""),
         "contactDesignation": drive_data.get("contactDesignation", ""),
         "contactEmail": drive_data.get("contactEmail", ""),
@@ -810,7 +824,9 @@ def update_notification(
     if "jobRole" in update_dict:
         drive_update["role"] = update_dict["jobRole"]
     if "jobDescription" in update_dict:
-        drive_update["description"] = update_dict["jobDescription"]
+        drive_update["description"] = _sanitize_whatsapp_markdown(update_dict["jobDescription"])
+    if "driveCategory" in update_dict:
+        drive_update["driveCategory"] = update_dict["driveCategory"]
     if "jobType" in update_dict:
         drive_update["jobType"] = update_dict["jobType"]
     if "location" in update_dict:
@@ -838,7 +854,10 @@ def update_notification(
     if "requirements" in update_dict:
         drive_update["requiredSkills"] = update_dict["requirements"].split(",") if update_dict["requirements"] else []
     if "eligibilityCriteria" in update_dict:
-        drive_update["eligibilityCriteria"] = update_dict["eligibilityCriteria"]
+        criteria = dict(update_dict["eligibilityCriteria"] or {})
+        if isinstance(criteria.get("branches"), list) and "__ALL__" in criteria["branches"]:
+            criteria["branches"] = []
+        drive_update["eligibilityCriteria"] = criteria
     if "requiredDocuments" in update_dict:
         # Convert comma-separated string or array to array
         if isinstance(update_dict["requiredDocuments"], str):
