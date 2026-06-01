@@ -507,33 +507,61 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_co
     if applications.find_one({"email": email, "driveId": drive_db_id}):
         raise HTTPException(status_code=400, detail="Already applied")
 
+    # Use education data from student profile if frontend didn't provide it
     education_snapshot = data.get("educationSnapshot") or (student_profile.get("education") if student_profile else {}) or {}
 
-    def has_value(value):
-        return str(value if value is not None else "").strip() != ""
+    # --- Gender eligibility check ---
+    try:
+        criteria = drive.get("eligibilityCriteria", {}) or {}
+        allowed_genders = criteria.get("genderEligibility") or []
+        # Normalize to list of lowercase strings
+        if isinstance(allowed_genders, str):
+            allowed_genders = [allowed_genders]
+        allowed_norm = {g.strip().lower() for g in (allowed_genders or []) if g}
+        student_gender = (student_profile.get("gender") or "").strip().lower() if student_profile else ""
+        if allowed_norm and student_gender:
+            if student_gender not in allowed_norm:
+                raise HTTPException(status_code=403, detail="Not eligible by gender for this drive")
+        elif allowed_norm and not student_gender:
+            # If drive restricts by gender but student's profile lacks gender, block apply
+            raise HTTPException(status_code=403, detail="Complete your profile gender to verify eligibility")
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[WARN] Could not evaluate gender eligibility: {e}")
 
-    required_education = [
-        education_snapshot.get("tenth", {}).get("board"),
-        education_snapshot.get("tenth", {}).get("school"),
-        education_snapshot.get("tenth", {}).get("year"),
-        education_snapshot.get("tenth", {}).get("percentage"),
-        education_snapshot.get("twelfth", {}).get("board"),
-        education_snapshot.get("twelfth", {}).get("school"),
-        education_snapshot.get("twelfth", {}).get("year"),
-        education_snapshot.get("twelfth", {}).get("percentage"),
-        education_snapshot.get("twelfth", {}).get("stream"),
-        education_snapshot.get("graduation", {}).get("college"),
-        education_snapshot.get("graduation", {}).get("branch"),
-        education_snapshot.get("graduation", {}).get("startYear"),
-        education_snapshot.get("graduation", {}).get("expectedGraduation"),
-        education_snapshot.get("graduation", {}).get("currentCgpa"),
-    ]
+    # --- Auto-fill section and academic years ---
+    section_value = None
+    if student_profile:
+        section_value = student_profile.get("section") or student_profile.get("division") or student_profile.get("sectionName")
 
-    if not all(has_value(item) for item in required_education):
-        raise HTTPException(
-            status_code=400,
-            detail="Please complete SSC, Intermediate/Diploma and Graduation details before applying"
-        )
+    # Derive start year from institutional email batch code (first two digits)
+    start_year = None
+    try:
+        if student_profile and student_profile.get("email"):
+            local = student_profile.get("email").split("@")[0]
+            import re
+            m = re.match(r"^(\d{2})", local)
+            if m:
+                batch = int(m.group(1))
+                start_year = 2000 + batch
+    except Exception as e:
+        print(f"[WARN] Failed to derive start year from email: {e}")
+
+    # Determine graduation year based on admission type
+    graduation_year = None
+    try:
+        admission_type = (student_profile.get("admissionType") or student_profile.get("admission") or "").strip().lower() if student_profile else ""
+        if start_year:
+            if 'lateral' in admission_type:
+                graduation_year = start_year + 3
+            else:
+                graduation_year = start_year + 4
+        else:
+            # Fallback to values present in profile
+            graduation_year = (student_profile.get("expectedGraduation") or student_profile.get("graduationYear") or None)
+    except Exception as e:
+        print(f"[WARN] Failed to compute graduation year: {e}")
 
     # Save application with student details
     app_doc = {
@@ -550,11 +578,27 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_co
         "appliedAt": datetime.utcnow().isoformat(),
         "appliedDate": datetime.utcnow(),  # Add datetime object for sorting
         "educationSnapshot": education_snapshot,
+        # Auto-filled fields
+        "section": section_value,
+        "startYear": start_year,
+        "graduationYear": graduation_year,
         "documents": data.get("documents", []),
         "agreedToTerms": bool(data.get("agreedToTerms", False)),
         "selectedDocumentSources": data.get("selectedDocumentSources", {}),
         "applicationSource": "student_portal"
     }
+
+    # Ensure educationSnapshot.graduation has startYear and expectedGraduation when possible
+    try:
+        if isinstance(app_doc.get("educationSnapshot"), dict):
+            grad = app_doc["educationSnapshot"].get("graduation") or {}
+            if not grad.get("startYear") and start_year:
+                grad["startYear"] = start_year
+            if not grad.get("expectedGraduation") and graduation_year:
+                grad["expectedGraduation"] = graduation_year
+            app_doc["educationSnapshot"]["graduation"] = grad
+    except Exception as e:
+        print(f"[WARN] Could not patch education snapshot: {e}")
     
     # DEBUG: Log application data being saved
     print(f"[DEBUG APPLY_TO_DRIVE] Saving application:")

@@ -319,6 +319,32 @@ const applyMutation = useMutation({
           </Button>
         </Box>
 
+        <Grid container spacing={2} sx={{ mb: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                Drive Type
+              </Typography>
+              <Typography variant="body1" sx={{ fontWeight: 700 }}>
+                {(drive.driveCategory || drive.driveType) || '—'}
+              </Typography>
+            </Box>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'action.hover' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                Gender Eligibility
+              </Typography>
+              <Typography variant="body1" sx={{ fontWeight: 700 }}>
+                {Array.isArray(drive.eligibilityCriteria?.genderEligibility)
+                  ? (drive.eligibilityCriteria.genderEligibility.length > 0 ? drive.eligibilityCriteria.genderEligibility.join(', ') : 'All')
+                  : (drive.eligibilityCriteria?.genderEligibility || 'All')
+                }
+              </Typography>
+            </Box>
+          </Grid>
+        </Grid>
+
         {/* Quick Info */}
         <Grid container spacing={3} sx={{ mb: 3 }}>
           <Grid size={{ xs: 12, sm: 4 }}>
@@ -493,6 +519,21 @@ const applyMutation = useMutation({
                 <ListItemText
                   primary="Backlogs Allowed"
                   secondary={drive.eligibilityCriteria?.maxBacklogs ?? '—'}
+                />
+              </ListItem>
+              <ListItem>
+                <ListItemText
+                  primary="Drive Type"
+                  secondary={(drive.driveCategory || drive.driveType) || '—'}
+                />
+              </ListItem>
+              <ListItem>
+                <ListItemText
+                  primary="Gender Eligibility"
+                  secondary={Array.isArray(drive.eligibilityCriteria?.genderEligibility)
+                    ? (drive.eligibilityCriteria.genderEligibility.length > 0 ? drive.eligibilityCriteria.genderEligibility.join(', ') : 'All')
+                    : (drive.eligibilityCriteria?.genderEligibility || 'All')
+                  }
                 />
               </ListItem>
               <ListItem>

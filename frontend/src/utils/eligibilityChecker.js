@@ -84,12 +84,27 @@ export const checkEligibility = (student, criteria) => {
     );
   }
 
-  const genderEligibility = String(criteria.genderEligibility || '').trim().toLowerCase();
+  // Gender eligibility may be an array (multi-select) or a legacy string
   const studentGender = String(student.gender || student.sex || '').trim().toLowerCase();
-  if (genderEligibility && genderEligibility !== 'all' && studentGender && genderEligibility !== studentGender) {
-    reasons.push(
-      `Gender not eligible (Allowed: ${criteria.genderEligibility})`
-    );
+  try {
+    const allowed = criteria.genderEligibility;
+    if (Array.isArray(allowed)) {
+      const allowedSet = new Set(allowed.map(g => String(g || '').trim().toLowerCase()).filter(Boolean));
+      if (allowedSet.size > 0) {
+        if (!studentGender) {
+          reasons.push('Complete your profile gender to verify eligibility');
+        } else if (!allowedSet.has(studentGender)) {
+          reasons.push(`Gender not eligible (Allowed: ${allowed.join(', ')})`);
+        }
+      }
+    } else if (typeof allowed === 'string' && allowed.trim() !== '') {
+      const genderEligibility = allowed.trim().toLowerCase();
+      if (genderEligibility !== 'all' && studentGender && genderEligibility !== studentGender) {
+        reasons.push(`Gender not eligible (Allowed: ${criteria.genderEligibility})`);
+      }
+    }
+  } catch (e) {
+    // ignore and assume no gender restriction
   }
 
   return {

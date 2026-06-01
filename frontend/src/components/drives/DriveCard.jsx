@@ -1654,6 +1654,35 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500, ml: 3.5 }}>
             {drive.role}
           </Typography>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: 1,
+              mt: 1.25,
+              ml: 3.5
+            }}
+          >
+            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>
+                Drive Type
+              </Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {(drive.driveCategory || drive.driveType) || '—'}
+              </Typography>
+            </Box>
+            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>
+                Gender Eligibility
+              </Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {Array.isArray(drive.eligibilityCriteria?.genderEligibility)
+                  ? (drive.eligibilityCriteria.genderEligibility.length > 0 ? drive.eligibilityCriteria.genderEligibility.join(', ') : 'All')
+                  : (drive.eligibilityCriteria?.genderEligibility || 'All')
+                }
+              </Typography>
+            </Box>
+          </Box>
         </Box>
 
         {/* CTC & Location - Primary Info */}

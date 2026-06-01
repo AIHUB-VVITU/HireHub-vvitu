@@ -128,7 +128,7 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
         },
         "deadline": notification_data.get("applicationDeadline"),
         "postedDate": notification_data.get("postedDate", datetime.now()),
-        "eligibilityCriteria": notification_data.get("eligibilityCriteria", {}),
+        "eligibilityCriteria": notification_data.get("eligibilityCriteria", {}) or {},
         "selectionProcess": selection_process,
         "requiredDocuments": ["Resume", "ID Card"],
         "responsibilities": [],
@@ -154,7 +154,29 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
         "createdAt": datetime.now(),
         "updatedAt": datetime.now()
     }
-    
+
+    # Normalize eligibility criteria: ensure branches empty means all, ensure genderEligibility is a list
+    try:
+        criteria = drive_doc.get("eligibilityCriteria") or {}
+        # Branch token __ALL__ => empty list (meaning all branches)
+        if isinstance(criteria.get("branches"), list) and "__ALL__" in criteria.get("branches", []):
+            criteria["branches"] = []
+
+        # Normalize genderEligibility: accept string or list, store list (empty list means all genders)
+        ge = criteria.get("genderEligibility")
+        if ge is None:
+            criteria["genderEligibility"] = []
+        elif isinstance(ge, str):
+            # comma separated or single
+            parts = [s.strip() for s in ge.split(',') if s.strip()]
+            criteria["genderEligibility"] = parts
+        elif isinstance(ge, list):
+            criteria["genderEligibility"] = [str(x).strip() for x in ge if str(x).strip()]
+
+        drive_doc["eligibilityCriteria"] = criteria
+    except Exception:
+        pass
+
     return drive_doc
 
 
@@ -857,6 +879,16 @@ def update_notification(
         criteria = dict(update_dict["eligibilityCriteria"] or {})
         if isinstance(criteria.get("branches"), list) and "__ALL__" in criteria["branches"]:
             criteria["branches"] = []
+        # Normalize genderEligibility into list form
+        ge = criteria.get("genderEligibility")
+        if ge is None:
+            criteria["genderEligibility"] = []
+        elif isinstance(ge, str):
+            parts = [s.strip() for s in ge.split(',') if s.strip()]
+            criteria["genderEligibility"] = parts
+        elif isinstance(ge, list):
+            criteria["genderEligibility"] = [str(x).strip() for x in ge if str(x).strip()]
+
         drive_update["eligibilityCriteria"] = criteria
     if "requiredDocuments" in update_dict:
         # Convert comma-separated string or array to array

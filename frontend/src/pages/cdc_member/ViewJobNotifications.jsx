@@ -966,6 +966,22 @@ const ViewJobNotifications = () => {
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box></Typography>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | {displayBranches}</Box></Typography>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.75, mt: 1 }}>
+                <Box sx={{ p: 0.75, borderRadius: 1, bgcolor: alpha(theme.palette.action.hover, 0.7) }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>Drive Type</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.8rem' }}>
+                    {notification.driveCategory || notification.driveType || '—'}
+                  </Typography>
+                </Box>
+                <Box sx={{ p: 0.75, borderRadius: 1, bgcolor: alpha(theme.palette.action.hover, 0.7) }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>Gender</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.8rem' }}>
+                    {Array.isArray(notification.eligibilityCriteria?.genderEligibility)
+                      ? (notification.eligibilityCriteria.genderEligibility.length > 0 ? notification.eligibilityCriteria.genderEligibility.join(', ') : 'All')
+                      : (notification.eligibilityCriteria?.genderEligibility || 'All')}
+                  </Typography>
+                </Box>
+              </Box>
             </Box>
 
             <Box sx={{ px: 1.1, py: 1, borderRight: { lg: 1 }, borderColor: 'divider' }}>
@@ -1362,6 +1378,8 @@ const ViewJobNotifications = () => {
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Company</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Position</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Job Type</TableCell>
+            <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Drive Type</TableCell>
+            <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Gender</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Salary</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Deadline</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Location</TableCell>
@@ -1375,6 +1393,12 @@ const ViewJobNotifications = () => {
               <TableCell>{notification.company}</TableCell>
               <TableCell>{notification.jobRole}</TableCell>
               <TableCell>{notification.jobType}</TableCell>
+              <TableCell>{notification.driveCategory || notification.driveType || '—'}</TableCell>
+              <TableCell>
+                {Array.isArray(notification.eligibilityCriteria?.genderEligibility)
+                  ? (notification.eligibilityCriteria.genderEligibility.length > 0 ? notification.eligibilityCriteria.genderEligibility.join(', ') : 'All')
+                  : (notification.eligibilityCriteria?.genderEligibility || 'All')}
+              </TableCell>
               <TableCell>{notification.salaryRange}</TableCell>
               <TableCell>{formatDate(notification.applicationDeadline)}</TableCell>
               <TableCell>{notification.location || 'N/A'}</TableCell>

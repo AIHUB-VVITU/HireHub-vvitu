@@ -10,7 +10,7 @@ class EligibilityCriteria(BaseModel):
     maxCgpa: Optional[float] = None              # Maximum CGPA (if any cap)
     allowedYears: Optional[List[int]] = []       # Eligible years like [3, 4]
     maxBacklogs: Optional[int] = None            # Maximum active backlogs allowed
-    genderEligibility: Optional[str] = None      # All, Male, Female, Other
+    genderEligibility: Optional[List[str]] = []  # List of allowed genders: ["Male","Female","Transgender","Other"], empty means all
 
 
 class UpdateItem(BaseModel):
@@ -28,7 +28,8 @@ class JobNotificationBase(BaseModel):
     company: str = Field(..., min_length=1, max_length=200)
     jobRole: str = Field(..., min_length=1, max_length=200)
     jobDescription: str = Field(..., min_length=10)
-    driveCategory: Optional[Literal["On Campus", "Off Campus"]] = None
+    # Accept both legacy values and new hyphenated values; normalized on save
+    driveCategory: Optional[Literal["On Campus", "Off Campus", "On-Campus", "Off-Campus"]] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
@@ -61,7 +62,9 @@ class JobNotificationCreate(BaseModel):
     company: str = Field(..., min_length=1, max_length=200)
     jobRole: str = Field(..., min_length=1, max_length=200)
     jobDescription: str = Field(..., min_length=10)
-    driveCategory: Optional[Literal["On Campus", "Off Campus"]] = None
+    # Frontend may send `driveType` with hyphenated values; accept both and normalize
+    driveCategory: Optional[Literal["On Campus", "Off Campus", "On-Campus", "Off-Campus"]] = None
+    driveType: Optional[Literal["On-Campus", "Off-Campus"]] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
@@ -144,6 +147,19 @@ class JobNotificationCreate(BaseModel):
             return None
         if isinstance(v, list):
             return ', '.join(v) if v else None
+        return v
+
+    @field_validator('driveCategory', mode='before')
+    @classmethod
+    def normalize_drive_category(cls, v, values):
+        # If frontend provided driveType, prefer that
+        if not v and 'driveType' in values and values.get('driveType'):
+            v = values.get('driveType')
+        # Normalize hyphenated to space-separated legacy values if needed
+        if v == 'On-Campus':
+            return 'On Campus'
+        if v == 'Off-Campus':
+            return 'Off Campus'
         return v
 
 

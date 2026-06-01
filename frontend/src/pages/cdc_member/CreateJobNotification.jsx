@@ -64,8 +64,8 @@ import { getBranches } from '../../services/metaService';
 import { BRANCHES } from '../../utils/constants';
 import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
 
-const DRIVE_CATEGORY_OPTIONS = ['On Campus', 'Off Campus'];
-const GENDER_ELIGIBILITY_OPTIONS = ['All', 'Male', 'Female', 'Other'];
+const DRIVE_CATEGORY_OPTIONS = ['On-Campus', 'Off-Campus'];
+const GENDER_ELIGIBILITY_OPTIONS = ['Male', 'Female', 'Transgender', 'Other'];
 const ALL_BRANCHES_TOKEN = '__ALL__';
 
 const sanitizeWhatsAppMarkdown = (text) => String(text || '')
@@ -156,7 +156,7 @@ const CreateJobNotification = () => {
         branches: [],
         minCgpa: null,
         maxBacklogs: null,
-        genderEligibility: 'All'
+        genderEligibility: []
       };
       
       if (existingNotification.eligibilityCriteria) {
@@ -172,7 +172,7 @@ const CreateJobNotification = () => {
         company: existingNotification.company || '',
         jobRole: existingNotification.jobRole || '',
         jobDescription: existingNotification.jobDescription || '',
-        driveCategory: existingNotification.driveCategory || 'On Campus',
+        driveCategory: existingNotification.driveCategory || 'On-Campus',
         jobType: existingNotification.jobType || '',
         requiredSkills: existingNotification.requiredSkills || [],
         benefits: existingNotification.benefits || [],
@@ -205,7 +205,7 @@ const CreateJobNotification = () => {
       company: '',
       jobRole: '',
       jobDescription: '',
-      driveCategory: 'On Campus',
+      driveCategory: 'On-Campus',
       jobType: '',
       requiredSkills: [],
       benefits: [],
@@ -213,7 +213,7 @@ const CreateJobNotification = () => {
         branches: [],
         minCgpa: null,
         maxBacklogs: null,
-        genderEligibility: 'All'
+        genderEligibility: []
       },
       requiredDocuments: [],
       selectionProcess: '',
@@ -698,7 +698,7 @@ const CreateJobNotification = () => {
             company: data.company || '',
             jobRole: data.jobRole || '',
             jobDescription: data.jobDescription || '',
-            driveCategory: data.driveCategory || 'On Campus',
+            driveCategory: data.driveCategory || 'On-Campus',
             jobType: data.jobType || 'Full-time',
             requiredSkills: data.requiredSkills || [],
             benefits: data.benefits || [],
@@ -835,6 +835,7 @@ const CreateJobNotification = () => {
     if (!formData.jobRole?.trim() || formData.jobRole.trim().length < 2) return 'Job role must be at least 2 characters.';
     if (!formData.jobDescription?.trim() || formData.jobDescription.trim().length < 20) return 'Job description must be at least 20 characters.';
     if (!formData.jobType) return 'Please select a job type.';
+    if (!formData.driveCategory) return 'Please select a Drive Type (On-Campus / Off-Campus).';
     if (!formData.location || formData.location.length === 0) return 'Please select at least one job location.';
     if (!formData.salaryRange?.minSalary || !formData.salaryRange?.maxSalary) return 'Please provide a salary range.';
     if (Number(formData.salaryRange.minSalary) > Number(formData.salaryRange.maxSalary)) return 'Minimum salary cannot be greater than maximum salary.';
@@ -1686,14 +1687,26 @@ const CreateJobNotification = () => {
 
               <Grid item xs={12} md={6}>
                 <FormControl fullWidth>
-                  <InputLabel>Gender Eligibility</InputLabel>
+                  <InputLabel>Gender Eligibility (none = All)</InputLabel>
                   <Select
-                    value={formData.eligibilityCriteria.genderEligibility || 'All'}
-                    label="Gender Eligibility"
-                    onChange={(e) => handleInputChange('eligibilityCriteria', {
-                      ...formData.eligibilityCriteria,
-                      genderEligibility: e.target.value
-                    })}
+                    multiple
+                    value={Array.isArray(formData.eligibilityCriteria.genderEligibility) ? formData.eligibilityCriteria.genderEligibility : []}
+                    label="Gender Eligibility (none = All)"
+                    onChange={(e) => {
+                      const val = Array.isArray(e.target.value) ? e.target.value : [];
+                      handleInputChange('eligibilityCriteria', {
+                        ...formData.eligibilityCriteria,
+                        genderEligibility: val
+                      });
+                    }}
+                    renderValue={(selected) => (
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {(selected || []).map((v) => (
+                          <Chip key={v} label={v} size="small" />
+                        ))}
+                        {(selected || []).length === 0 && <em>All</em>}
+                      </Box>
+                    )}
                   >
                     {GENDER_ELIGIBILITY_OPTIONS.map((option) => (
                       <MenuItem key={option} value={option}>{option}</MenuItem>
@@ -2266,10 +2279,22 @@ const CreateJobNotification = () => {
                       <strong>Min CGPA:</strong> {formData.eligibilityCriteria.minCGPA ?? formData.eligibilityCriteria.minCgpa}
                     </Typography>
                   )}
-                  {formData.eligibilityCriteria.genderEligibility && formData.eligibilityCriteria.genderEligibility !== 'All' && (
-                    <Typography variant="body2" sx={{ mb: 0.5 }}>
-                      <strong>Gender Eligibility:</strong> {formData.eligibilityCriteria.genderEligibility}
-                    </Typography>
+                  {Array.isArray(formData.eligibilityCriteria.genderEligibility) ? (
+                    formData.eligibilityCriteria.genderEligibility.length > 0 ? (
+                      <Typography variant="body2" sx={{ mb: 0.5 }}>
+                        <strong>Gender Eligibility:</strong> {formData.eligibilityCriteria.genderEligibility.join(', ')}
+                      </Typography>
+                    ) : (
+                      <Typography variant="body2" sx={{ mb: 0.5 }}>
+                        <strong>Gender Eligibility:</strong> All
+                      </Typography>
+                    )
+                  ) : (
+                    formData.eligibilityCriteria.genderEligibility ? (
+                      <Typography variant="body2" sx={{ mb: 0.5 }}>
+                        <strong>Gender Eligibility:</strong> {formData.eligibilityCriteria.genderEligibility}
+                      </Typography>
+                    ) : null
                   )}
                   {formData.eligibilityCriteria.maxBacklogs !== null && formData.eligibilityCriteria.maxBacklogs !== undefined && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>

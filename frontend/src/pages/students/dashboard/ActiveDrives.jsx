@@ -22,6 +22,7 @@ const ActiveDrives = () => {
   const [filters, setFilters] = useState({
     search: searchParams.get('search') || '',
     branch: 'All',
+    driveType: 'All',
     location: 'All',
     minCtc: 0,
     maxCtc: 50,
@@ -111,6 +112,13 @@ const ActiveDrives = () => {
           return false;
         }
       }
+
+        // Drive Type filter (normalized compare: allow 'On Campus' or 'On-Campus')
+        if (filters.driveType && filters.driveType !== 'All') {
+          const desired = String(filters.driveType || '').toLowerCase().replace('-', ' ');
+          const driveTypeVal = String(drive.driveCategory || drive.driveType || '').toLowerCase().replace('-', ' ');
+          if (!driveTypeVal || driveTypeVal !== desired) return false;
+        }
 
       // Location filter
       if (filters.location !== 'All') {
@@ -217,6 +225,7 @@ const ActiveDrives = () => {
     setFilters({
       search: '',
       branch: 'All',
+      driveType: 'All',
       location: 'All',
       minCtc: 0,
       maxCtc: 50,

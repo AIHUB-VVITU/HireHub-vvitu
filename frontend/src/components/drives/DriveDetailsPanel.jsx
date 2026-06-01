@@ -48,6 +48,44 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
         borderTop: 1,
         borderColor: 'divider'
       }}>
+        <Paper
+          sx={(theme) => ({
+            ...elevatedSurfaceStyle(theme),
+            p: 1.25,
+            mb: 1.25,
+            borderLeft: 3,
+            borderLeftColor: 'primary.main'
+          })}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1, color: 'primary.main' }}>
+            Drive Summary
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: 1 }}>
+            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Drive Type</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {(drive.driveCategory || drive.driveType) || '—'}
+              </Typography>
+            </Box>
+            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Gender Eligibility</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {Array.isArray(drive.eligibilityCriteria?.genderEligibility)
+                  ? (drive.eligibilityCriteria.genderEligibility.length > 0 ? drive.eligibilityCriteria.genderEligibility.join(', ') : 'All')
+                  : (drive.eligibilityCriteria?.genderEligibility || 'All')}
+              </Typography>
+            </Box>
+            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Branch Eligibility</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {Array.isArray(drive.eligibilityCriteria?.branches) && drive.eligibilityCriteria.branches.length > 0
+                  ? drive.eligibilityCriteria.branches.join(', ')
+                  : 'All Branches'}
+              </Typography>
+            </Box>
+          </Box>
+        </Paper>
+
         {/* Grid Layout: Left column (Eligible Students + Documents + Help) + Right column (Job Description & Updates) */}
         <Grid container spacing={{ xs: 1, sm: 1.25, md: 1.5 }}>
           {/* LEFT COLUMN - Eligible Students & Selection Process & Documents & Help */}
