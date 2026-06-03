@@ -62,6 +62,7 @@ const NotificationBell = () => {
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
       queryClient.invalidateQueries(['unreadCount']);
+      queryClient.invalidateQueries(['sidebar-badges']);
     }
   });
 
@@ -70,6 +71,7 @@ const NotificationBell = () => {
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
       queryClient.invalidateQueries(['unreadCount']);
+      queryClient.invalidateQueries(['sidebar-badges']);
     }
   });
 
@@ -78,6 +80,7 @@ const NotificationBell = () => {
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
       queryClient.invalidateQueries(['unreadCount']);
+      queryClient.invalidateQueries(['sidebar-badges']);
     }
   });
 

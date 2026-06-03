@@ -42,8 +42,10 @@ import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import toast from 'react-hot-toast';
+import { useQueryClient } from '@tanstack/react-query';
 import { pageBackgroundStyle, elevatedSurfaceStyle, heroSectionStyle } from '../../theme/designSystem';
 import { approveMeeting, getApprovedMeetings, getPendingMeetings, getRejectedMeetings, rejectMeeting } from '../../services/meetingService';
+import { notificationService } from '../../services/notificationService';
 
 const normalizeMeeting = (meeting) => meeting || {};
 
@@ -125,6 +127,7 @@ const getProcessMeta = (meeting) => {
 
 const MeetingInfo = () => {
   const theme = useTheme();
+  const queryClient = useQueryClient();
   const [pendingMeetings, setPendingMeetings] = useState([]);
   const [approvedMeetings, setApprovedMeetings] = useState([]);
   const [rejectedMeetings, setRejectedMeetings] = useState([]);
@@ -181,6 +184,21 @@ const MeetingInfo = () => {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const clearViewedNotifications = async () => {
+      try {
+        await notificationService.markAllAsRead();
+        queryClient.invalidateQueries(['notifications']);
+        queryClient.invalidateQueries(['unreadCount']);
+        queryClient.invalidateQueries(['sidebar-badges']);
+      } catch (err) {
+        console.error('Failed to clear director notification badge', err);
+      }
+    };
+
+    clearViewedNotifications();
+  }, [queryClient]);
 
   const stats = useMemo(
     () => ({

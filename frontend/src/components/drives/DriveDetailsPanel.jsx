@@ -1,4 +1,4 @@
-import { Box, Grid, Collapse, Paper, Typography, Stack, Button } from '@mui/material';
+import { Box, Grid, Collapse, Paper, Typography, Stack, Button, Chip } from '@mui/material';
 import { Description, Email, Phone, AccessTime, CheckCircle, Upload, QuestionAnswer as QuestionAnswerIcon, Person as PersonIcon, CalendarToday as CalendarIcon } from '@mui/icons-material';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -19,6 +19,22 @@ const defaultDocuments = ['Resume', 'Cover Letter', 'Academic Transcripts', 'Cla
 const DriveDetailsPanel = ({ drive, isExpanded }) => {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+
+  const formatGenderEligibility = (genderEligibility) => {
+    if (Array.isArray(genderEligibility)) {
+      return genderEligibility.length > 0 ? genderEligibility.join(', ') : 'All Genders';
+    }
+
+    const normalized = String(genderEligibility || '').trim();
+    if (!normalized || normalized.toLowerCase() === 'all') {
+      return 'All Genders';
+    }
+
+    return normalized;
+  };
+
+  const driveTypeLabel = drive.driveCategory || drive.driveType || '—';
+  const genderLabel = formatGenderEligibility(drive.eligibilityCriteria?.genderEligibility);
 
   // Fetch student profile
   const { data: profile } = useQuery({
@@ -60,28 +76,22 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
           <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1, color: 'primary.main' }}>
             Drive Summary
           </Typography>
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' }, gap: 1 }}>
-            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Drive Type</Typography>
+          <Box sx={{ p: 1 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Branch Eligibility</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.75 }}>
+              {Array.isArray(drive.eligibilityCriteria?.branches) && drive.eligibilityCriteria.branches.length > 0
+                ? drive.eligibilityCriteria.branches.join(', ')
+                : 'All Branches'}
+            </Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                {(drive.driveCategory || drive.driveType) || '—'}
+                Criteria:
               </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>|</Typography>
             </Box>
-            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Gender Eligibility</Typography>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                {Array.isArray(drive.eligibilityCriteria?.genderEligibility)
-                  ? (drive.eligibilityCriteria.genderEligibility.length > 0 ? drive.eligibilityCriteria.genderEligibility.join(', ') : 'All')
-                  : (drive.eligibilityCriteria?.genderEligibility || 'All')}
-              </Typography>
-            </Box>
-            <Box sx={{ p: 1, borderRadius: 1.5, bgcolor: 'action.hover' }}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>Branch Eligibility</Typography>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                {Array.isArray(drive.eligibilityCriteria?.branches) && drive.eligibilityCriteria.branches.length > 0
-                  ? drive.eligibilityCriteria.branches.join(', ')
-                  : 'All Branches'}
-              </Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
+              <Chip label={`Gender: ${genderLabel}`} size="small" variant="outlined" sx={{ fontWeight: 700, fontSize: '0.72rem' }} />
+              <Chip label={`Drive Type: ${driveTypeLabel}`} size="small" variant="outlined" sx={{ fontWeight: 700, fontSize: '0.72rem' }} />
             </Box>
           </Box>
         </Paper>

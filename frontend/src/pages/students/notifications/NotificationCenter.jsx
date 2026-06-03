@@ -28,6 +28,7 @@ const NotificationCenter = () => {
     mutationFn: notificationService.markAsRead,
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
+      queryClient.invalidateQueries(['sidebar-badges']);
     }
   });
 
@@ -35,6 +36,7 @@ const NotificationCenter = () => {
     mutationFn: notificationService.markAllAsRead,
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
+      queryClient.invalidateQueries(['sidebar-badges']);
       toast.success('All notifications marked as read');
     }
   });
@@ -43,6 +45,7 @@ const NotificationCenter = () => {
     mutationFn: notificationService.deleteNotification,
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
+      queryClient.invalidateQueries(['sidebar-badges']);
       toast.success('Notification deleted');
     }
   });

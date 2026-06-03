@@ -29,6 +29,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import NewReleasesIcon from '@mui/icons-material/NewReleases';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { useQueryClient } from '@tanstack/react-query';
 import { pageBackgroundStyle, elevatedSurfaceStyle, heroSectionStyle } from '../../theme/designSystem';
 import { getApprovedMeetings, getUnreadMeetingCount, markMeetingRead } from '../../services/meetingService';
 
@@ -53,27 +54,13 @@ const formatDate = (value) => {
 
 const MeetingInfo = () => {
   const theme = useTheme();
+  const queryClient = useQueryClient();
   const [meetings, setMeetings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expandedMeetingId, setExpandedMeetingId] = useState(null);
   const [readMeetingIds, setReadMeetingIds] = useState(new Set());
   const [unreadCount, setUnreadCount] = useState(0);
-
-  const loadMeetings = useCallback(async () => {
-    try {
-      const response = await getApprovedMeetings();
-      const data = normalizeMeetings(response);
-      setMeetings(data);
-      const readIds = new Set(data.filter((meeting) => meeting.isRead).map((meeting) => meeting.id || meeting._id));
-      setReadMeetingIds(readIds);
-      setError(null);
-    } catch (err) {
-      console.error('Failed to load approved meetings', err);
-      setError(err.message || 'Failed to load meeting information');
-      setMeetings([]);
-    }
-  }, []);
 
   const loadUnreadCount = useCallback(async () => {
     try {
@@ -84,14 +71,47 @@ const MeetingInfo = () => {
     }
   }, []);
 
+  const loadMeetings = useCallback(async () => {
+    try {
+      const response = await getApprovedMeetings();
+      const data = normalizeMeetings(response);
+      setMeetings(data);
+      const readMeetingIdsFromResponse = new Set(
+        data.filter((meeting) => meeting.isRead).map((meeting) => meeting.id || meeting._id).filter(Boolean)
+      );
+      const unreadMeetings = data.filter((meeting) => !meeting.isRead && (meeting.id || meeting._id));
+
+      if (unreadMeetings.length > 0) {
+        const unreadIds = unreadMeetings.map((meeting) => meeting.id || meeting._id).filter(Boolean);
+        const settled = await Promise.allSettled(unreadIds.map((meetingId) => markMeetingRead(meetingId)));
+        settled.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            readMeetingIdsFromResponse.add(unreadIds[index]);
+          } else {
+            console.error('Failed to mark meeting read', result.reason);
+          }
+        });
+      }
+
+      setReadMeetingIds(readMeetingIdsFromResponse);
+      setError(null);
+      await loadUnreadCount();
+      queryClient.invalidateQueries(['sidebar-badges']);
+    } catch (err) {
+      console.error('Failed to load approved meetings', err);
+      setError(err.message || 'Failed to load meeting information');
+      setMeetings([]);
+    }
+  }, [loadUnreadCount, queryClient]);
+
   useEffect(() => {
     const run = async () => {
       setLoading(true);
-      await Promise.all([loadMeetings(), loadUnreadCount()]);
+      await loadMeetings();
       setLoading(false);
     };
     run();
-  }, [loadMeetings, loadUnreadCount]);
+  }, [loadMeetings]);
 
   const handleToggleExpand = async (meetingId) => {
     setExpandedMeetingId((previous) => (previous === meetingId ? null : meetingId));
@@ -101,6 +121,7 @@ const MeetingInfo = () => {
         await markMeetingRead(meetingId);
         setReadMeetingIds((previous) => new Set([...previous, meetingId]));
         setUnreadCount((previous) => Math.max(0, previous - 1));
+        queryClient.invalidateQueries(['sidebar-badges']);
       } catch (err) {
         console.error('Failed to mark meeting read', err);
       }

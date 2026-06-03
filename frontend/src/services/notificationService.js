@@ -1,5 +1,8 @@
 import { fetchClient } from './apiClient';
 
+const NOTIFICATION_RETENTION_HOURS = 48;
+const NOTIFICATION_RETENTION_MS = NOTIFICATION_RETENTION_HOURS * 60 * 60 * 1000;
+
 const getCurrentRole = () => {
   try {
     const userInfo = JSON.parse(sessionStorage.getItem('user_info') || '{}');
@@ -17,12 +20,49 @@ const toIsoDate = (value) => {
 
 const normalizeStatus = (value) => String(value || '').trim().toLowerCase();
 
+const extractNotificationList = (response) => {
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response?.data)) return response.data;
+  if (Array.isArray(response?.data?.notifications)) return response.data.notifications;
+  if (Array.isArray(response?.notifications)) return response.notifications;
+  return [];
+};
+
+const dedupeNotifications = (items = []) => {
+  const seen = new Set();
+  return items.filter((item) => {
+    const id = item?.id ?? item?._id ?? item?.notificationId;
+    if (!id) return true;
+    const key = String(id);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+const toNotificationDate = (value) => {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const isWithinRetentionWindow = (notification) => {
+  const createdAt = toNotificationDate(notification?.createdAt || notification?.updatedAt || notification?.sentAt);
+  if (!createdAt) return true;
+  return Date.now() - createdAt.getTime() <= NOTIFICATION_RETENTION_MS;
+};
+
+const normalizeNotifications = (response) => dedupeNotifications(extractNotificationList(response)).filter(isWithinRetentionWindow);
+
+const countUnreadNotifications = (response) => normalizeNotifications(response).filter((notification) => !notification?.isRead && !notification?.disabledFor?.length).length;
+
 export const notificationService = {
   getNotifications: async () => {
     const role = getCurrentRole();
 
     if (role === 'student') {
-      return fetchClient('/api/student/notifications');
+      const response = await fetchClient('/api/student/notifications');
+      return normalizeNotifications(response);
     }
 
     if (role === 'cdc_member') {
@@ -31,7 +71,7 @@ export const notificationService = {
         fetchClient('/api/cdc/notifications?status=Active'),
       ]);
       const drives = [...(allDrivesResponse?.data?.notifications || []), ...(activeDrivesResponse?.data?.notifications || [])];
-      return drives
+      return normalizeNotifications(drives)
         .filter((drive) => ['pending approval', 'rejected', 'closed', 'inactive', 'active'].includes(normalizeStatus(drive.status)))
         .map((drive) => ({
           id: drive.id,
@@ -46,7 +86,7 @@ export const notificationService = {
 
     if (role === 'cdc_director') {
       const response = await fetchClient('/api/cdc/notifications/director');
-      const items = (response?.data?.notifications || []).map((notification) => ({
+      const items = normalizeNotifications(response).map((notification) => ({
         id: notification.id,
         title: notification.title,
         message: notification.message,
@@ -68,7 +108,7 @@ export const notificationService = {
     if (role === 'counselor') {
       // Fetch counselor-specific notifications from backend
       const resp = await fetchClient('/api/counselor/notifications');
-      const items = (resp?.data || []).map((n) => ({
+      const items = normalizeNotifications(resp).map((n) => ({
         id: n.id,
         title: n.title,
         message: n.message,
@@ -81,6 +121,21 @@ export const notificationService = {
       return items;
     }
 
+    if (role === 'parent') {
+      const response = await fetchClient('/api/parent/notifications');
+      const items = normalizeNotifications(response?.notifications || response?.data?.notifications || response).map((notification) => ({
+        id: notification.id,
+        title: notification.title,
+        message: notification.message,
+        type: notification.type || 'info',
+        isRead: notification.isRead || false,
+        createdAt: notification.createdAt || new Date().toISOString(),
+        actionUrl: notification.actionUrl || '/parent/child-profile',
+      }));
+
+      return items;
+    }
+
     return [];
   },
 
@@ -88,7 +143,8 @@ export const notificationService = {
     const role = getCurrentRole();
 
     if (role === 'student') {
-      return fetchClient('/api/student/notifications/unread/count');
+      const notifications = await fetchClient('/api/student/notifications');
+      return { count: countUnreadNotifications(notifications) };
     }
 
     if (role === 'cdc_member') {
@@ -100,18 +156,23 @@ export const notificationService = {
         ...(response?.data?.notifications || []),
         ...(activeResponse?.data?.notifications || []),
       ];
-      const count = drives.filter((drive) => ['pending approval', 'rejected', 'closed', 'inactive', 'active'].includes(normalizeStatus(drive.status))).length;
+      const count = normalizeNotifications(drives).filter((drive) => ['pending approval', 'rejected', 'closed', 'inactive', 'active'].includes(normalizeStatus(drive.status))).length;
       return { count };
     }
 
     if (role === 'cdc_director') {
-      const response = await fetchClient('/api/cdc/notifications/director/unread/count');
-      return { count: response?.count ?? response?.data?.count ?? 0 };
+      const response = await fetchClient('/api/cdc/notifications/director');
+      return { count: countUnreadNotifications(response) };
     }
 
     if (role === 'counselor') {
-      const response = await fetchClient('/api/counselor/notifications/unread/count');
-      return { count: response?.count ?? response?.data?.count ?? 0 };
+      const response = await fetchClient('/api/counselor/notifications');
+      return { count: countUnreadNotifications(response) };
+    }
+
+    if (role === 'parent') {
+      const response = await fetchClient('/api/parent/notifications');
+      return { count: response?.unreadCount ?? countUnreadNotifications(response?.notifications || response?.data?.notifications || response) };
     }
 
     return { count: 0 };

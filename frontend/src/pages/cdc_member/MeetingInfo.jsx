@@ -84,6 +84,14 @@ const getStatusColor = (status) => {
 
 const parseCsv = (value) => value.split(',').map((item) => item.trim()).filter(Boolean);
 
+const splitCsvValue = (value) => (Array.isArray(value) ? value : parseCsv(String(value || '')));
+
+const renderChipValue = (selected, fallbackLabel) => {
+  const values = splitCsvValue(selected);
+  if (!values.length) return fallbackLabel;
+  return values.join(', ');
+};
+
 const toForm = (meeting) => ({
   title: meeting.title || '',
   date: meeting.date || '',
@@ -166,6 +174,10 @@ const MeetingInfo = () => {
     if (!formData.time) return toast.error('Time is required'), false;
     if (!formData.platform) return toast.error('Platform is required'), false;
     if (formData.meetingLink && !/^https?:\/\//i.test(formData.meetingLink)) return toast.error('Meeting link must start with http:// or https://'), false;
+    if (formData.visibilityScope === 'eligible_only' && !splitCsvValue(formData.eligibleBranches).length && !splitCsvValue(formData.eligibleYears).length && Number(formData.minimumCgpa) <= 0 && Number(formData.allowedBacklogs) < 0) {
+      toast.error('Add at least one eligibility rule or switch visibility back to all students');
+      return false;
+    }
     return true;
   };
 
@@ -393,12 +405,34 @@ const MeetingInfo = () => {
                 <MenuItem value="eligible_only">Eligible Only</MenuItem>
               </TextField>
               {formData.visibilityScope === 'eligible_only' && (
-                <>
-                  <TextField fullWidth label="Eligible Branches (comma separated)" value={Array.isArray(formData.eligibleBranches) ? formData.eligibleBranches.join(', ') : formData.eligibleBranches} onChange={(e) => handleChange('eligibleBranches', parseCsv(e.target.value))} />
-                  <TextField fullWidth label="Eligible Years (comma separated)" value={Array.isArray(formData.eligibleYears) ? formData.eligibleYears.join(', ') : formData.eligibleYears} onChange={(e) => handleChange('eligibleYears', parseCsv(e.target.value))} />
+                <Box sx={{ gridColumn: '1 / -1', display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
+                  <Select
+                    multiple
+                    displayEmpty
+                    value={splitCsvValue(formData.eligibleBranches)}
+                    onChange={(e) => handleChange('eligibleBranches', e.target.value)}
+                    renderValue={(selected) => renderChipValue(selected, 'Select eligible branches')}
+                    sx={{ width: '100%' }}
+                  >
+                    {BRANCH_OPTIONS.map((branch) => (
+                      <MenuItem key={branch} value={branch}>{branch}</MenuItem>
+                    ))}
+                  </Select>
+                  <Select
+                    multiple
+                    displayEmpty
+                    value={splitCsvValue(formData.eligibleYears)}
+                    onChange={(e) => handleChange('eligibleYears', e.target.value)}
+                    renderValue={(selected) => renderChipValue(selected, 'Select eligible years')}
+                    sx={{ width: '100%' }}
+                  >
+                    {YEAR_OPTIONS.map((year) => (
+                      <MenuItem key={year} value={year}>Year {year}</MenuItem>
+                    ))}
+                  </Select>
                   <TextField fullWidth type="number" label="Minimum CGPA" value={formData.minimumCgpa} onChange={(e) => handleChange('minimumCgpa', Number(e.target.value))} inputProps={{ min: 0, max: 10, step: 0.1 }} />
                   <TextField fullWidth type="number" label="Allowed Backlogs" value={formData.allowedBacklogs} onChange={(e) => handleChange('allowedBacklogs', Number(e.target.value))} inputProps={{ min: -1 }} />
-                </>
+                </Box>
               )}
             </Box>
           </DialogContent>

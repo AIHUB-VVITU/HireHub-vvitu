@@ -29,6 +29,7 @@ class DriveUpdateCreate(BaseModel):
 # ----------------------------------
 def serialize_drive(drive, include_metrics=True):
     try:
+        drive_category = drive.get("driveCategory") or drive.get("driveType") or drive.get("drive_type") or ""
         base_data = {
             "id": str(drive["_id"]),
             "driveCode": drive.get("driveCode", ""),
@@ -49,6 +50,8 @@ def serialize_drive(drive, include_metrics=True):
             "requiredSkills": drive.get("requiredSkills", []),
             "preferredSkills": drive.get("preferredSkills", []),
             "updates": drive.get("updates", []),
+            "driveCategory": drive_category,
+            "driveType": drive_category,
             "jobType": drive.get("jobType", "Full-time"),
             "benefits": drive.get("benefits", []),
             "bond": drive.get("bond", ""),

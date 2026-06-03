@@ -149,6 +149,34 @@ const CreateJobNotification = () => {
     return fallback;
   };
 
+  const normalizeDriveCategoryValue = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (normalized === 'on-campus' || normalized === 'on campus') return 'On-Campus';
+    if (normalized === 'off-campus' || normalized === 'off campus') return 'Off-Campus';
+    return value || '';
+  };
+
+  const formatDriveCategoryLabel = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (!normalized || normalized === 'all') return 'On-Campus';
+    if (normalized === 'on-campus' || normalized === 'on campus') return 'On-Campus';
+    if (normalized === 'off-campus' || normalized === 'off campus') return 'Off-Campus';
+    return String(value).replace(/\s+/g, '-');
+  };
+
+  const formatGenderLabel = (genderEligibility) => {
+    if (Array.isArray(genderEligibility)) {
+      return genderEligibility.length > 0 ? genderEligibility.join(', ') : 'All Genders';
+    }
+
+    const normalized = String(genderEligibility || '').trim();
+    if (!normalized || normalized.toLowerCase() === 'all') {
+      return 'All Genders';
+    }
+
+    return normalized;
+  };
+
   const getInitialFormData = () => {
     if (existingNotification) {
       // Handle both old string format and new structured format
@@ -172,7 +200,7 @@ const CreateJobNotification = () => {
         company: existingNotification.company || '',
         jobRole: existingNotification.jobRole || '',
         jobDescription: existingNotification.jobDescription || '',
-        driveCategory: existingNotification.driveCategory || 'On-Campus',
+        driveCategory: normalizeDriveCategoryValue(existingNotification.driveCategory || existingNotification.driveType || 'On-Campus'),
         jobType: existingNotification.jobType || '',
         requiredSkills: existingNotification.requiredSkills || [],
         benefits: existingNotification.benefits || [],
@@ -265,7 +293,7 @@ const CreateJobNotification = () => {
     }
     return {
       company: 'incomplete',
-      driveCategory: 'incomplete',
+      driveCategory: 'completed',
       jobRole: 'incomplete',
       jobDescription: 'incomplete',
       jobType: 'incomplete',  // User must actively select job type
@@ -698,7 +726,7 @@ const CreateJobNotification = () => {
             company: data.company || '',
             jobRole: data.jobRole || '',
             jobDescription: data.jobDescription || '',
-            driveCategory: data.driveCategory || 'On-Campus',
+            driveCategory: normalizeDriveCategoryValue(data.driveCategory || data.driveType || 'On-Campus'),
             jobType: data.jobType || 'Full-time',
             requiredSkills: data.requiredSkills || [],
             benefits: data.benefits || [],
@@ -756,7 +784,7 @@ const CreateJobNotification = () => {
           
           setSectionStatus({
             company: data.company ? 'completed' : 'incomplete',
-            driveCategory: data.driveCategory ? 'completed' : 'incomplete',
+            driveCategory: normalizeDriveCategoryValue(data.driveCategory || data.driveType) ? 'completed' : 'incomplete',
             jobRole: data.jobRole ? 'completed' : 'incomplete',
             jobDescription: data.jobDescription ? 'completed' : 'incomplete',
             jobType: data.jobType ? 'completed' : 'incomplete',
@@ -2250,6 +2278,11 @@ const CreateJobNotification = () => {
             </Box>
 
             <Box>
+              <Typography variant="subtitle2" color="text.secondary" gutterBottom>Drive Type</Typography>
+              <Typography variant="body1">{formatDriveCategoryLabel(formData.driveCategory)}</Typography>
+            </Box>
+
+            <Box>
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Job Role</Typography>
               <Typography variant="body1">{formData.jobRole || '-'}</Typography>
             </Box>
@@ -2282,17 +2315,17 @@ const CreateJobNotification = () => {
                   {Array.isArray(formData.eligibilityCriteria.genderEligibility) ? (
                     formData.eligibilityCriteria.genderEligibility.length > 0 ? (
                       <Typography variant="body2" sx={{ mb: 0.5 }}>
-                        <strong>Gender Eligibility:</strong> {formData.eligibilityCriteria.genderEligibility.join(', ')}
+                        <strong>Gender Eligibility:</strong> {formatGenderLabel(formData.eligibilityCriteria.genderEligibility)}
                       </Typography>
                     ) : (
                       <Typography variant="body2" sx={{ mb: 0.5 }}>
-                        <strong>Gender Eligibility:</strong> All
+                        <strong>Gender Eligibility:</strong> All Genders
                       </Typography>
                     )
                   ) : (
                     formData.eligibilityCriteria.genderEligibility ? (
                       <Typography variant="body2" sx={{ mb: 0.5 }}>
-                        <strong>Gender Eligibility:</strong> {formData.eligibilityCriteria.genderEligibility}
+                        <strong>Gender Eligibility:</strong> {formatGenderLabel(formData.eligibilityCriteria.genderEligibility)}
                       </Typography>
                     ) : null
                   )}

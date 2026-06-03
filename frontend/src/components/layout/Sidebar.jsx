@@ -604,7 +604,7 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
                     }
                     color="error"
                     max={99}
-                    invisible={item.badge === true ? !(badgeCounts[item.path] > 0) : false}
+                    invisible={item.badge === true ? (isActive || !(badgeCounts[item.path] > 0)) : false}
                   >
                     {item.icon}
                   </Badge>

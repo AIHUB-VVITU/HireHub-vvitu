@@ -461,6 +461,27 @@ const ViewJobNotifications = () => {
     return ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
   };
 
+  const formatGenderEligibility = (genderEligibility) => {
+    if (Array.isArray(genderEligibility)) {
+      return genderEligibility.length > 0 ? genderEligibility.join(', ') : 'All Genders';
+    }
+
+    const normalized = String(genderEligibility || '').trim();
+    if (!normalized || normalized.toLowerCase() === 'all') {
+      return 'All Genders';
+    }
+
+    return normalized;
+  };
+
+  const formatDriveCategory = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (!normalized || normalized === 'all') return 'On-Campus';
+    if (normalized === 'on-campus' || normalized === 'on campus') return 'On-Campus';
+    if (normalized === 'off-campus' || normalized === 'off campus') return 'Off-Campus';
+    return String(value).replace(/\s+/g, '-');
+  };
+
   const loadExpandedDetails = async (notificationId) => {
     if (expandedDetails[notificationId]?.applicantsLoaded) return;
     setLoadingExpandedId(notificationId);
@@ -935,6 +956,7 @@ const ViewJobNotifications = () => {
       <Card
         variant="outlined"
         sx={{
+          width: '100%',
           mb: 2,
           overflow: 'hidden',
           ...elevatedSurfaceStyle(theme),
@@ -965,22 +987,10 @@ const ViewJobNotifications = () => {
             <Box sx={{ px: 1.5, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box></Typography>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | {displayBranches}</Box></Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.75, mt: 1 }}>
-                <Box sx={{ p: 0.75, borderRadius: 1, bgcolor: alpha(theme.palette.action.hover, 0.7) }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>Drive Type</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.8rem' }}>
-                    {notification.driveCategory || notification.driveType || '—'}
-                  </Typography>
-                </Box>
-                <Box sx={{ p: 0.75, borderRadius: 1, bgcolor: alpha(theme.palette.action.hover, 0.7) }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>Gender</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.8rem' }}>
-                    {Array.isArray(notification.eligibilityCriteria?.genderEligibility)
-                      ? (notification.eligibilityCriteria.genderEligibility.length > 0 ? notification.eligibilityCriteria.genderEligibility.join(', ') : 'All')
-                      : (notification.eligibilityCriteria?.genderEligibility || 'All')}
-                  </Typography>
-                </Box>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                  Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | {displayBranches}</Box>
+                </Typography>
               </Box>
             </Box>
 
@@ -1318,6 +1328,20 @@ const ViewJobNotifications = () => {
                         </Typography>
                         
                         <Box sx={{ mt: 'auto', textAlign: 'right', pt: 2 }}>
+                          <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 0.75, mb: 1 }}>
+                            <Chip
+                              label={`Drive Type: ${formatDriveCategory(notification.driveCategory || notification.driveType || 'On-Campus')}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                            />
+                            <Chip
+                              label={`Gender: ${formatGenderEligibility(notification.eligibilityCriteria?.genderEligibility)}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                            />
+                          </Box>
                           <Badge 
                             badgeContent={getPendingCount(notification.id)} 
                             color="error"
@@ -1393,11 +1417,11 @@ const ViewJobNotifications = () => {
               <TableCell>{notification.company}</TableCell>
               <TableCell>{notification.jobRole}</TableCell>
               <TableCell>{notification.jobType}</TableCell>
-              <TableCell>{notification.driveCategory || notification.driveType || '—'}</TableCell>
+              <TableCell>{formatDriveCategory(notification.driveCategory || notification.driveType || 'On-Campus')}</TableCell>
               <TableCell>
                 {Array.isArray(notification.eligibilityCriteria?.genderEligibility)
-                  ? (notification.eligibilityCriteria.genderEligibility.length > 0 ? notification.eligibilityCriteria.genderEligibility.join(', ') : 'All')
-                  : (notification.eligibilityCriteria?.genderEligibility || 'All')}
+                  ? (notification.eligibilityCriteria.genderEligibility.length > 0 ? notification.eligibilityCriteria.genderEligibility.join(', ') : 'All Genders')
+                  : (notification.eligibilityCriteria?.genderEligibility || 'All Genders')}
               </TableCell>
               <TableCell>{notification.salaryRange}</TableCell>
               <TableCell>{formatDate(notification.applicationDeadline)}</TableCell>
