@@ -40,7 +40,7 @@ const OAuthCallbackPage = () => {
 
     const parsedUser = safeParseUser(userParam);
     const decoded = decodeJWT(accessToken);
-    const userInfo = parsedUser || {
+    const decodedUser = {
       email: decoded?.email,
       firstName: decoded?.firstName,
       lastName: decoded?.lastName,
@@ -59,6 +59,10 @@ const OAuthCallbackPage = () => {
       onboardingStatus: decoded?.onboardingStatus,
       isOnboardingComplete: decoded?.isOnboardingComplete,
       isActive: decoded?.isActive,
+    };
+    const userInfo = {
+      ...decodedUser,
+      ...(parsedUser || {}),
     };
 
     sessionStorage.setItem('access_token', accessToken);

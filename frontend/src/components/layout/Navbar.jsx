@@ -32,6 +32,9 @@ const Navbar = ({ onDrawerToggle }) => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { mode, toggleTheme } = useThemeContext();
+  const studentOnboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+  const studentCanUseProtectedApis = user?.role !== 'student'
+    || (['verified', 'active'].includes(studentOnboardingStatus) && user?.isOnboardingComplete);
 
   // ✅ Dynamic paths based on role
   const getHomePath = () => {
@@ -96,7 +99,7 @@ const Navbar = ({ onDrawerToggle }) => {
           return null;
       }
     },
-    enabled: !!user, // Fetch only when user is logged in
+    enabled: !!user && studentCanUseProtectedApis, // Skip student profile fetch until onboarding is complete
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 

@@ -7,7 +7,9 @@ import { getRoleRedirectPath } from '../../utils/authRedirects';
 const OAuthProviderButtons = ({ role, mode = 'login', returnTo }) => {
   const targetPath = returnTo || getRoleRedirectPath(role);
   const showGoogleOption = role !== 'student';
-  const showMicrosoftOption = !['cdc_member', 'cdc_director'].includes(role);
+  // Backend policy: counselors and CDC roles must use Google OAuth only.
+  // Hide Microsoft option for counselor, cdc_member, and cdc_director.
+  const showMicrosoftOption = !['cdc_member', 'cdc_director', 'counselor'].includes(role);
 
   const handleStart = (provider) => {
     authService.startOAuthFlow(provider, role, mode, targetPath);

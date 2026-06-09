@@ -36,17 +36,22 @@ const NotificationBell = () => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const role = user?.role;
+  const studentOnboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+  const studentCanUseProtectedApis = role !== 'student'
+    || (['verified', 'active'].includes(studentOnboardingStatus) && user?.isOnboardingComplete);
 
   const { data: notifications = [] } = useQuery({
     queryKey: ['notifications'],
     queryFn: notificationService.getNotifications,
-    refetchInterval: 30000 // Refetch every 30 seconds
+    refetchInterval: 30000, // Refetch every 30 seconds
+    enabled: studentCanUseProtectedApis,
   });
 
   const { data: unreadCount = { count: 0 } } = useQuery({
     queryKey: ['unreadCount'],
     queryFn: notificationService.getUnreadCount,
-    refetchInterval: 30000
+    refetchInterval: 30000,
+    enabled: studentCanUseProtectedApis,
   });
   
   // Fetch user's applications for smart redirect
@@ -54,7 +59,7 @@ const NotificationBell = () => {
     queryKey: ['myApplications'],
     queryFn: applicationService.getMyApplications,
     staleTime: 30000,
-    enabled: role === 'student'
+    enabled: role === 'student' && studentCanUseProtectedApis
   });
 
   const markAsReadMutation = useMutation({
