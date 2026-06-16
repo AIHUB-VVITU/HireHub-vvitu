@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Box, Typography, Chip, Stack, Grid, Alert } from '@mui/material';
 import { CheckCircle, Cancel, School, RadioButtonUnchecked, Description } from '@mui/icons-material';
 import { formatDate } from '../../../utils/dateFormatter';
+import { BRANCHES } from '../../../utils/constants';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { driveService } from '../../../services/driveService';
 import { studentService } from '../../../services/studentService';
@@ -118,13 +119,13 @@ const DetailsEligibilityTab = ({ drive }) => {
 
           {/* Compact Criteria */}
           <Stack spacing={0.75}>
-            {criteria.branches && criteria.branches.length > 0 && (
+            {Array.isArray(criteria.branches) && (criteria.branches.length > 0 || criteria.branches.includes('__ALL__')) && (
               <Box>
                 <Typography variant="caption" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.75rem' }}>
                   <School sx={{ fontSize: 16 }} /> Branches
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 0.5 }}>
-                  {criteria.branches.map((branch, idx) => (
+                  {criteria.branches.length > 0 && !criteria.branches.includes('__ALL__') ? criteria.branches.map((branch, idx) => (
                     <Chip 
                       key={idx}
                       label={branch} 
@@ -132,23 +133,30 @@ const DetailsEligibilityTab = ({ drive }) => {
                       color={profile?.branch === branch ? 'success' : 'default'}
                       sx={{ height: 20, fontSize: '0.75rem' }}
                     />
-                  ))}
+                  ) : (
+                    <Chip
+                      label={Object.values(BRANCHES).join(', ')}
+                      size="small"
+                      color="success"
+                      sx={{ height: 20, fontSize: '0.75rem' }}
+                    />
+                  )}
                 </Box>
               </Box>
             )}
             
-            {criteria.minCGPA !== undefined && (
+            {(criteria.minCGPA !== undefined || criteria.minCgpa !== undefined) && (
               <Box>
                 <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }}>Min CGPA:</Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   <Typography variant="body2" component="span" sx={{ fontWeight: 600, fontSize: '0.8rem' }}>
-                    ≥ {criteria.minCGPA}
+                    ≥ {criteria.minCGPA ?? criteria.minCgpa}
                   </Typography>
                   {profile?.cgpa !== undefined && (
                     <Chip 
                       label={profile.cgpa}
                       size="small" 
-                      color={profile.cgpa >= criteria.minCGPA ? 'success' : 'error'}
+                      color={profile.cgpa >= (criteria.minCGPA ?? criteria.minCgpa) ? 'success' : 'error'}
                       sx={{ height: 16, fontSize: '0.6rem' }}
                     />
                   )}

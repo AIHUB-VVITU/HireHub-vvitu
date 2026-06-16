@@ -90,6 +90,7 @@ export default function CounselorStudents() {
   const [selectedStudentData, setSelectedStudentData] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [emptyStateMessage, setEmptyStateMessage] = useState('');
   const [downloadAnchorEl, setDownloadAnchorEl] = useState(null);
 
   useEffect(() => {
@@ -100,8 +101,12 @@ export default function CounselorStudents() {
         if (response?.success) {
           const list = Array.isArray(response.students) ? response.students : [];
           setStudents(list);
+          setEmptyStateMessage(response.message || (list.length === 0 ? 'No verified counselees are available yet. Students will appear here after counselor verification is completed.' : ''));
           if (list.length > 0) {
             setSelectedStudentId(list[0].id);
+          } else {
+            setSelectedStudentId('');
+            setSelectedStudentData(null);
           }
         }
       } catch (err) {
@@ -129,8 +134,9 @@ export default function CounselorStudents() {
           setError(null);
         }
       } catch (err) {
-        setError(err?.message || 'Failed to load student details');
-        toast.error('Failed to load student details');
+        const message = err?.message || 'Failed to load student details';
+        setError(message);
+        toast.error(message);
       } finally {
         setDetailLoading(false);
       }
@@ -249,7 +255,7 @@ export default function CounselorStudents() {
 
             <Box sx={{ flex: 1 }}>
               <Typography variant="h4" sx={{ fontWeight: 800, color: '#fff', mb: 0.3 }}>
-                My Students
+                My Counselees
               </Typography>
               <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)' }}>
                 Select a student to view complete profile and parent details.
@@ -335,7 +341,7 @@ export default function CounselorStudents() {
 
         {students.length === 0 ? (
           <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3, borderRadius: 3 }}>
-            <Typography variant="body1">No assigned students found.</Typography>
+            <Alert severity="info">{emptyStateMessage || 'No verified counselees are available yet. Students will appear here after counselor verification is completed.'}</Alert>
           </Paper>
         ) : detailLoading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}>

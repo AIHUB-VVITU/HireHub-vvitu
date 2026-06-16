@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio } from '@mui/material';
-import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description } from '@mui/icons-material';
+import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Badge, Link } from '@mui/material';
+import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDate, formatDateShort } from '../../utils/dateFormatter';
+import { BRANCHES } from '../../utils/constants';
 import { checkEligibility } from '../../utils/eligibilityChecker';
 import { studentService } from '../../services/studentService';
 import { driveService } from '../../services/driveService';
 import { documentService } from '../../services/documentService';
+import queryService from '../../services/queryService';
 import ApplyModal from './ApplyModal';
+import QueryChatDialog from './QueryChatDialog';
 import toast from 'react-hot-toast';
 import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 import { jsPDF } from 'jspdf';
@@ -16,7 +19,89 @@ import ExcelJS from 'exceljs';
 
 const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'grid', isExpanded = false, onToggle }) => {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [liveViewedCount, setLiveViewedCount] = useState(null);
+
+  const formatGenderEligibility = (genderEligibility) => {
+    if (Array.isArray(genderEligibility)) {
+      return genderEligibility.length > 0 ? genderEligibility.join(', ') : 'All Genders';
+    }
+
+    const normalized = String(genderEligibility || '').trim();
+    if (!normalized || normalized.toLowerCase() === 'all') {
+      return 'All Genders';
+    }
+
+    return normalized;
+  };
+
+  const driveTypeLabel = drive.driveCategory || drive.driveType || '—';
+  const genderLabel = formatGenderEligibility(drive.eligibilityCriteria?.genderEligibility);
+
+  const renderDetailsWithLinks = (text) => {
+    const content = String(text || '');
+    const urlPattern = /(https?:\/\/[^\s<>")\]]+)/g;
+    const segments = [];
+    let lastIndex = 0;
+    let match;
+
+    while ((match = urlPattern.exec(content)) !== null) {
+      if (match.index > lastIndex) {
+        segments.push(content.slice(lastIndex, match.index));
+      }
+
+      const url = match[0];
+      segments.push(
+        <Link
+          key={`${match.index}-${url}`}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          underline="always"
+          sx={{ wordBreak: 'break-word', fontWeight: 700 }}
+        >
+          {url}
+        </Link>
+      );
+      lastIndex = match.index + url.length;
+    }
+
+    if (lastIndex < content.length) {
+      segments.push(content.slice(lastIndex));
+    }
+
+    return segments.length > 0 ? segments : content;
+  };
+
+  // Fetch chat history to show unread/reply status
+  const { data: chatData } = useQuery({
+    queryKey: ['student-chat-history', drive.id],
+    queryFn: async () => {
+      const res = await queryService.getStudentChatHistory(drive.id);
+      return res.data || null;
+    },
+    enabled: !!drive.id,
+    refetchInterval: 30000,
+    staleTime: 10000
+  });
+
+  const chatHistory = useMemo(() => chatData?.messages || [], [chatData]);
+
+  const hasNewReply = useMemo(() => {
+    // 1. Both users must have participated (at least 2 messages)
+    // OR at least one message exists.
+    // 2. The LATEST message must be from the OTHER person (the coordinator).
+    // 3. The current user (student) has not marked it as 'read' yet.
+    if (!chatHistory || chatHistory.length === 0) return false;
+    
+    const lastMessage = chatHistory[chatHistory.length - 1];
+    
+    // Check if the last message is from a CDC member and status is NOT read
+    const isUnreadReply = lastMessage.sender_role === 'cdc_member' && chatData?.status !== 'read';
+    
+    return isUnreadReply;
+  }, [chatHistory, chatData]);
+
   const [hasSyncedViewCount, setHasSyncedViewCount] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
   const [studentFilter, setStudentFilter] = useState('all');
@@ -388,11 +473,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     ? formatDate(normalizedUpdates[0].createdAt)
     : formatDate(drive.updatedAt || drive.postedDate || drive.driveDate || drive.deadline);
 
-  const eligibleBranches = criteriaBranches.length > 0
+  const eligibleBranches = (criteriaBranches.length > 0 && !criteriaBranches.includes('__ALL__'))
     ? criteriaBranches.join(', ')
-    : 'All Branches';
+    : Object.values(BRANCHES).join(', ');
 
-  const minCgpa = drive.eligibilityCriteria?.minCGPA ?? drive.eligibilityCriteria?.cgpa ?? 'N/A';
+  const minCgpa = drive.eligibilityCriteria?.minCGPA ?? drive.eligibilityCriteria?.minCgpa ?? drive.eligibilityCriteria?.cgpa ?? null;
+  const hasMinCgpa = minCgpa !== null && minCgpa !== undefined && minCgpa !== '';
   const contactName = drive.contactPerson?.name || drive.contactName || 'N/A';
   const contactEmail = drive.contactPerson?.email || drive.contactEmail || 'N/A';
   const contactPhone = drive.contactPerson?.phone || drive.contactPhone || 'N/A';
@@ -487,7 +573,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
         ['Deadline', deadlineDisplay || 'N/A'],
         ['Created', createdDateDisplay || 'N/A'],
         ['Updated', updatedDateDisplay || 'N/A'],
-        ['Minimum CGPA', String(minCgpa)],
+        ['Minimum CGPA', hasMinCgpa ? String(minCgpa) : 'N/A'],
         ['Eligible Branches', eligibleBranches || 'All Branches'],
         ['Eligible Count', String(metricsTableData.eligible.total)],
         ['Viewed Count', String(metricsTableData.viewed.total)],
@@ -942,7 +1028,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             </Typography>
           </Box>
 
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, mt: 0.6 }}>
             <Typography
               variant="caption"
               sx={{
@@ -975,12 +1061,9 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             >
               Criteria:
             </Typography>
-            <Box>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
               <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>
-                CGPA ≥ {minCgpa}
-              </Typography>
-              <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>
-                {eligibleBranches}
+                CGPA ≥ {hasMinCgpa ? minCgpa : 'N/A'} | {eligibleBranches}
               </Typography>
             </Box>
           </Box>
@@ -1154,17 +1237,17 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
             <Box
               sx={{
-                px: 1.5,
-                pb: 1.5,
+                px: 1,
+                pb: 1,
                 borderTop: 1,
                 borderColor: 'divider',
                 bgcolor: 'background.default',
-                height: { xs: 'auto', lg: 560 },
-                maxHeight: { xs: 'none', lg: 560 },
+                height: { xs: 'auto', lg: 530 },
+                maxHeight: { xs: 'none', lg: 530 },
                 overflow: 'hidden'
               }}
             >
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1.2fr 0.9fr 1.45fr' }, gap: 1.2, height: { xs: 'auto', lg: '100%' }, pt: 1.2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 0.8fr 1.2fr' }, gap: 1, height: { xs: 'auto', lg: '100%' }, pt: 1 }}>
                 <Paper variant="outlined" sx={(theme) => ({
                   display: 'flex',
                   flexDirection: 'column',
@@ -1440,7 +1523,9 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         animation: 'detailsMorphIn 280ms cubic-bezier(0.22, 1, 0.36, 1)'
                       }}
                     >
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{detailsContent}</Typography>
+                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
+                        {renderDetailsWithLinks(detailsContent)}
+                      </Typography>
                     </Box>
                   </Box>
 
@@ -1455,6 +1540,20 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                           label={eligibility.isEligible ? 'Eligible' : 'Not Eligible'}
                           color={eligibility.isEligible ? 'success' : 'error'}
                         />
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.9 }}>
+                          <Chip
+                            label={`Drive Type: ${driveTypeLabel}`}
+                            size="small"
+                            variant="outlined"
+                            sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                          />
+                          <Chip
+                            label={`Gender: ${genderLabel}`}
+                            size="small"
+                            variant="outlined"
+                            sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                          />
+                        </Box>
                       </Box>
 
                       {!drive.isExpired && eligibility.isEligible && !isApplied && (
@@ -1482,9 +1581,47 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                     <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
                       Contact Information
                     </Typography>
-                    <Typography variant="body2" sx={{ fontSize: '0.8rem', lineHeight: 1.5 }} noWrap>
-                      {contactRole ? `Role: ${contactRole} | ` : ''}HR: {contactName} | Email: {contactEmail} | Phone: {contactPhone}
-                    </Typography>
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Typography variant="body2" sx={{ fontSize: '0.8rem', lineHeight: 1.5, flex: 1 }} noWrap>
+                        {contactRole ? `Role: ${contactRole} | ` : ''}HR: {contactName} | Email: {contactEmail} | Phone: {contactPhone}
+                      </Typography>
+                      <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
+                        <Badge
+                          color="error"
+                          variant="dot"
+                          invisible={!hasNewReply}
+                          sx={{ 
+                            ml: 2,
+                            '& .MuiBadge-badge': {
+                              top: 2,
+                              right: 2,
+                              height: 10,
+                              minWidth: 10,
+                              borderRadius: '50%'
+                            }
+                          }}
+                        >
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            color="primary"
+                            startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setChatOpen(true);
+                            }}
+                            sx={{ 
+                              borderRadius: '12px', 
+                              textTransform: 'none', 
+                              fontSize: '0.75rem',
+                              height: '28px'
+                            }}
+                          >
+                            Ask a Query
+                          </Button>
+                        </Badge>
+                      </Tooltip>
+                    </Box>
                   </Box>
                 </Paper>
               </Box>
@@ -1499,6 +1636,13 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           drive={drive}
           onApply={handleConfirmApply}
           isLoading={applyMutation.isPending}
+        />
+
+        {/* Query Chat Dialog */}
+        <QueryChatDialog
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          drive={drive}
         />
 
         <Dialog open={exportDialogOpen} onClose={() => !isExporting && setExportDialogOpen(false)} maxWidth="xs" fullWidth>
@@ -1574,6 +1718,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500, ml: 3.5 }}>
             {drive.role}
           </Typography>
+          {/* Drive Type and Gender are now shown near the top and inline with criteria */}
         </Box>
 
         {/* CTC & Location - Primary Info */}
@@ -1712,7 +1857,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   Eligibility Criteria:
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                  {drive.eligibilityCriteria.branches && drive.eligibilityCriteria.branches.length > 0 && (
+                  {Array.isArray(drive.eligibilityCriteria.branches) && drive.eligibilityCriteria.branches.length > 0 && !drive.eligibilityCriteria.branches.includes('__ALL__') && (
                     <Chip
                       label={`${drive.eligibilityCriteria.branches.join(', ')}`}
                       size="small"
@@ -1720,12 +1865,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                       icon={<School />}
                     />
                   )}
-                  {drive.eligibilityCriteria.minCGPA && (
+                  {hasMinCgpa && (
                     <Chip
-                      label={`CGPA ≥ ${drive.eligibilityCriteria.minCGPA}`}
+                      label={`CGPA ≥ ${minCgpa}`}
                       size="small"
                       variant="outlined"
-                      color={profile?.cgpa >= drive.eligibilityCriteria.minCGPA ? 'success' : 'error'}
+                      color={profile?.cgpa >= minCgpa ? 'success' : 'error'}
                     />
                   )}
                   {drive.eligibilityCriteria.maxBacklogs !== undefined && (

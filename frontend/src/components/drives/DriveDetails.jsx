@@ -1,6 +1,22 @@
 import { useState, useMemo } from 'react';
 import { Box, Typography, Chip, Stack, Grid, Alert, Paper, Button } from '@mui/material';
-import { CheckCircle, Cancel, School, Upload, Email, Description, Phone, BusinessCenter, AccessTime, TrendingUp, Group, Person, Work } from '@mui/icons-material';
+import { 
+  CheckCircle, 
+  Cancel, 
+  School, 
+  Upload, 
+  Email, 
+  Description, 
+  Phone, 
+  BusinessCenter, 
+  AccessTime, 
+  TrendingUp, 
+  Group, 
+  Person, 
+  Work,
+  QuestionAnswer as QuestionAnswerIcon
+} from '@mui/icons-material';
+import QueryChatDialog from './QueryChatDialog';
 import { formatDate } from '../../../utils/dateFormatter';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -15,6 +31,7 @@ const OverviewTab = ({ drive }) => {
   const navigate = useNavigate();
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const queryClient = useQueryClient();
 
   // Fetch student profile
@@ -343,10 +360,25 @@ const OverviewTab = ({ drive }) => {
                         </Box>
                       )}
 
-                      <Box sx={{ mt: 'auto', pt: 1 }}>
+                      <Box sx={{ mt: 'auto', pt: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <Typography variant="caption" sx={{ fontSize: '0.7rem', color: 'success.main', fontWeight: 600 }}>
                           💡 Response within 24 hours
                         </Typography>
+                        <Button 
+                          variant="outlined" 
+                          size="small" 
+                          startIcon={<QuestionAnswerIcon fontSize="small" />}
+                          onClick={() => setChatOpen(true)}
+                          sx={{ 
+                            borderRadius: '18px',
+                            textTransform: 'none',
+                            fontSize: '0.72rem',
+                            fontWeight: 600,
+                            py: 0.3
+                          }}
+                        >
+                          Ask a Query
+                        </Button>
                       </Box>
                     </Stack>
                   ) : (
@@ -358,10 +390,25 @@ const OverviewTab = ({ drive }) => {
                         </Typography>
                       </Box>
 
-                      <Box sx={{ mt: 'auto', pt: 1 }}>
+                      <Box sx={{ mt: 'auto', pt: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <Typography variant="caption" sx={{ fontSize: '0.7rem', color: 'success.main', fontWeight: 600 }}>
                           💡 Response within 24 hours
                         </Typography>
+                        <Button 
+                          variant="outlined" 
+                          size="small" 
+                          startIcon={<QuestionAnswerIcon fontSize="small" />}
+                          onClick={() => setChatOpen(true)}
+                          sx={{ 
+                            borderRadius: '18px',
+                            textTransform: 'none',
+                            fontSize: '0.72rem',
+                            fontWeight: 600,
+                            py: 0.3
+                          }}
+                        >
+                          Ask a Query
+                        </Button>
                       </Box>
                     </Stack>
                   )}

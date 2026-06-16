@@ -17,6 +17,7 @@ import {
   VisibilityOff as VisibilityOffIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
 import toast from 'react-hot-toast';
 
 const ParentSignup = () => {
@@ -137,6 +138,8 @@ const ParentSignup = () => {
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
+        <OAuthProviderButtons role="parent" mode="signup" />
 
         <form onSubmit={handleSubmit}>
           <Stack spacing={2}>

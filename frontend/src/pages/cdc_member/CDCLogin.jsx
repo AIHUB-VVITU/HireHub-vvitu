@@ -19,6 +19,8 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const CDCLogin = () => {
@@ -46,8 +48,15 @@ const CDCLogin = () => {
       const res = await login(email, password, 'cdc_member');
 
       if (res.success) {
-        toast.success(`Welcome back, ${res.user?.firstName || 'CDC Member'}!`);
-        navigate('/cdc/dashboard', { replace: true });
+        const onboardingStatus = String(res.user?.onboardingStatus || '').toLowerCase();
+        if (onboardingStatus === 'pending_passkey_confirmation' || !res.user?.isOnboardingComplete || !res.user?.isActive) {
+          toast.success('Please confirm your CDC account first.');
+          navigate('/cdc/onboarding', { replace: true });
+          return;
+        }
+
+        toast.success(`Welcome back, ${res.user?.firstName || 'CDS Member'}!`);
+        navigate(getRoleRedirectPath(res.user?.role || 'cdc_member'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -97,11 +106,11 @@ const CDCLogin = () => {
             sx={{ height: 70, mb: 2 }}
           />
           <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
-            CDC Member Login
+            CDS Member Login
           </Typography>
           <Chip
             icon={<BusinessCenterIcon />}
-            label="CDC Portal"
+            label="CDS Portal"
             color="primary"
             size="small"
           />
@@ -159,8 +168,10 @@ const CDCLogin = () => {
             disabled={loading}
             sx={{ mb: 2 }}
           >
-            {loading ? 'Logging in...' : 'Login as CDC Member'}
+            {loading ? 'Logging in...' : 'Login as CDS Member'}
           </Button>
+
+          <OAuthProviderButtons role="cdc_member" mode="login" />
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">

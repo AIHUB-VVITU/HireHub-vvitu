@@ -1,7 +1,7 @@
 """
 Counselor Authentication Routes
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from passlib.context import CryptContext
 from datetime import datetime, timedelta
 from jose import jwt
@@ -9,7 +9,20 @@ from bson import ObjectId
 
 from shared.core.database import users
 from shared.core.config import settings
-from modules.counselor.models.counselor import CounselorCreate, CounselorLogin, CounselorResponse, Token
+from shared.middleware.auth import require_counselor
+from shared.core.onboarding_contract import (
+    COUNSELOR_ONBOARDING_STATUS,
+    ONBOARDING_AUTH_POLICY,
+    get_counselor_branch_passkeys,
+)
+from modules.counselor.models.counselor import (
+    CounselorCreate,
+    CounselorLogin,
+    CounselorOnboardingForm,
+    CounselorOnboardingStatusResponse,
+    CounselorResponse,
+    Token,
+)
 
 router = APIRouter(prefix="/api/counselor/auth")
 
@@ -38,6 +51,34 @@ def create_access_token(data: dict):
     return encoded_jwt
 
 
+def _get_counselor_from_current_user(current_user: dict):
+    counselor = None
+    sub = current_user.get("sub")
+    if sub:
+        try:
+            counselor = users.find_one({"_id": ObjectId(sub), "role": "counselor"})
+        except Exception:
+            counselor = None
+
+    if not counselor:
+        counselor = users.find_one({"email": current_user.get("email"), "role": "counselor"})
+
+    return counselor
+
+
+def _get_branch_for_passkey(passkey: str):
+    normalized_passkey = str(passkey or "").strip()
+    if not normalized_passkey:
+        return None
+
+    passkey_map = get_counselor_branch_passkeys()
+    for branch, expected_passkey in passkey_map.items():
+        if str(expected_passkey).strip() == normalized_passkey:
+            return branch.upper()
+
+    return None
+
+
 @router.post("/signup", response_model=dict)
 async def signup(counselor_data: CounselorCreate):
     """
@@ -45,6 +86,12 @@ async def signup(counselor_data: CounselorCreate):
     Creates new counselor account (requires admin approval in production)
     """
     # Check if email already exists
+    if ONBOARDING_AUTH_POLICY.get("counselorRequireOAuthOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Counselor onboarding must use Google OAuth. Manual signup is disabled."
+        )
+
     existing_user = users.find_one({"email": counselor_data.email})
     if existing_user:
         raise HTTPException(
@@ -89,6 +136,12 @@ async def login(credentials: CounselorLogin):
     Returns JWT token and counselor profile
     """
     # Find counselor
+    if ONBOARDING_AUTH_POLICY.get("counselorRequireOAuthOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Counselor onboarding must use Google OAuth. Manual login is disabled for onboarding flow."
+        )
+
     counselor = users.find_one({
         "email": credentials.email,
         "role": "counselor"
@@ -149,6 +202,96 @@ async def login(credentials: CounselorLogin):
     )
 
 
+@router.get("/onboarding/status", response_model=CounselorOnboardingStatusResponse)
+async def get_onboarding_status(current_user: dict = Depends(require_counselor)):
+    """Get counselor onboarding completion status after OAuth login."""
+    counselor = _get_counselor_from_current_user(current_user)
+
+    if not counselor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counselor not found")
+
+    onboarding_status = counselor.get("onboardingStatus", COUNSELOR_ONBOARDING_STATUS["DRAFT"])
+    is_complete = bool(counselor.get("isOnboardingComplete", onboarding_status == COUNSELOR_ONBOARDING_STATUS["ACTIVE"]))
+
+    return CounselorOnboardingStatusResponse(
+        onboardingStatus=onboarding_status,
+        isOnboardingComplete=is_complete,
+        isActive=bool(counselor.get("isActive", False)),
+        email=counselor.get("email", ""),
+        name=counselor.get("name"),
+        branch=counselor.get("branch") or counselor.get("department"),
+        title=counselor.get("title"),
+        designation=counselor.get("designation"),
+        collegeEmail=counselor.get("collegeEmail"),
+        phone=counselor.get("phone"),
+        profilePicture=counselor.get("profilePicture"),
+    )
+
+
+@router.post("/onboarding/resolve-passkey", response_model=dict)
+async def resolve_passkey(data: dict, current_user: dict = Depends(require_counselor)):
+    """Resolve a counselor branch from the configured passkey without exposing the mapping."""
+    counselor = _get_counselor_from_current_user(current_user)
+    if not counselor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counselor not found")
+
+    branch = _get_branch_for_passkey(data.get("passkey"))
+    if not branch:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid department passkey")
+
+    return {
+        "branch": branch,
+        "isValid": True,
+    }
+
+
+@router.post("/onboarding/complete", response_model=CounselorOnboardingStatusResponse)
+async def complete_onboarding(data: CounselorOnboardingForm, current_user: dict = Depends(require_counselor)):
+    """Complete counselor verification form and activate role permissions."""
+    counselor = _get_counselor_from_current_user(current_user)
+
+    if not counselor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Counselor not found")
+
+    branch = _get_branch_for_passkey(data.passkey)
+    if not branch:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid department passkey")
+
+    now = datetime.utcnow()
+    full_name = (data.name or counselor.get("name") or "").strip()
+    updates = {
+        "name": full_name or counselor.get("name") or counselor.get("email"),
+        "title": data.title.strip(),
+        "branch": branch,
+        "department": branch,
+        "designation": data.designation.strip(),
+        "collegeEmail": str(data.collegeEmail).strip().lower(),
+        "phone": data.phone.strip(),
+        "profilePicture": (data.profilePicture or counselor.get("profilePicture")),
+        "onboardingStatus": COUNSELOR_ONBOARDING_STATUS["ACTIVE"],
+        "isOnboardingComplete": True,
+        "isActive": True,
+        "onboardingCompletedAt": now,
+        "updatedAt": now,
+    }
+    users.update_one({"_id": counselor["_id"]}, {"$set": updates})
+    updated = users.find_one({"_id": counselor["_id"]})
+
+    return CounselorOnboardingStatusResponse(
+        onboardingStatus=updated.get("onboardingStatus", COUNSELOR_ONBOARDING_STATUS["ACTIVE"]),
+        isOnboardingComplete=bool(updated.get("isOnboardingComplete", True)),
+        isActive=bool(updated.get("isActive", True)),
+        email=updated.get("email", ""),
+        name=updated.get("name"),
+        branch=updated.get("branch") or updated.get("department"),
+        title=updated.get("title"),
+        designation=updated.get("designation"),
+        collegeEmail=updated.get("collegeEmail"),
+        phone=updated.get("phone"),
+        profilePicture=updated.get("profilePicture"),
+    )
+
+
 @router.get("/me", response_model=CounselorResponse)
 async def get_current_counselor(current_user: dict):
     """
@@ -182,5 +325,39 @@ async def get_current_counselor(current_user: dict):
         specialization=counselor.get("specialization"),
         employeeId=counselor.get("employeeId"),
         assignedStudentsCount=assigned_count,
+        profilePicture=counselor.get("profilePicture"),
         createdAt=counselor.get("createdAt", datetime.utcnow())
     )
+
+
+@router.get("/profile/me", response_model=dict)
+async def get_counselor_profile(current_user: dict = Depends(require_counselor)):
+    """Return counselor profile data for the navbar/avatar and profile page."""
+    counselor = _get_counselor_from_current_user(current_user)
+
+    if not counselor:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Counselor not found"
+        )
+
+    return {
+        "success": True,
+        "id": str(counselor.get("_id")),
+        "firstName": counselor.get("firstName", ""),
+        "lastName": counselor.get("lastName", ""),
+        "name": counselor.get("name", ""),
+        "email": counselor.get("email", ""),
+        "role": "counselor",
+        "phone": counselor.get("phone"),
+        "department": counselor.get("department"),
+        "branch": counselor.get("branch") or counselor.get("department"),
+        "designation": counselor.get("designation"),
+        "title": counselor.get("title"),
+        "collegeEmail": counselor.get("collegeEmail"),
+        "profilePicture": counselor.get("profilePicture"),
+        "assignedStudentsCount": len(counselor.get("assignedStudents", [])),
+        "onboardingStatus": counselor.get("onboardingStatus"),
+        "isOnboardingComplete": counselor.get("isOnboardingComplete", False),
+        "isActive": counselor.get("isActive", False),
+    }

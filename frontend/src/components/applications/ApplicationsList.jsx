@@ -374,7 +374,7 @@ const ApplicationsList = ({
 
   const getCriteriaSummary = (app) => {
     const criteria = app.eligibilityCriteria || {};
-    const minCgpa = criteria.minCGPA ?? criteria.cgpa ?? 'N/A';
+    const minCgpa = criteria.minCGPA ?? criteria.minCgpa ?? criteria.cgpa ?? 'N/A';
     const rawBranches = criteria.branches;
     const branches = Array.isArray(rawBranches)
       ? rawBranches
@@ -652,7 +652,7 @@ const ApplicationsList = ({
               <Box
                 sx={{
                   display: 'grid',
-                  gridTemplateColumns: { xs: '1fr', lg: '0.95fr 1.3fr 2.05fr auto' },
+                  gridTemplateColumns: { xs: '1fr', lg: '0.9fr 1.2fr 2.55fr auto' },
                   gap: 0,
                   alignItems: 'stretch'
                 }}
@@ -744,53 +744,105 @@ const ApplicationsList = ({
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'center',
-                    overflow: 'auto'
+                    minWidth: 0
                   })}
                 >
-                  <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto', border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1 }}>
-                    <Table size="small" sx={{ minWidth: 320, width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
-                      <TableHead>
-                        <TableRow>
-                          <TableCell sx={{ ...cdcTableHeaderCellSx, width: 66, textTransform: 'uppercase' }}>
-                            Metrics
-                          </TableCell>
-                          {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
-                            <TableCell key={branch} title={branch} align="center" sx={{ ...cdcTableHeaderCellSx, minWidth: 38, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {branch}
-                            </TableCell>
-                          ))}
-                          <TableCell sx={{ ...cdcTableHeaderCellSx, width: 44, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-                            Total
-                          </TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {metrics.rows.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={5} sx={{ py: 1.1, fontSize: '0.72rem', color: 'text.secondary' }}>
-                              {loadingRoundsByDrive[app.driveId] ? 'Loading round metrics...' : 'Round metrics are not available for this drive yet.'}
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          metrics.rows.map((row, rowIndex) => (
-                            <TableRow key={`${app.id}-metric-${rowIndex}-${row.label}-${row.total}`} hover>
-                              <TableCell title={row.label} sx={{ py: 0.45, px: 0.8, fontSize: 10, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {row.label}
-                              </TableCell>
-                              {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch, branchIndex) => (
-                                <TableCell key={`${app.id}-metric-${rowIndex}-branch-${branchIndex}-${branch}`} align="center" sx={{ py: 0.45, px: 0.8, fontSize: 10, whiteSpace: 'nowrap' }}>
-                                  {row.data[branch] || 0}
-                                </TableCell>
-                              ))}
-                              <TableCell align="center" sx={{ py: 0.45, px: 0.8, fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                                {row.total}
-                              </TableCell>
-                            </TableRow>
-                          ))
-                        )}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
+                  <Box sx={{ border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1, overflowX: 'auto' }}>
+                    <Box sx={{ minWidth: 560 }}>
+                      <Box
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'stretch',
+                          minHeight: 28,
+                          borderBottom: `1px solid ${alpha(theme.palette.divider, 0.5)}`
+                        }}
+                      >
+                        <Box sx={{ ...cdcTableHeaderCellSx, width: 120, minWidth: 120, display: 'flex', alignItems: 'center', textTransform: 'uppercase' }}>
+                          Metrics
+                        </Box>
+                        {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch) => (
+                          <Box
+                            key={branch}
+                            title={branch}
+                            sx={{
+                              ...cdcTableHeaderCellSx,
+                              flex: '1 1 0',
+                              minWidth: 72,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              textTransform: 'uppercase',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis'
+                            }}
+                          >
+                            {branch}
+                          </Box>
+                        ))}
+                        <Box sx={{ ...cdcTableHeaderCellSx, width: 72, minWidth: 72, display: 'flex', alignItems: 'center', justifyContent: 'center', textTransform: 'uppercase' }}>
+                          Total
+                        </Box>
+                      </Box>
+
+                      {metrics.rows.length === 0 ? (
+                        <Box sx={{ py: 1.1, px: 0.8, fontSize: '0.72rem', color: 'text.secondary' }}>
+                          {loadingRoundsByDrive[app.driveId] ? 'Loading round metrics...' : 'Round metrics are not available for this drive yet.'}
+                        </Box>
+                      ) : (
+                        metrics.rows.map((row, rowIndex) => (
+                          <Box
+                            key={`${app.id}-metric-${rowIndex}-${row.label}-${row.total}`}
+                            sx={{
+                              display: 'flex',
+                              alignItems: 'stretch',
+                              minHeight: 28,
+                              borderBottom: rowIndex === metrics.rows.length - 1 ? 'none' : `1px solid ${alpha(theme.palette.divider, 0.35)}`
+                            }}
+                          >
+                            <Box
+                              title={row.label}
+                              sx={{
+                                width: 120,
+                                minWidth: 120,
+                                px: 0.8,
+                                py: 0.6,
+                                fontSize: 10,
+                                fontWeight: 600,
+                                display: 'flex',
+                                alignItems: 'center',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis'
+                              }}
+                            >
+                              {row.label}
+                            </Box>
+                            {(metrics.topBranches.length > 0 ? metrics.topBranches : ['Branch 1', 'Branch 2', 'Branch 3']).map((branch, branchIndex) => (
+                              <Box
+                                key={`${app.id}-metric-${rowIndex}-branch-${branchIndex}-${branch}`}
+                                sx={{
+                                  flex: '1 1 0',
+                                  minWidth: 72,
+                                  px: 0.8,
+                                  py: 0.6,
+                                  fontSize: 10,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center'
+                                }}
+                              >
+                                {row.data[branch] || 0}
+                              </Box>
+                            ))}
+                            <Box sx={{ width: 72, minWidth: 72, px: 0.8, py: 0.6, fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                              {row.total}
+                            </Box>
+                          </Box>
+                        ))
+                      )}
+                    </Box>
+                  </Box>
                 </Box>
 
                 <Box

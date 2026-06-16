@@ -20,6 +20,7 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
 import toast from 'react-hot-toast';
 
 const DirectorSignup = () => {
@@ -28,7 +29,7 @@ const DirectorSignup = () => {
     lastName: '',
     email: '',
     phone: '',
-    department: 'Career Development Cell',
+    department: 'Career Development Service',
     password: '',
     confirmPassword: ''
   });
@@ -121,7 +122,7 @@ const DirectorSignup = () => {
         <Box sx={{ textAlign: 'center', mb: 4 }}>
           <Box component="img" src="/logo.png" alt="Hire Hub" loading="lazy" sx={{ height: 60, mb: 2 }} />
           <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
-            CDC Director Registration
+            CDS Director Registration
           </Typography>
           <Chip
             icon={<AdminIcon />}
@@ -131,11 +132,13 @@ const DirectorSignup = () => {
             sx={{ mb: 1 }}
           />
           <Typography variant="body2" color="text.secondary">
-            Create your CDC Director account
+            Create your CDS Director account
           </Typography>
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+
+        <OAuthProviderButtons role="cdc_director" mode="signup" />
 
         <form onSubmit={handleSubmit}>
           <Grid container spacing={2}>
@@ -196,7 +199,7 @@ const DirectorSignup = () => {
                 value={formData.department} 
                 onChange={handleChange}
                 required
-                placeholder="Career Development Cell"
+                placeholder="Career Development Service"
               />
             </Grid>
             <Grid item xs={12}>

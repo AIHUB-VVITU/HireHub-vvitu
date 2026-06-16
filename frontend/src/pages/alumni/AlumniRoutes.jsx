@@ -5,6 +5,7 @@ import AlumniTalksPublic from './AlumniTalksPublic';
 import AlumniMyPosts from './AlumniMyPosts';
 import AlumniAnalytics from './AlumniAnalytics';
 import AlumniProfile from './AlumniProfile';
+import Reports from '../Reports';
 
 const AlumniRoutes = () => {
   return (
@@ -16,6 +17,7 @@ const AlumniRoutes = () => {
       <Route path="analytics" element={<AlumniAnalytics />} />
       <Route path="profile" element={<AlumniProfile />} />
       <Route path="alumni-talks" element={<AlumniTalksPublic />} />
+      <Route path="reports" element={<Reports />} />
       <Route path="*" element={<Navigate to="dashboard" replace />} />
     </Routes>
   );

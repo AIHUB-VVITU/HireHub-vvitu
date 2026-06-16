@@ -43,8 +43,8 @@ const SelectRolePage = () => {
       gradient: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`
     },
     {
-      id: 'cdc',
-      title: 'CDC Member',
+      id: 'cds',
+      title: 'CDS Member',
       icon: BusinessCenterIcon,
       shortDescription: 'Manage drives, review applications, and coordinate recruitment',
       loginPath: '/cdc/login',
@@ -54,7 +54,7 @@ const SelectRolePage = () => {
     },
     {
       id: 'director',
-      title: 'CDC Director',
+      title: 'CDS Director',
       icon: AdminIcon,
       shortDescription: 'Oversee operations, analyze performance, and manage strategy',
       loginPath: '/director/login',
@@ -63,44 +63,14 @@ const SelectRolePage = () => {
       gradient: `linear-gradient(135deg, ${theme.palette.error.light} 0%, ${theme.palette.error.dark} 100%)`
     },
     {
-      id: 'hod',
-      title: 'Head of Department',
-      icon: SupervisorAccountIcon,
-      shortDescription: 'Manage department students, track placement metrics and analytics',
-      loginPath: '/hod/login',
-      signupPath: '/hod/signup',
-      color: theme.palette.success.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.success.light} 0%, ${theme.palette.success.dark} 100%)`
-    },
-    {
       id: 'counselor',
-      title: 'Career Counselor',
+      title: 'Counselor',
       icon: PsychologyIcon,
-      shortDescription: 'Guide students, conduct counseling sessions and track progress',
+      shortDescription: 'Track assigned students, counseling sessions, and placement readiness',
       loginPath: '/counselor/login',
       signupPath: '/counselor/signup',
       color: theme.palette.secondary.main,
       gradient: `linear-gradient(135deg, ${theme.palette.secondary.light} 0%, ${theme.palette.secondary.dark} 100%)`
-    },
-    {
-      id: 'parent',
-      title: 'Parent',
-      icon: FamilyRestroomIcon,
-      shortDescription: 'Track your child\'s placement progress and view college analytics',
-      loginPath: '/parent/login',
-      signupPath: '/parent/signup',
-      color: theme.palette.info.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.info.light} 0%, ${theme.palette.info.dark} 100%)`
-    },
-    {
-      id: 'alumni',
-      title: 'Alumni',
-      icon: CampaignIcon,
-      shortDescription: 'Share career insights and inspire students with your professional journey',
-      loginPath: '/alumni/login',
-      signupPath: '/alumni/signup',
-      color: theme.palette.info.main,
-      gradient: `linear-gradient(135deg, #1B365D 0%, #2C5F8D 100%)`
     }
   ];
 
@@ -240,10 +210,14 @@ const SelectRolePage = () => {
     );
   };
 
+  const handleRoleClick = (role) => {
+    navigate(role.loginPath);
+  };
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       {/* Navbar */}
-      <Navbar onDrawerToggle={() => {}} onSearchOpen={() => {}} />
+      <Navbar onDrawerToggle={() => {}} />
 
       {/* Main Content - Scrollable between fixed header and footer */}
       <Box

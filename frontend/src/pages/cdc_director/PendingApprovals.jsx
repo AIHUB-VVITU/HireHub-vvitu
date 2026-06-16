@@ -65,6 +65,23 @@ const PendingApprovals = () => {
     rejected: 0
   });
 
+  const tableSurfaceSx = {
+    border: `1px solid ${theme.palette.divider}`,
+    borderRadius: 2,
+    overflow: 'hidden',
+    '& .MuiTableHead-root .MuiTableCell-root': {
+      bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(18, 38, 72, 0.04)',
+      fontWeight: 800,
+      color: 'text.primary',
+    },
+    '& .MuiTableBody-root .MuiTableRow-root:nth-of-type(even)': {
+      bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(18, 38, 72, 0.02)',
+    },
+    '& .MuiTableBody-root .MuiTableRow-root:hover': {
+      bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.08)' : 'rgba(18, 38, 72, 0.04)',
+    },
+  };
+
   useEffect(() => {
     fetchDriveData();
   }, []);
@@ -279,7 +296,8 @@ const PendingApprovals = () => {
       <Box
         sx={{
           ...heroSectionStyle(theme),
-          px: 4,
+          px: { xs: 2.5, sm: 3 },
+          py: { xs: 2.5, sm: 3 },
           position: 'relative',
           '&::before': {
             ...heroSectionStyle(theme)['&::before'],
@@ -289,11 +307,11 @@ const PendingApprovals = () => {
           }
         }}
       >
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
+        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 1.75, flexWrap: 'wrap' }}>
           <Box
             sx={{
-              width: 80,
-              height: 80,
+              width: 64,
+              height: 64,
               borderRadius: '50%',
               background: theme => theme.palette.mode === 'dark'
                 ? 'rgba(27, 54, 93, 0.2)'
@@ -308,13 +326,13 @@ const PendingApprovals = () => {
               boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)',
             }}
           >
-            <ScheduleIcon sx={{ fontSize: 40, color: '#fff' }} />
+            <ScheduleIcon sx={{ fontSize: 34, color: '#fff' }} />
           </Box>
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 0.5 }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="h4" sx={{ fontWeight: 800, color: '#fff', mb: 0.25, fontSize: { xs: '1.5rem', sm: '1.9rem' } }}>
               Drive Approvals
             </Typography>
-            <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)', display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)', display: 'flex', alignItems: 'center', gap: 1, maxWidth: 880 }}>
               <AccessTimeIcon sx={{ fontSize: 18 }} />
               Review, approve, and manage placement drives
             </Typography>
@@ -328,11 +346,11 @@ const PendingApprovals = () => {
       </Box>
 
       {/* Tabs */}
-      <Paper sx={{ ...elevatedSurfaceStyle(theme), mb: 3, borderRadius: 2 }}>
-        <Tabs value={activeTab} onChange={(e, newValue) => setActiveTab(newValue)} variant="fullWidth">
-          <Tab label="Pending" />
-          <Tab label="Approved" />
-          <Tab label="Rejected" />
+      <Paper sx={{ ...elevatedSurfaceStyle(theme), mb: 2, borderRadius: 2 }}>
+        <Tabs value={activeTab} onChange={(e, newValue) => setActiveTab(newValue)} variant="fullWidth" textColor="primary" indicatorColor="primary">
+          <Tab label="Pending" sx={{ textTransform: 'none', fontWeight: 700 }} />
+          <Tab label="Approved" sx={{ textTransform: 'none', fontWeight: 700 }} />
+          <Tab label="Rejected" sx={{ textTransform: 'none', fontWeight: 700 }} />
         </Tabs>
       </Paper>
 
@@ -340,7 +358,7 @@ const PendingApprovals = () => {
       <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3 }}>
         {activeTab === 0 && (
           <>
-            <Typography variant="h6" sx={{ mb: 3, fontWeight: 600 }}>
+            <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 800 }}>
               Drives Awaiting Approval
             </Typography>
 
@@ -355,8 +373,8 @@ const PendingApprovals = () => {
                 </Typography>
               </Box>
             ) : (
-              <TableContainer>
-                <Table>
+              <TableContainer sx={tableSurfaceSx}>
+                <Table size="small">
                   <TableHead>
                     <TableRow>
                       <TableCell><strong>Company</strong></TableCell>
@@ -396,36 +414,54 @@ const PendingApprovals = () => {
                           </Typography>
                         </TableCell>
                         <TableCell align="center">
-                          <Stack direction="row" spacing={1} justifyContent="center">
+                          <Stack direction="row" spacing={1} justifyContent="center" flexWrap="wrap">
                             <Tooltip title="View Details">
-                              <IconButton
+                              <Button
                                 color="primary"
                                 onClick={() => handleViewDetails(drive)}
                                 disabled={actionLoading}
                                 size="small"
+                                variant="outlined"
+                                startIcon={<ViewIcon />}
                               >
-                                <ViewIcon />
-                              </IconButton>
+                                View
+                              </Button>
+                            </Tooltip>
+                            <Tooltip title="Review and decide">
+                              <Button
+                                color="inherit"
+                                onClick={() => handleViewDetails(drive)}
+                                disabled={actionLoading}
+                                size="small"
+                                variant="outlined"
+                                startIcon={<ScheduleIcon />}
+                              >
+                                Review
+                              </Button>
                             </Tooltip>
                             <Tooltip title="Approve Drive">
-                              <IconButton
+                              <Button
                                 color="success"
                                 onClick={() => handleApproveClick(drive)}
                                 disabled={actionLoading}
                                 size="small"
+                                variant="contained"
+                                startIcon={<ApproveIcon />}
                               >
-                                <ApproveIcon />
-                              </IconButton>
+                                Approve
+                              </Button>
                             </Tooltip>
                             <Tooltip title="Reject Drive">
-                              <IconButton
+                              <Button
                                 color="error"
                                 onClick={() => handleRejectClick(drive)}
                                 disabled={actionLoading}
                                 size="small"
+                                variant="outlined"
+                                startIcon={<RejectIcon />}
                               >
-                                <RejectIcon />
-                              </IconButton>
+                                Reject
+                              </Button>
                             </Tooltip>
                           </Stack>
                         </TableCell>
@@ -440,7 +476,7 @@ const PendingApprovals = () => {
 
         {activeTab === 1 && (
           <>
-            <Typography variant="h6" sx={{ mb: 3, fontWeight: 600 }}>
+            <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 800 }}>
               Previously Approved Drives
             </Typography>
 
@@ -455,8 +491,8 @@ const PendingApprovals = () => {
                 </Typography>
               </Box>
             ) : (
-              <TableContainer>
-                <Table>
+              <TableContainer sx={tableSurfaceSx}>
+                <Table size="small">
                   <TableHead>
                     <TableRow>
                       <TableCell><strong>Company</strong></TableCell>
@@ -465,6 +501,7 @@ const PendingApprovals = () => {
                       <TableCell><strong>Submitted On</strong></TableCell>
                       <TableCell><strong>Deadline</strong></TableCell>
                       <TableCell><strong>Status</strong></TableCell>
+                      <TableCell align="right"><strong>Actions</strong></TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -498,6 +535,16 @@ const PendingApprovals = () => {
                         <TableCell>
                           <Chip label="Active" color="success" size="small" variant="filled" />
                         </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<ViewIcon />}
+                            onClick={() => handleViewDetails(drive)}
+                          >
+                            View
+                          </Button>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -509,7 +556,7 @@ const PendingApprovals = () => {
 
         {activeTab === 2 && (
           <>
-            <Typography variant="h6" sx={{ mb: 3, fontWeight: 600 }}>
+            <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 800 }}>
               Rejected Drives
             </Typography>
 
@@ -524,8 +571,8 @@ const PendingApprovals = () => {
                 </Typography>
               </Box>
             ) : (
-              <TableContainer>
-                <Table>
+              <TableContainer sx={tableSurfaceSx}>
+                <Table size="small">
                   <TableHead>
                     <TableRow>
                       <TableCell><strong>Company</strong></TableCell>
@@ -534,6 +581,7 @@ const PendingApprovals = () => {
                       <TableCell><strong>Submitted On</strong></TableCell>
                       <TableCell><strong>Deadline</strong></TableCell>
                       <TableCell><strong>Status</strong></TableCell>
+                      <TableCell align="right"><strong>Actions</strong></TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -566,6 +614,16 @@ const PendingApprovals = () => {
                         </TableCell>
                         <TableCell>
                           <Chip label="Rejected" color="error" size="small" variant="filled" />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<ViewIcon />}
+                            onClick={() => handleViewDetails(drive)}
+                          >
+                            View
+                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

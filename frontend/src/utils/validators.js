@@ -71,8 +71,10 @@ export const profileUpdateSchema = z.object({
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   phone: z.string().optional(),
+  counselorId: z.string().optional(),
 
   branch: z.string().optional(),
+  section: z.string().optional(),
   year: z.string().optional(),
   cgpa: z.number().optional(),
   backlogs: z.number().optional(),
@@ -100,6 +102,15 @@ export const profileUpdateSchema = z.object({
       twitter: z.string().url('Invalid Twitter URL. Example: https://twitter.com/username').optional().or(z.literal('')),
       leetcode: z.string().url('Invalid LeetCode URL. Example: https://leetcode.com/username').optional().or(z.literal('')),
       youtube: z.string().url('Invalid YouTube URL. Example: https://youtube.com/@channelname').optional().or(z.literal(''))
+    })
+    .optional()
+
+  ,parentDetails: z
+    .object({
+      name: z.string().optional(),
+      email: z.string().email('Invalid parent email').optional().or(z.literal('')),
+      phone: z.string().regex(/^[0-9]{10}$/, 'Phone number must be 10 digits').optional().or(z.literal('')),
+      relation: z.string().optional(),
     })
     .optional()
 

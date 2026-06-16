@@ -3,8 +3,12 @@ Unified Configuration for HireHub
 Supports both Student and CDC modules
 """
 
+from pathlib import Path
 from pydantic_settings import BaseSettings
 from typing import List, Optional
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -29,6 +33,38 @@ class Settings(BaseSettings):
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8000
     DEBUG: bool = True
+    API_PUBLIC_URL: str = "http://localhost:8000"
+    FRONTEND_APP_URL: str = "http://localhost:5173"
+
+    # ========================================
+    # OAUTH CONFIGURATION
+    # ========================================
+    GOOGLE_CLIENT_ID: Optional[str] = None
+    GOOGLE_CLIENT_SECRET: Optional[str] = None
+    GOOGLE_AUTH_URL: str = "https://accounts.google.com/o/oauth2/v2/auth"
+    GOOGLE_TOKEN_URL: str = "https://oauth2.googleapis.com/token"
+    GOOGLE_USERINFO_URL: str = "https://www.googleapis.com/oauth2/v3/userinfo"
+
+    MICROSOFT_TENANT_ID: Optional[str] = None
+    # Use "common" for multi-tenant apps if needed.
+    MICROSOFT_CLIENT_ID: Optional[str] = None
+    MICROSOFT_CLIENT_SECRET: Optional[str] = None
+    MICROSOFT_AUTH_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/authorize"
+    MICROSOFT_TOKEN_URL_TEMPLATE: str = "https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token"
+    MICROSOFT_USERINFO_URL: str = "https://graph.microsoft.com/oidc/userinfo"
+
+    # ========================================
+    # ONBOARDING CONTRACT CONFIGURATION
+    # ========================================
+    STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY: bool = True
+    COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY: bool = True
+    CDC_ONBOARDING_REQUIRE_GOOGLE_ONLY: bool = True
+    CDC_ONBOARDING_PASSKEY: str = "placement@vvit"
+    CDC_ONBOARDING_TEAM_NAME: str = "Placement Team"
+    COUNSELOR_BRANCH_PASSKEYS_JSON: str = '{"CSM":"HIREHUBCSM2026"}'
+    VVIT_COLLEGE_CODE_MAP_JSON: str = '{"BQ":"VVIT"}'
+    VVIT_STUDENT_TYPE_MAP_JSON: str = '{"1A":"regular","5A":"lateral"}'
+    VVIT_BRANCH_CODE_MAP_JSON: str = '{"01":{"programCode":"CIV","branchName":"Civil Engineering"},"02":{"programCode":"EEE","branchName":"Electrical and Electronics Engineering"},"03":{"programCode":"MEC","branchName":"Mechanical Engineering"},"04":{"programCode":"ECE","branchName":"Electronics and Communication Engineering"},"05":{"programCode":"CSE","branchName":"Computer Science and Engineering"},"12":{"programCode":"INF","branchName":"Information Technology"},"42":{"programCode":"CSM","branchName":"CSE (Artificial Intelligence & Machine Learning)"},"43":{"programCode":"CAI","branchName":"CSE (Artificial Intelligence)"},"44":{"programCode":"CAD","branchName":"CSE (AI & Data Science)"},"45":{"programCode":"CIC","branchName":"CSE (IoT & Cybersecurity including Blockchain)"},"49":{"programCode":"CSO","branchName":"CSE (Internet of Things)"}}'
     
     # ========================================
     # CORS CONFIGURATION
@@ -79,7 +115,7 @@ class Settings(BaseSettings):
     DATA_GOV_COLLEGE_RESOURCE_ID: Optional[str] = None
     
     class Config:
-        env_file = ".env"
+        env_file = str(PROJECT_ROOT / ".env")
         case_sensitive = True
         extra = "ignore"
 
@@ -93,3 +129,29 @@ ALGORITHM = settings.ALGORITHM
 ACCESS_TOKEN_EXPIRE_MINUTES = settings.ACCESS_TOKEN_EXPIRE_MINUTES
 MONGO_URL = settings.MONGO_URL
 DB_NAME = settings.DB_NAME
+
+API_PUBLIC_URL = settings.API_PUBLIC_URL
+FRONTEND_APP_URL = settings.FRONTEND_APP_URL
+
+GOOGLE_CLIENT_ID = settings.GOOGLE_CLIENT_ID
+GOOGLE_CLIENT_SECRET = settings.GOOGLE_CLIENT_SECRET
+GOOGLE_AUTH_URL = settings.GOOGLE_AUTH_URL
+GOOGLE_TOKEN_URL = settings.GOOGLE_TOKEN_URL
+GOOGLE_USERINFO_URL = settings.GOOGLE_USERINFO_URL
+
+MICROSOFT_TENANT_ID = settings.MICROSOFT_TENANT_ID
+MICROSOFT_CLIENT_ID = settings.MICROSOFT_CLIENT_ID
+MICROSOFT_CLIENT_SECRET = settings.MICROSOFT_CLIENT_SECRET
+MICROSOFT_AUTH_URL_TEMPLATE = settings.MICROSOFT_AUTH_URL_TEMPLATE
+MICROSOFT_TOKEN_URL_TEMPLATE = settings.MICROSOFT_TOKEN_URL_TEMPLATE
+MICROSOFT_USERINFO_URL = settings.MICROSOFT_USERINFO_URL
+
+STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY = settings.STUDENT_ONBOARDING_REQUIRE_OAUTH_ONLY
+COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY = settings.COUNSELOR_ONBOARDING_REQUIRE_OAUTH_ONLY
+CDC_ONBOARDING_REQUIRE_GOOGLE_ONLY = settings.CDC_ONBOARDING_REQUIRE_GOOGLE_ONLY
+CDC_ONBOARDING_PASSKEY = settings.CDC_ONBOARDING_PASSKEY
+CDC_ONBOARDING_TEAM_NAME = settings.CDC_ONBOARDING_TEAM_NAME
+COUNSELOR_BRANCH_PASSKEYS_JSON = settings.COUNSELOR_BRANCH_PASSKEYS_JSON
+VVIT_COLLEGE_CODE_MAP_JSON = settings.VVIT_COLLEGE_CODE_MAP_JSON
+VVIT_STUDENT_TYPE_MAP_JSON = settings.VVIT_STUDENT_TYPE_MAP_JSON
+VVIT_BRANCH_CODE_MAP_JSON = settings.VVIT_BRANCH_CODE_MAP_JSON

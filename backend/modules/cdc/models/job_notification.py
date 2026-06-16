@@ -10,6 +10,7 @@ class EligibilityCriteria(BaseModel):
     maxCgpa: Optional[float] = None              # Maximum CGPA (if any cap)
     allowedYears: Optional[List[int]] = []       # Eligible years like [3, 4]
     maxBacklogs: Optional[int] = None            # Maximum active backlogs allowed
+    genderEligibility: Optional[List[str]] = []  # List of allowed genders: ["Male","Female","Transgender","Other"], empty means all
 
 
 class UpdateItem(BaseModel):
@@ -27,6 +28,8 @@ class JobNotificationBase(BaseModel):
     company: str = Field(..., min_length=1, max_length=200)
     jobRole: str = Field(..., min_length=1, max_length=200)
     jobDescription: str = Field(..., min_length=10)
+    # Accept both legacy values and new hyphenated values; normalized on save
+    driveCategory: Optional[Literal["On Campus", "Off Campus", "On-Campus", "Off-Campus"]] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
@@ -59,6 +62,9 @@ class JobNotificationCreate(BaseModel):
     company: str = Field(..., min_length=1, max_length=200)
     jobRole: str = Field(..., min_length=1, max_length=200)
     jobDescription: str = Field(..., min_length=10)
+    # Frontend may send `driveType` with hyphenated values; accept both and normalize
+    driveCategory: Optional[Literal["On Campus", "Off Campus", "On-Campus", "Off-Campus"]] = None
+    driveType: Optional[Literal["On-Campus", "Off-Campus"]] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
@@ -143,12 +149,26 @@ class JobNotificationCreate(BaseModel):
             return ', '.join(v) if v else None
         return v
 
+    @field_validator('driveCategory', mode='before')
+    @classmethod
+    def normalize_drive_category(cls, v, values):
+        # If frontend provided driveType, prefer that
+        if not v and 'driveType' in values and values.get('driveType'):
+            v = values.get('driveType')
+        # Normalize hyphenated to space-separated legacy values if needed
+        if v == 'On-Campus':
+            return 'On Campus'
+        if v == 'Off-Campus':
+            return 'Off Campus'
+        return v
+
 
 class JobNotificationUpdate(BaseModel):
     """Model for updating job notification (all fields optional)"""
     company: Optional[str] = None
     jobRole: Optional[str] = None
     jobDescription: Optional[str] = None
+    driveCategory: Optional[Literal["On Campus", "Off Campus"]] = None
     jobType: Optional[str] = None
     requiredSkills: Optional[List[str]] = None
     benefits: Optional[List[str]] = None
@@ -217,6 +237,7 @@ class JobNotificationResponse(BaseModel):
     company: str
     jobRole: str
     jobDescription: str
+    driveCategory: Optional[str] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []

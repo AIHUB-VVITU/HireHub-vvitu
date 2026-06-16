@@ -19,6 +19,8 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const DirectorLogin = () => {
@@ -46,8 +48,15 @@ const DirectorLogin = () => {
       const res = await login(email, password, 'cdc_director');
 
       if (res.success) {
+        const onboardingStatus = String(res.user?.onboardingStatus || '').toLowerCase();
+        if (onboardingStatus === 'pending_passkey_confirmation' || !res.user?.isOnboardingComplete || !res.user?.isActive) {
+          toast.success('Please confirm your CDC account first.');
+          navigate('/cdc/onboarding', { replace: true });
+          return;
+        }
+
         toast.success(`Welcome back, Director ${res.user?.name || ''}!`);
-        navigate('/director/dashboard', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'cdc_director'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -97,7 +106,7 @@ const DirectorLogin = () => {
             sx={{ height: 70, mb: 2 }}
           />
           <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
-            CDC Director Login
+            CDS Director Login
           </Typography>
           <Chip
             icon={<AdminIcon />}
@@ -162,6 +171,8 @@ const DirectorLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login as Director'}
           </Button>
+
+          <OAuthProviderButtons role="cdc_director" mode="login" />
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">

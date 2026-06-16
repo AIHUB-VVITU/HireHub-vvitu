@@ -34,25 +34,27 @@ import {
   Chat as ChatIcon,
   SwapHoriz as SwapHorizIcon,
   Forum as ForumIcon,
-  Article as ArticleIcon
+  Article as ArticleIcon,
+  VerifiedUser as VerifiedUserIcon
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useQuery } from '@tanstack/react-query';
+import { notificationService } from '../../services/notificationService';
+import { meetingService, getPendingMeetings } from '../../services/meetingService';
+import { getPendingApprovals } from '../../services/directorDashboardService';
+import { getAssignedStudents, getCounselorDashboard } from '../../services/counselorService';
+import { fetchClient } from '../../services/apiClient';
 
 // Student Navigation Items
 const STUDENT_NAVIGATION_ITEMS = [
   // Main Section
   {
-    title: 'Dashboard',
-    path: '/student/dashboard',
-    icon: <DashboardIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Placement Drives',
+    title: 'All Drives',
     path: '/student/drives',
     icon: <BusinessIcon />,
-    section: 'main'
+    section: 'main',
+    badge: true
   },
   {
     title: 'My Applications',
@@ -66,67 +68,86 @@ const STUDENT_NAVIGATION_ITEMS = [
     icon: <PersonIcon />,
     section: 'main'
   },
-  // Additional Section
   {
-    title: 'Analytics',
-    path: '/student/analytics',
-    icon: <AssessmentIcon />,
-    section: 'additional'
-  },
-  {
-    title: 'Calendar',
-    path: '/student/calendar',
-    icon: <CalendarIcon />,
-    section: 'additional'
-  },
-  {
-    title: 'Alumni Talks',
-    path: '/student/alumni-talks',
-    icon: <ForumIcon />,
+    title: 'Meeting Info',
+    path: '/student/meeting-info',
+    icon: <EventIcon />,
     section: 'additional',
-    badge: 'New'
+    badge: true
+  },
+  {
+    title: 'Training & Learning',
+    path: '/student/training-learning',
+    icon: <PsychologyIcon />,
+    section: 'additional'
   }
 ];
 
-// CDC Member Navigation Items
+// CDS Member Navigation Items
 const CDC_NAVIGATION_ITEMS = [
   // Main Section
   {
-    title: 'Dashboard',
-    path: '/cdc/dashboard',
-    icon: <DashboardIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Create Drive Notification',
-    path: '/cdc/create-job',
-    icon: <AddCircleIcon />,
-    section: 'main',
-    description: 'Submit for approval'
-  },
-  {
-    title: 'View All Drives',
+    title: 'All Drives',
     path: '/cdc/jobs',
     icon: <ViewListIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Analytics',
-    path: '/cdc/analytics',
-    icon: <AssessmentIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Alumni Talks',
-    path: '/cdc/alumni-talks',
-    icon: <ForumIcon />,
     section: 'main',
-    badge: 'New'
+    badge: true
+  },
+  {
+    title: 'Meeting Info',
+    path: '/cdc/meeting-info',
+    icon: <EventIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Training & Learning',
+    path: '/cdc/training-learning',
+    icon: <PsychologyIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Profile',
+    path: '/cdc/profile',
+    icon: <PersonIcon />,
+    section: 'main'
   }
 ];
 
 // CDC Director Navigation Items
+// NOTE: For now, only show drive/meeting actions for the CDS director.
+// Other director items are kept below but commented out for easy re-enable later.
 const CDC_DIRECTOR_NAVIGATION_ITEMS = [
+  {
+    title: 'All Drives',
+    path: '/director/drives',
+    icon: <ViewListIcon />,
+    section: 'main'
+  },
+  {
+    title: 'Drive Approvals',
+    path: '/director/pending-approvals',
+    icon: <PendingActionsIcon />,
+    section: 'main',
+    badge: true // Will show count from backend
+  },
+  {
+    title: 'Meeting Approvals',
+    path: '/director/meeting-approvals',
+    icon: <EventIcon />,
+    section: 'main',
+    badge: true
+  },
+  {
+    title: 'Profile',
+    path: '/director/profile',
+    icon: <PersonIcon />,
+    section: 'main'
+  }
+];
+
+/*
+// Previously available director items (commented out)
+const CDC_DIRECTOR_NAVIGATION_ITEMS_FULL = [
   // Main Section
   {
     title: 'Dashboard',
@@ -147,11 +168,18 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
-    title: 'Pending Approvals',
+    title: 'Drive Approvals',
     path: '/director/pending-approvals',
     icon: <PendingActionsIcon />,
     section: 'main',
     badge: true // Will show count from backend
+  },
+  {
+    title: 'Meeting Approvals',
+    path: '/director/meeting-approvals',
+    icon: <EventIcon />,
+    section: 'main',
+    badge: true
   },
   {
     title: 'Statistics',
@@ -165,8 +193,15 @@ const CDC_DIRECTOR_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/director/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
+*/
 
 // HOD Navigation Items
 const HOD_NAVIGATION_ITEMS = [
@@ -207,6 +242,12 @@ const HOD_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/hod/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
 
@@ -214,41 +255,53 @@ const HOD_NAVIGATION_ITEMS = [
 const COUNSELOR_NAVIGATION_ITEMS = [
   // Main Section
   {
-    title: 'Dashboard',
-    path: '/counselor/dashboard',
-    icon: <DashboardIcon />,
+    title: 'Meeting Info',
+    path: '/counselor/meeting-info',
+    icon: <EventIcon />,
+    section: 'main',
+    badge: true
+  },
+  {
+    title: 'Training & Learning',
+    path: '/counselor/training-learning',
+    icon: <PsychologyIcon />,
     section: 'main'
   },
   {
-    title: 'My Students',
+    title: 'My Counselees',
     path: '/counselor/students',
     icon: <PeopleIcon />,
-    section: 'main'
+    section: 'main',
+    badge: true
   },
   {
-    title: 'Applications',
+    title: 'Student Applications',
     path: '/counselor/applications',
     icon: <AssignmentIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Calendar',
-    path: '/counselor/calendar',
-    icon: <CalendarIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Analytics',
-    path: '/counselor/analytics',
-    icon: <AssessmentIcon />,
-    section: 'main'
-  },
-  {
-    title: 'Alumni Talks',
-    path: '/counselor/alumni-talks',
-    icon: <ForumIcon />,
     section: 'main',
-    badge: 'New'
+    badge: true
+  },
+  {
+    title: 'My Approvals',
+    path: '/counselor/approvals',
+    icon: <PendingActionsIcon />,
+    section: 'main',
+    badge: true
+  },
+  {
+    title: 'My Profile',
+    path: '/counselor/profile',
+    icon: <PersonIcon />,
+    section: 'main'
+  }
+];
+
+const COUNSELOR_ONBOARDING_NAVIGATION_ITEMS = [
+  {
+    title: 'Counselor Onboarding',
+    path: '/counselor/onboarding',
+    icon: <VerifiedUserIcon />,
+    section: 'main'
   }
 ];
 
@@ -290,6 +343,12 @@ const PARENT_NAVIGATION_ITEMS = [
     icon: <ForumIcon />,
     section: 'main',
     badge: 'New'
+  },
+  {
+    title: 'Reports',
+    path: '/parent/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
   }
 ];
 
@@ -326,6 +385,12 @@ const ALUMNI_NAVIGATION_ITEMS = [
     section: 'main'
   },
   {
+    title: 'Reports',
+    path: '/alumni/reports',
+    icon: <AssignmentIcon />,
+    section: 'main'
+  },
+  {
     title: 'Profile',
     path: '/alumni/profile',
     icon: <PersonIcon />,
@@ -340,15 +405,90 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
   const location = useLocation();
   const { user } = useAuth();
 
+  const { data: badgeCounts = {} } = useQuery({
+    queryKey: ['sidebar-badges', user?.role],
+    enabled: !!user?.role,
+    refetchInterval: 30000,
+    queryFn: async () => {
+      if (!user?.role) return {};
+
+      if (user.role === 'student') {
+        // Student drives page shows active drives and applied/eligible chips.
+        // Use active drives count to match the Drives page metrics.
+        const [activeDrivesResp, meetingCount] = await Promise.all([
+          driveService.getActiveDrives(),
+          meetingService.getUnreadMeetingCount(),
+        ]);
+        const activeDrives = Array.isArray(activeDrivesResp?.data) ? activeDrivesResp.data : (Array.isArray(activeDrivesResp) ? activeDrivesResp : []);
+        return {
+          '/student/drives': activeDrives.length || 0,
+          '/student/meeting-info': meetingCount?.count || 0,
+        };
+      }
+
+      if (user.role === 'cdc_member') {
+        // Show active drives count for CDC members to match Jobs page metrics
+        try {
+          const dashboard = await cdcService.getCDCDashboard();
+          const active = dashboard?.stats?.activeDrives ?? 0;
+          return { '/cdc/jobs': active };
+        } catch (err) {
+          // Fallback to existing notifications endpoint
+          const response = await fetchClient('/api/cdc/notifications?limit=200');
+          const drives = response?.data?.notifications || [];
+          const pendingCount = drives.filter((drive) => {
+            const status = String(drive?.status || '').trim().toLowerCase();
+            return ['pending approval', 'rejected', 'inactive', 'closed'].includes(status);
+          }).length;
+          return { '/cdc/jobs': pendingCount };
+        }
+      }
+
+      if (user.role === 'cdc_director') {
+        const [pendingDrives, pendingMeetings, unreadNotifications] = await Promise.all([
+          getPendingApprovals(),
+          getPendingMeetings(),
+          notificationService.getUnreadCount(),
+        ]);
+        return {
+          '/director/pending-approvals': (pendingDrives?.data || []).length,
+          '/director/meeting-approvals': unreadNotifications?.count || (pendingMeetings?.data || []).length,
+        };
+      }
+
+      if (user.role === 'counselor') {
+        // Sidebar should reflect the same counts shown on the 'My Counselees' page
+        const [assignedStudentsResponse, dashboard] = await Promise.all([
+          getAssignedStudents(),
+          getCounselorDashboard(),
+        ]);
+        const assigned = Array.isArray(assignedStudentsResponse?.students)
+          ? assignedStudentsResponse.students.length
+          : (assignedStudentsResponse?.total || 0);
+        return {
+          '/counselor/students': assigned || 0,
+          '/counselor/approvals': dashboard?.stats?.activeApplications || 0,
+        };
+      }
+
+      return {};
+    },
+  });
+
+  const counselorIsActive = String(user?.onboardingStatus || '').toLowerCase() === 'active' || user?.isOnboardingComplete;
+  const studentOnboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+  const studentIsFullyVerified = user?.role === 'student' && ['verified', 'active'].includes(studentOnboardingStatus) && user?.isOnboardingComplete;
+  const studentRestrictedNav = user?.role === 'student' && !studentIsFullyVerified;
+
   // Determine which navigation items to use based on user role
   const NAVIGATION_ITEMS = 
     user?.role === 'cdc_member' ? CDC_NAVIGATION_ITEMS :
     user?.role === 'cdc_director' ? CDC_DIRECTOR_NAVIGATION_ITEMS :
     user?.role === 'hod' ? HOD_NAVIGATION_ITEMS :
-    user?.role === 'counselor' ? COUNSELOR_NAVIGATION_ITEMS :
+    user?.role === 'counselor' ? (counselorIsActive ? COUNSELOR_NAVIGATION_ITEMS : COUNSELOR_ONBOARDING_NAVIGATION_ITEMS) :
     user?.role === 'parent' ? PARENT_NAVIGATION_ITEMS :
     user?.role === 'alumni' ? ALUMNI_NAVIGATION_ITEMS :
-    STUDENT_NAVIGATION_ITEMS;
+    (studentRestrictedNav ? STUDENT_NAVIGATION_ITEMS.filter((item) => item.path === '/student/profile') : STUDENT_NAVIGATION_ITEMS);
 
   const handleNavigation = (path) => {
     navigate(path);
@@ -456,7 +596,16 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
                 }}
               >
                 {item.badge ? (
-                  <Badge badgeContent={0} color="error" max={9}>
+                  <Badge
+                    badgeContent={
+                      item.badge === true
+                        ? (badgeCounts[item.path] || 0)
+                        : item.badge
+                    }
+                    color="error"
+                    max={99}
+                    invisible={item.badge === true ? (isActive || !(badgeCounts[item.path] > 0)) : false}
+                  >
                     {item.icon}
                   </Badge>
                 ) : item.icon}

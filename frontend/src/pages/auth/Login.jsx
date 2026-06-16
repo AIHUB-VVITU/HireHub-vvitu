@@ -17,6 +17,8 @@ import {
   VisibilityOff as VisibilityOffIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const Login = () => {
@@ -55,19 +57,8 @@ const Login = () => {
     try {
       const res = await login(email, password, role);
 
-      if (res.success) {
-        // ✅ Smart redirect based on user role
-        const redirectPaths = {
-          student: '/student/dashboard',
-          cdc_member: '/cdc/dashboard',
-          cdc_director: '/cdc-director/dashboard',
-          hod: '/hod/dashboard',
-          counselor: '/counselor/dashboard',
-          parent: '/parent/dashboard',
-          alumni: '/alumni/dashboard'
-        };
-        
-        const redirectPath = redirectPaths[res.user?.role || role] || '/student/dashboard';
+        if (res.success) {
+        const redirectPath = getRoleRedirectPath(res.user?.role || role);
         toast.success(`Welcome back, ${res.user?.firstName || 'User'}!`);
         navigate(redirectPath, { replace: true });
       }
@@ -137,11 +128,11 @@ const Login = () => {
           >
             <MenuItem value="student">🎓 Student</MenuItem>
             <MenuItem value="cdc_member">👔 CDC Member</MenuItem>
-            <MenuItem value="cdc_director">🎯 CDC Director</MenuItem>
+            {/* <MenuItem value="cdc_director">🎯 CDC Director</MenuItem>
             <MenuItem value="hod">👨‍💼 HOD</MenuItem>
             <MenuItem value="counselor">💼 Counselor</MenuItem>
             <MenuItem value="parent">👪 Parent</MenuItem>
-            <MenuItem value="alumni">🎓 Alumni</MenuItem>
+            <MenuItem value="alumni">🎓 Alumni</MenuItem> */}
           </TextField>
 
           <TextField
@@ -188,6 +179,8 @@ const Login = () => {
           >
             {loading ? 'Logging in...' : 'Login'}
           </Button>
+
+          <OAuthProviderButtons role={role} mode="login" />
 
           <Box sx={{ textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">

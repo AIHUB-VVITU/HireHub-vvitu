@@ -28,6 +28,17 @@ import re
 router = APIRouter(prefix="/api/cdc/notifications", tags=["CDC Job Notifications"])
 
 
+def _sanitize_whatsapp_markdown(text: str | None) -> str:
+    if not text:
+        return ""
+    value = str(text)
+    value = re.sub(r"\*\*(.+?)\*\*", r"\1", value)
+    value = re.sub(r"__(.+?)__", r"\1", value)
+    value = re.sub(r"~~(.+?)~~", r"\1", value)
+    value = re.sub(r"(?m)^\s*[-*_]{3,}\s*$", "", value)
+    return value.strip()
+
+
 class ApplicantUpdateRequest(BaseModel):
     status: Optional[str] = None
     currentRound: Optional[str] = None
@@ -105,7 +116,8 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
     drive_doc = {
         "company": notification_data.get("company", "Unknown Company"),
         "role": notification_data.get("jobRole", "Position"),
-        "description": notification_data.get("jobDescription", ""),
+        "description": _sanitize_whatsapp_markdown(notification_data.get("jobDescription", "")),
+        "driveCategory": notification_data.get("driveCategory"),
         "jobType": notification_data.get("jobType", "Full-time"),
         "location": [notification_data.get("location")] if notification_data.get("location") else ["Not Specified"],
         "ctc": ctc,
@@ -116,7 +128,7 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
         },
         "deadline": notification_data.get("applicationDeadline"),
         "postedDate": notification_data.get("postedDate", datetime.now()),
-        "eligibilityCriteria": notification_data.get("eligibilityCriteria", {}),
+        "eligibilityCriteria": notification_data.get("eligibilityCriteria", {}) or {},
         "selectionProcess": selection_process,
         "requiredDocuments": ["Resume", "ID Card"],
         "responsibilities": [],
@@ -142,7 +154,29 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
         "createdAt": datetime.now(),
         "updatedAt": datetime.now()
     }
-    
+
+    # Normalize eligibility criteria: ensure branches empty means all, ensure genderEligibility is a list
+    try:
+        criteria = drive_doc.get("eligibilityCriteria") or {}
+        # Branch token __ALL__ => empty list (meaning all branches)
+        if isinstance(criteria.get("branches"), list) and "__ALL__" in criteria.get("branches", []):
+            criteria["branches"] = []
+
+        # Normalize genderEligibility: accept string or list, store list (empty list means all genders)
+        ge = criteria.get("genderEligibility")
+        if ge is None:
+            criteria["genderEligibility"] = []
+        elif isinstance(ge, str):
+            # comma separated or single
+            parts = [s.strip() for s in ge.split(',') if s.strip()]
+            criteria["genderEligibility"] = parts
+        elif isinstance(ge, list):
+            criteria["genderEligibility"] = [str(x).strip() for x in ge if str(x).strip()]
+
+        drive_doc["eligibilityCriteria"] = criteria
+    except Exception:
+        pass
+
     return drive_doc
 
 
@@ -173,6 +207,7 @@ def build_approval_snapshot(drive_data: dict) -> dict:
         "company": drive_data.get("company", ""),
         "jobRole": drive_data.get("role", ""),
         "jobDescription": drive_data.get("description", ""),
+        "driveCategory": drive_data.get("driveCategory", ""),
         "jobType": drive_data.get("jobType", ""),
         "location": normalized_location,
         "salaryLpa": drive_data.get("ctc", 0),
@@ -183,6 +218,7 @@ def build_approval_snapshot(drive_data: dict) -> dict:
         "eligibilityCriteria": drive_data.get("eligibilityCriteria", {}) or {},
         "requiredDocuments": normalized_required_documents,
         "selectionProcess": normalized_selection_process,
+        "genderEligibility": drive_data.get("eligibilityCriteria", {}).get("genderEligibility", ""),
         "contactName": drive_data.get("contactName", ""),
         "contactDesignation": drive_data.get("contactDesignation", ""),
         "contactEmail": drive_data.get("contactEmail", ""),
@@ -287,6 +323,70 @@ def drive_to_notification_response(drive: dict) -> dict:
 def notification_helper(notification: dict) -> dict:
     """Convert MongoDB drives document to notification response format"""
     return drive_to_notification_response(notification)
+
+
+@router.post('/read-all')
+def mark_all_read(cdc_user=Depends(require_cdc_member)):
+    """Mark all CDC notifications as read for the current CDC member (personal notifications)."""
+    email = cdc_user.get('email')
+    # For CDC notifications stored in notifications collection with email field
+    notifications.update_many({'email': email, 'isRead': False}, {'$set': {'isRead': True}})
+    return {"message": "All CDC notifications marked as read"}
+
+
+def _serialize_notification_doc(notification_doc: dict) -> dict:
+    return {
+        "id": str(notification_doc.get("_id")),
+        "title": notification_doc.get("title", "Notification"),
+        "message": notification_doc.get("message", ""),
+        "type": notification_doc.get("type", "info"),
+        "isRead": notification_doc.get("isRead", False),
+        "createdAt": notification_doc.get("createdAt"),
+        "meta": notification_doc.get("meta", {}),
+    }
+
+
+def _director_notification_query(current_user: dict, unread_only: bool = False):
+    director_email = current_user.get("email")
+    query = {
+        "email": {"$in": [director_email, "cdc_directors"]},
+        "title": {"$exists": True},
+    }
+    if unread_only:
+        query["isRead"] = False
+    return query
+
+
+@router.get("/director")
+def list_director_notifications(current_user=Depends(require_cdc_director)):
+    cursor = notifications.find(_director_notification_query(current_user)).sort("createdAt", -1).limit(200)
+    return {"success": True, "data": {"notifications": [_serialize_notification_doc(doc) for doc in cursor]}}
+
+
+@router.get("/director/unread/count")
+def director_unread_count(current_user=Depends(require_cdc_director)):
+    count = notifications.count_documents(_director_notification_query(current_user, unread_only=True))
+    return {"success": True, "count": count}
+
+
+@router.post("/director/read-all")
+def director_mark_all_read(current_user=Depends(require_cdc_director)):
+    query = _director_notification_query(current_user, unread_only=True)
+    result = notifications.update_many(query, {"$set": {"isRead": True}})
+    return {"success": True, "message": f"Marked {result.modified_count} notifications as read"}
+
+
+@router.post("/director/{notification_id}/read")
+def director_mark_read(notification_id: str, current_user=Depends(require_cdc_director)):
+    notification = notifications.find_one({"_id": ObjectId(notification_id)})
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+
+    if notification.get("email") not in {current_user.get("email"), "cdc_directors"}:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    notifications.update_one({"_id": ObjectId(notification_id)}, {"$set": {"isRead": True}})
+    return {"success": True, "message": "Notification marked as read"}
 
 
 def create_student_notification(email: str, title: str, message: str, notification_type: str = "info", 
@@ -612,24 +712,44 @@ def create_notification(
     Create new job notification (placement drive)
     Protected route - requires authentication
     
-    If submit_for_approval=True, status will be set to "Pending Approval" regardless of the status in notification_data
+    If submit_for_approval=True, status will be set to "Pending Approval" for members.
+    For CDS directors, new drives are auto-approved and move directly to Active.
     """
     try:
+        is_director = current_user.get("role") == "cdc_director"
+
         # Override status if submitting for approval
         data_dict = notification_data.model_dump(exclude={"cdcMember", "dateCreated"})
-        if submit_for_approval:
+        if submit_for_approval and not is_director:
             data_dict["status"] = "Pending Approval"
+        elif is_director:
+            data_dict["status"] = "Active"
         
         # Transform to drives format
         drive_doc = transform_to_drive_format(data_dict, current_user["email"])
         
         # Insert into drives collection
         result = drives.insert_one(drive_doc)
+
+        if is_director:
+            drives.update_one(
+                {"_id": result.inserted_id},
+                {
+                    "$set": {
+                        "status": "Active",
+                        "approvedBy": current_user["email"],
+                        "approvedAt": datetime.now(),
+                        "approvalRequest": None,
+                        "pendingAction": None,
+                        "updatedAt": datetime.now(),
+                    }
+                },
+            )
         
         # Get created drive
         created_drive = drives.find_one({"_id": result.inserted_id})
 
-        if submit_for_approval:
+        if submit_for_approval and not is_director:
             after_snapshot = build_approval_snapshot({
                 **created_drive,
                 "status": "Active"
@@ -726,7 +846,9 @@ def update_notification(
     if "jobRole" in update_dict:
         drive_update["role"] = update_dict["jobRole"]
     if "jobDescription" in update_dict:
-        drive_update["description"] = update_dict["jobDescription"]
+        drive_update["description"] = _sanitize_whatsapp_markdown(update_dict["jobDescription"])
+    if "driveCategory" in update_dict:
+        drive_update["driveCategory"] = update_dict["driveCategory"]
     if "jobType" in update_dict:
         drive_update["jobType"] = update_dict["jobType"]
     if "location" in update_dict:
@@ -754,7 +876,20 @@ def update_notification(
     if "requirements" in update_dict:
         drive_update["requiredSkills"] = update_dict["requirements"].split(",") if update_dict["requirements"] else []
     if "eligibilityCriteria" in update_dict:
-        drive_update["eligibilityCriteria"] = update_dict["eligibilityCriteria"]
+        criteria = dict(update_dict["eligibilityCriteria"] or {})
+        if isinstance(criteria.get("branches"), list) and "__ALL__" in criteria["branches"]:
+            criteria["branches"] = []
+        # Normalize genderEligibility into list form
+        ge = criteria.get("genderEligibility")
+        if ge is None:
+            criteria["genderEligibility"] = []
+        elif isinstance(ge, str):
+            parts = [s.strip() for s in ge.split(',') if s.strip()]
+            criteria["genderEligibility"] = parts
+        elif isinstance(ge, list):
+            criteria["genderEligibility"] = [str(x).strip() for x in ge if str(x).strip()]
+
+        drive_update["eligibilityCriteria"] = criteria
     if "requiredDocuments" in update_dict:
         # Convert comma-separated string or array to array
         if isinstance(update_dict["requiredDocuments"], str):
@@ -813,6 +948,14 @@ def update_notification(
     
     # Get updated drive
     updated_drive = drives.find_one({"_id": obj_id})
+    
+    # If drive is closed or expired, remove associated student applications
+    if new_status in ["closed", "expired"]:
+        try:
+            deleted = applications.delete_many({"driveId": str(obj_id)})
+            print(f"[INFO] Removed {deleted.deleted_count} applications for closed/expired drive {notification_id}")
+        except Exception as e:
+            print(f"[WARNING] Failed to remove applications for drive {notification_id}: {e}")
     
     # Update calendar events if deadline changed
     if deadline_changed and new_deadline:

@@ -103,6 +103,7 @@ export const BRANCHES = {
   EEE: 'EEE',
   MECH: 'MECH',
   CIVIL: 'CIVIL',
+  AIML: 'AIML',
 };
 
 export const ACADEMIC_YEARS = {

@@ -19,6 +19,8 @@ import {
   ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const CounselorLogin = () => {
@@ -47,7 +49,7 @@ const CounselorLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.name || 'Counselor'}!`);
-        navigate('/counselor/dashboard', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'counselor'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -161,6 +163,8 @@ const CounselorLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login'}
           </Button>
+
+          <OAuthProviderButtons role="counselor" mode="login" />
 
           <Button
             fullWidth

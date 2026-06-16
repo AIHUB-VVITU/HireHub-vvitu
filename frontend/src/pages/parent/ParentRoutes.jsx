@@ -6,6 +6,7 @@ import Applications from './Applications';
 import CollegeAnalytics from './CollegeAnalytics';
 import Calendar from './Calendar';
 import AlumniTalksPublic from '../alumni/AlumniTalksPublic';
+import Reports from '../Reports';
 
 export default function ParentRoutes() {
   return (
@@ -18,6 +19,7 @@ export default function ParentRoutes() {
       <Route path="calendar" element={<Calendar />} />
       <Route path="analytics" element={<CollegeAnalytics />} />
       <Route path="alumni-talks" element={<AlumniTalksPublic audience="parent" />} />
+      <Route path="reports" element={<Reports />} />
       <Route path="*" element={<Navigate to="dashboard" replace />} />
     </Routes>
   );

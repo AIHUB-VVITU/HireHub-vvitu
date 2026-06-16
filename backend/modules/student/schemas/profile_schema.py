@@ -113,12 +113,22 @@ class ProfileSettingsSchema(BaseModel):
     profileVisible: Optional[bool] = True
     showContact: Optional[bool] = True
 
+
+class ParentDetailsSchema(BaseModel):
+    id: Optional[str] = None
+    name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    relation: Optional[str] = None
+
 class ProfileUpdateSchema(BaseModel):
     firstName: Optional[str] = None
     lastName: Optional[str] = None
     phone: Optional[str] = None
+    counselorId: Optional[str] = None
 
     branch: Optional[str] = None
+    section: Optional[str] = None
     year: Optional[str] = None
     cgpa: Optional[float] = None
     backlogs: Optional[int] = None
@@ -128,3 +138,4 @@ class ProfileUpdateSchema(BaseModel):
     socialLinks: Optional[SocialLinksSchema] = None
     education: Optional[EducationSchema] = None
     settings: Optional[ProfileSettingsSchema] = None
+    parentDetails: Optional[ParentDetailsSchema] = None

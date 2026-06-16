@@ -92,6 +92,14 @@ export const deleteDrive = async (driveId) => {
 };
 
 /**
+ * Get CDC member profile
+ * @returns {Promise} Profile object
+ */
+export const getCDCProfile = async () => {
+  return fetchClient('/api/cdc/profile/me');
+};
+
+/**
  * Get applications for a specific drive
  * @param {string} driveId - Drive ID
  * @param {Object} params - Query parameters
@@ -217,4 +225,13 @@ export const getStudents = async (params = {}) => {
     : '/api/cdc/students';
 
   return fetchClient(url);
+};
+
+
+/**
+ * Get placement team members (CDC members and directors) for dropdowns
+ * @returns {Promise} { success: boolean, members: Array }
+ */
+export const getPlacementTeamMembers = async () => {
+  return fetchClient('/api/cdc/auth/members');
 };

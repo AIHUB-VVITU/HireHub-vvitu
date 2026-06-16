@@ -3,7 +3,6 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
 import Sidebar, { COLLAPSED_WIDTH } from './Sidebar';
 import { useEffect, useState } from 'react';
-import GlobalSearch from '../common/GlobalSearch';
 import KeyboardShortcutsDialog from '../common/KeyboardShortcutsDialog';
 import { useUIPreferences } from '../../context/UIPreferencesContext';
 import { useThemeContext } from '../../context/ThemeContext';
@@ -17,7 +16,6 @@ const MainLayout = () => {
   const { toggleDensity, animationsEnabled } = useUIPreferences();
   const { toggleTheme } = useThemeContext();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     const saved = localStorage.getItem('sidebar-collapsed');
@@ -42,13 +40,6 @@ const MainLayout = () => {
       const isCtrlOrMeta = e.ctrlKey || e.metaKey;
       const target = e.target.tagName;
       const isTyping = target === 'INPUT' || target === 'TEXTAREA';
-
-      // Ctrl+K: Global search
-      if (isCtrlOrMeta && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setSearchOpen(true);
-        return;
-      }
 
       // Ctrl+D: Toggle density
       if (isCtrlOrMeta && e.key.toLowerCase() === 'd' && !isTyping) {
@@ -101,8 +92,10 @@ const MainLayout = () => {
             
             // Role-based navigation
             if (secondKey === 'd') {
-              if (isStudent) navigate('/student/dashboard');
-              else if (isCDC) navigate('/cdc/dashboard');
+              // if (isStudent) navigate('/student/dashboard');
+              // else if (isCDC) navigate('/cdc/dashboard');
+              if (isStudent) navigate('/student/drives');
+              else if (isCDC) navigate('/cdc/jobs');
               else if (isDirector) navigate('/director/dashboard');
               else if (isHOD) navigate('/hod/dashboard');
               else if (isCounselor) navigate('/counselor/dashboard');
@@ -174,7 +167,7 @@ const MainLayout = () => {
             zIndex: 1100
           }}
         >
-          <Navbar onDrawerToggle={handleDrawerToggle} onSearchOpen={() => setSearchOpen(true)} />
+          <Navbar onDrawerToggle={handleDrawerToggle} />
         </Box>
 
         {/* Page content */}
@@ -197,9 +190,6 @@ const MainLayout = () => {
             <Outlet />
           </Box>
         </Box>
-
-        {/* Global Search Dialog */}
-        <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
 
         {/* Keyboard Shortcuts Dialog */}
         <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

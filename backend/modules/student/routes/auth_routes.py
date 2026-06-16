@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Depends
 from datetime import datetime, timedelta
 from jose import jwt
 import bcrypt
@@ -6,6 +6,8 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from modules.student.schemas.auth_schema import SignupSchema, LoginSchema, TokenSchema
+from shared.middleware.auth import get_current_user
+from shared.core.onboarding_contract import STUDENT_ONBOARDING_STATUS
 from shared.core.database import users, profiles
 from shared.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 
@@ -143,4 +145,27 @@ def login(request: Request, data: LoginSchema):
             "role": user["role"],
             "rollNumber": user.get("rollNumber")
         }
+    }
+
+
+@router.get("/onboarding/status")
+def onboarding_status(current=Depends(get_current_user)):
+    """Return onboarding status and any recent rejection info for the current user.
+
+    This endpoint intentionally uses `get_current_user` (not `student_auth`) so students
+    pending counselor approval can still view their status and rejection reason.
+    """
+    email = current.get("email")
+    if not email:
+        return {"onboardingStatus": None}
+
+    user_doc = users.find_one({"email": email}, {"password": 0})
+    if not user_doc:
+        return {"onboardingStatus": None}
+
+    return {
+        "onboardingStatus": user_doc.get("onboardingStatus"),
+        "isOnboardingComplete": user_doc.get("isOnboardingComplete", False),
+        "lastLoginRejection": user_doc.get("lastLoginRejection"),
+        "lastPersonalDataRejection": user_doc.get("lastPersonalDataRejection"),
     }

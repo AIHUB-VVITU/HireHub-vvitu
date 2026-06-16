@@ -35,6 +35,10 @@ class CDCMemberResponse(BaseModel):
     department: Optional[str] = None
     designation: Optional[str] = None
     phone: Optional[str] = None
+    profilePicture: Optional[str] = None
+    onboardingStatus: Optional[str] = None
+    isOnboardingComplete: Optional[bool] = None
+    isActive: Optional[bool] = None
     createdAt: datetime
 
     class Config:

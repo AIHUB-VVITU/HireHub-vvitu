@@ -3,7 +3,6 @@ import {
   Toolbar,
   IconButton,
   Typography,
-  Badge,
   Box,
   Button,
   Tooltip,
@@ -11,38 +10,96 @@ import {
 } from '@mui/material';
 import {
   Menu as MenuIcon,
-  Search as SearchIcon,
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
   Logout as LogoutIcon,
   Person as PersonIcon
 } from '@mui/icons-material';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeContext } from '../../context/ThemeContext';
 import { studentService } from '../../services/studentService';
+import * as cdcService from '../../services/cdcService';
+import * as directorDashboardService from '../../services/directorDashboardService';
+import * as counselorService from '../../services/counselorService';
+import * as parentService from '../../services/parentService';
+import * as alumniService from '../../services/alumniService';
+import * as hodService from '../../services/hodService';
+import NotificationBell from '../notifications/NotificationBell';
 
-const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
+const Navbar = ({ onDrawerToggle }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const { user, logout } = useAuth();
   const { mode, toggleTheme } = useThemeContext();
+  const studentOnboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+  const studentCanUseProtectedApis = user?.role !== 'student'
+    || (['verified', 'active'].includes(studentOnboardingStatus) && user?.isOnboardingComplete);
 
   // ✅ Dynamic paths based on role
-  const getDashboardPath = () => {
-    return user?.role === 'cdc_member' ? '/cdc/dashboard' : '/student/dashboard';
+  const getHomePath = () => {
+    if (!user) return '/';
+    switch (user.role) {
+      case 'student':
+        return '/student/drives';
+      case 'cdc_member':
+        return '/cdc/jobs';
+      case 'cdc_director':
+        return '/director/drives';
+      case 'counselor':
+        return '/counselor/dashboard';
+      default:
+        return '/'; // Fallback to landing page
+    }
   };
 
   const getProfilePath = () => {
-    return user?.role === 'cdc_member' ? '/cdc/dashboard' : '/student/profile';
+    switch (user?.role) {
+      case 'student':
+        return '/student/profile';
+      case 'cdc_member':
+        return '/cdc/profile';
+      case 'cdc_director':
+        return '/director/profile';
+      case 'counselor':
+        return '/counselor/profile';
+      case 'parent':
+        return '/parent/child-profile';
+      case 'alumni':
+        return '/alumni/profile';
+      case 'hod':
+        return '/hod/profile';
+      default:
+        return '/';
+    }
   };
 
-  // Fetch student profile for profile picture (only for students)
+  // Fetch profile for profile picture
   const { data: profile } = useQuery({
-    queryKey: ['student-profile'],
-    queryFn: studentService.getProfile,
-    enabled: user?.role === 'student', // ✅ Only fetch for students
+    queryKey: [`profile-${user?.role}`, user?.email],
+    queryFn: () => {
+      switch (user?.role) {
+        case 'student':
+          return studentService.getProfile();
+        case 'cdc_member':
+          return cdcService.getCDCProfile();
+        case 'cdc_director':
+          return directorDashboardService.getDirectorProfile();
+        case 'counselor':
+          return counselorService.getCounselorProfile();
+        case 'parent':
+          // Parent profile endpoints are not centralized; use stored session user info for avatar
+          return null;
+        case 'alumni':
+          return alumniService.getAlumniProfile();
+        case 'hod':
+          // HOD profile endpoint isn't available in service; fallback to session user info
+          return null;
+        default:
+          return null;
+      }
+    },
+    enabled: !!user && studentCanUseProtectedApis, // Skip student profile fetch until onboarding is complete
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
 
@@ -86,15 +143,15 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
             src="/logo.png"
             alt="Hire Hub"
             loading="lazy"
-            onClick={() => navigate(getDashboardPath())}
+            onClick={() => navigate(getHomePath())}
             sx={{ height: 40, mr: 2, display: { xs: 'none', sm: 'block' }, cursor: 'pointer', '&:hover': { opacity: 0.8 } }}
           />
           <Box>
-            <Typography variant="h6" noWrap component="div" sx={{ fontWeight: 600, cursor: 'pointer', '&:hover': { opacity: 0.8 } }} onClick={() => navigate(getDashboardPath())}>
+            <Typography variant="h6" noWrap component="div" sx={{ fontWeight: 600, cursor: 'pointer', '&:hover': { opacity: 0.8 } }} onClick={() => navigate(getHomePath())}>
               Hire Hub | VVIT
             </Typography>
             <Typography variant="caption" sx={{ display: { xs: 'none', md: 'block' } }}>
-              Precision in Placement. Excellence in Careers.
+              Precision in Placement. Excellence in Careers with Career Development Service.
             </Typography>
           </Box>
         </Box>
@@ -108,102 +165,52 @@ const Navbar = ({ onDrawerToggle, onSearchOpen }) => {
             </IconButton>
           </Tooltip>
 
-          {/* Global Search trigger - only for logged-in users */}
-          {user && (
-            <Tooltip title="Search (Ctrl+K)">
-              <IconButton color="inherit" onClick={onSearchOpen} aria-label="Open global search">
-                <SearchIcon />
-              </IconButton>
-            </Tooltip>
-          )}
+          {user && <NotificationBell />}
 
-          {/* User Actions */}
-          {user ? (
-            <>
-              {/* Profile Picture */}
-              <Tooltip title="View Profile">
-                <IconButton
-                  onClick={handleProfileClick}
-                  sx={{
-                    ml: 1,
-                    p: 0.5,
-                    '&:hover': {
-                      bgcolor: 'rgba(255, 255, 255, 0.1)'
-                    }
-                  }}
-                >
-                  <Avatar
-                    src={profile?.profilePhoto}
-                    alt={profile?.name || user?.name || 'Profile'}
-                    sx={{
-                      width: 36,
-                      height: 36,
-                      border: '2px solid rgba(255, 255, 255, 0.3)',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s',
-                      '&:hover': {
-                        borderColor: 'rgba(255, 255, 255, 0.8)',
-                        transform: 'scale(1.05)'
-                      }
-                    }}
-                  >
-                    {!profile?.profilePhoto && <PersonIcon />}
-                  </Avatar>
-                </IconButton>
-              </Tooltip>
-
-              {/* Logout button */}
-              <Tooltip title="Logout">
+          {/* User actions */}
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            {user ? (
+              <>
+                <Tooltip title="Profile">
+                  <IconButton onClick={handleProfileClick} color="inherit">
+                    <Avatar
+                      src={profile?.profilePictureUrl || profile?.profilePicture || profile?.profilePhoto || user?.profilePicture || ''}
+                      alt={user?.name || `${user?.firstName || ''} ${user?.lastName || ''}`}
+                    >
+                      {/* Fallback initials */}
+                      {!(profile?.profilePictureUrl || profile?.profilePicture || profile?.profilePhoto || user?.profilePicture) && (
+                        <>
+                          {(user?.firstName || user?.lastName || user?.name) ?
+                            `${(user?.firstName || user?.name || '')?.[0] || ''}${(user?.lastName || '')?.[0] || ''}` :
+                            <PersonIcon />
+                          }
+                        </>
+                      )}
+                    </Avatar>
+                  </IconButton>
+                </Tooltip>
                 <Button
-                  variant="outlined"
-                  color="error"
                   onClick={handleLogout}
                   startIcon={<LogoutIcon />}
                   sx={{
                     ml: 1,
-                    borderColor: 'error.main',
-                    color: 'error.light',
-                    '&:hover': {
-                      borderColor: 'error.light',
-                      bgcolor: 'rgba(244, 67, 54, 0.16)'
-                    }
+                    display: { xs: 'none', md: 'flex' },
+                    bgcolor: 'error.main',
+                    color: '#fff',
+                    textTransform: 'none',
+                    fontWeight: 700,
+                    '&:hover': { bgcolor: 'error.dark' }
                   }}
                 >
                   Logout
                 </Button>
-              </Tooltip>
-            </>
-          ) : (
-            <>
-              {/* Sign In / Sign Up buttons for non-logged-in users - hidden on /select-role page */}
-              {location.pathname !== '/select-role' && (
-                <>
-                  <Button
-                    color="inherit"
-                    variant="text"
-                    onClick={handleSignIn}
-                    sx={{ mr: 1, fontWeight: 600 }}
-                  >
-                    Sign In
-                  </Button>
-                  <Button
-                    variant="contained"
-                    sx={{
-                      bgcolor: 'white',
-                      color: 'primary.main',
-                      fontWeight: 600,
-                      '&:hover': {
-                        bgcolor: 'rgba(255,255,255,0.9)'
-                      }
-                    }}
-                    onClick={handleSignIn}
-                  >
-                    Sign Up
-                  </Button>
-                </>
-              )}
-            </>
-          )}
+              </>
+            ) : (
+              <Button color="inherit" onClick={handleSignIn}>
+                Sign In
+              </Button>
+            )}
+          </Box>
         </Box>
       </Toolbar>
     </AppBar>

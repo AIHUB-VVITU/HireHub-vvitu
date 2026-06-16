@@ -39,6 +39,7 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
     let count = 0;
     if (filters.search) count++;
     if (filters.branch !== 'All') count++;
+    if (filters.driveType && filters.driveType !== 'All') count++;
     if (filters.location !== 'All') count++;
     if (filters.minCtc > 0) count++;
     if (filters.maxCtc < 50) count++;
@@ -181,6 +182,22 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
                 {branches.map(branch => (
                   <MenuItem key={branch} value={branch}>{branch}</MenuItem>
                 ))}
+              </Select>
+            </FormControl>
+          </Box>
+
+          <Box sx={{ display: 'flex' }}>
+            <FormControl fullWidth size="medium" sx={{ minWidth: 120, width: '100%' }}>
+              <InputLabel>Drive Type</InputLabel>
+              <Select
+                value={filters.driveType || 'All'}
+                label="Drive Type"
+                onChange={(e) => handleChange('driveType', e.target.value)}
+                sx={{ borderRadius: 2, bgcolor: 'background.default' }}
+              >
+                <MenuItem value="All">All</MenuItem>
+                <MenuItem value="On-Campus">On-Campus</MenuItem>
+                <MenuItem value="Off-Campus">Off-Campus</MenuItem>
               </Select>
             </FormControl>
           </Box>

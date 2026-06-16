@@ -191,7 +191,7 @@ export default function CounselorDashboard() {
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <PersonIcon color="primary" />
-                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>My Students</Typography>
+                  <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 700 }}>My Counselees</Typography>
                 </Box>
                 <AssignmentIcon color="action" />
               </Box>

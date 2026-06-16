@@ -37,7 +37,9 @@ import {
   Select,
   MenuItem,
   Popover,
-  Checkbox
+  Checkbox,
+  Badge,
+  Avatar
 } from '@mui/material';
 import {
   Visibility as VisibilityIcon,
@@ -59,9 +61,14 @@ import {
   PostAdd as PostAddIcon,
   FilterList as FilterListIcon,
   Clear as ClearIcon,
-  KeyboardArrowDown as KeyboardArrowDownIcon
+  KeyboardArrowDown as KeyboardArrowDownIcon,
+  QuestionAnswer as QuestionAnswerIcon
 } from '@mui/icons-material';
+import { useQuery } from '@tanstack/react-query';
+import queryService from '../../services/queryService';
+import CoordinatorQueryDialog from '../../components/drives/CoordinatorQueryDialog';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
 import {
   getAllNotifications,
@@ -81,11 +88,13 @@ import {
   BORDERS,
   TYPOGRAPHY_SCALE
 } from '../../theme/designSystem';
+import { ACADEMIC_YEARS, BRANCHES } from '../../utils/constants';
 import { formatDate, formatDeadline } from '../../utils/dateFormatter';
 import EmptyState from '../../components/common/EmptyState';
 
 const ViewJobNotifications = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const theme = useTheme();
   const [notifications, setNotifications] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -102,12 +111,59 @@ const ViewJobNotifications = () => {
   const [expandedDetails, setExpandedDetails] = useState({});
   const [loadingExpandedId, setLoadingExpandedId] = useState(null);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [updateTargetId, setUpdateTargetId] = useState(null);
   const [updateTitle, setUpdateTitle] = useState('');
   const [updateDescription, setUpdateDescription] = useState('');
   const [updateType, setUpdateType] = useState('announcement');
   const [statusActionLoadingId, setStatusActionLoadingId] = useState(null);
   const itemsPerPage = 9;
+
+  // Fetch queries to show pending counts
+  const { data: allQueriesData = [] } = useQuery({
+    queryKey: ['coordinator-queries'],
+    queryFn: async () => {
+      const res = await queryService.getCoordinatorQueries();
+      return res.data || [];
+    },
+    refetchInterval: 10000 // Refresh every 10s for more responsiveness
+  });
+
+  const allQueries = useMemo(() => Array.isArray(allQueriesData) ? allQueriesData : [], [allQueriesData]);
+
+  const getPendingCount = (driveId) => {
+    if (!driveId || !allQueries || allQueries.length === 0) return 0;
+    const driveIdStr = driveId.toString();
+    
+    return allQueries.filter(q => {
+      // Check both drive_id string and drive_id.$oid if it's a mongo object
+      const qDriveId = typeof q.drive_id === 'object' && q.drive_id?.$oid 
+        ? q.drive_id.$oid.toString() 
+        : q.drive_id?.toString();
+        
+      return qDriveId === driveIdStr && (q.status === 'pending' || q.status === 'unread');
+    }).length;
+  };
+
+  const hasUnreadMessages = (driveId) => {
+    if (!driveId || !allQueries || allQueries.length === 0) return false;
+    const driveIdStr = driveId.toString();
+    
+    return allQueries.some(q => {
+      const qDriveId = typeof q.drive_id === 'object' && q.drive_id?.$oid 
+        ? q.drive_id.$oid.toString() 
+        : q.drive_id?.toString();
+        
+      if (qDriveId !== driveIdStr) return false;
+      
+      const messages = Array.isArray(q.messages) ? q.messages : [];
+      if (messages.length === 0) return false;
+      
+      const lastMsg = messages[messages.length - 1];
+      // CDC unread = last message from student and status not read
+      return lastMsg.sender_role === 'student' && q.status !== 'read';
+    });
+  };
 
   // Fetch notifications from API
   useEffect(() => {
@@ -139,7 +195,8 @@ const ViewJobNotifications = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await getAllNotifications({ limit: 1000 });
+      // Default to approved/visible drives only so pending approvals remain hidden until director review.
+      const response = await getAllNotifications({ status: 'Active', limit: 1000 });
       const notificationsList = response?.data?.notifications || [];
       const normalizedNotifications = Array.isArray(notificationsList)
         ? notificationsList.map(n => ({
@@ -404,6 +461,27 @@ const ViewJobNotifications = () => {
     return ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
   };
 
+  const formatGenderEligibility = (genderEligibility) => {
+    if (Array.isArray(genderEligibility)) {
+      return genderEligibility.length > 0 ? genderEligibility.join(', ') : 'All Genders';
+    }
+
+    const normalized = String(genderEligibility || '').trim();
+    if (!normalized || normalized.toLowerCase() === 'all') {
+      return 'All Genders';
+    }
+
+    return normalized;
+  };
+
+  const formatDriveCategory = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (!normalized || normalized === 'all') return 'On-Campus';
+    if (normalized === 'on-campus' || normalized === 'on campus') return 'On-Campus';
+    if (normalized === 'off-campus' || normalized === 'off campus') return 'Off-Campus';
+    return String(value).replace(/\s+/g, '-');
+  };
+
   const loadExpandedDetails = async (notificationId) => {
     if (expandedDetails[notificationId]?.applicantsLoaded) return;
     setLoadingExpandedId(notificationId);
@@ -556,10 +634,27 @@ const ViewJobNotifications = () => {
     const eligibleBranches = Array.isArray(notification.eligibilityCriteria?.branches)
       ? notification.eligibilityCriteria.branches
       : [];
-    const minCgpa = notification.eligibilityCriteria?.minCGPA ?? notification.eligibilityCriteria?.cgpa ?? 'N/A';
-    const allowedYears = Array.isArray(notification.eligibilityCriteria?.year)
-      ? notification.eligibilityCriteria.year.join(', ')
-      : (notification.eligibilityCriteria?.year || 'All');
+    // Determine branches display: if none or contains '__ALL__' or 'All', show full branch list
+    let displayBranches = '';
+    if (Array.isArray(notification.eligibilityCriteria?.branches)) {
+      const raw = notification.eligibilityCriteria.branches || [];
+      if (raw.length === 0 || raw.includes('__ALL__') || raw.includes('All')) {
+        displayBranches = Object.values(BRANCHES).join(', ');
+      } else {
+        displayBranches = raw.join(', ');
+      }
+    } else {
+      displayBranches = Object.values(BRANCHES).join(', ');
+    }
+    const minCgpa = notification.eligibilityCriteria?.minCGPA ?? notification.eligibilityCriteria?.minCgpa ?? notification.eligibilityCriteria?.cgpa ?? 'N/A';
+    let allowedYears = '';
+    const rawYear = notification.eligibilityCriteria?.year;
+    if (Array.isArray(rawYear)) {
+      allowedYears = rawYear.length > 0 ? rawYear.join(', ') : Object.values(ACADEMIC_YEARS).join(', ');
+    } else {
+      // rawYear may be a string like 'All' or a specific year
+      allowedYears = (!rawYear || String(rawYear).toLowerCase() === 'all') ? Object.values(ACADEMIC_YEARS).join(', ') : String(rawYear);
+    }
     const metricBranchColumns = useMemo(() => {
       const branches = Array.from(new Set([
         ...eligibleBranches,
@@ -861,6 +956,7 @@ const ViewJobNotifications = () => {
       <Card
         variant="outlined"
         sx={{
+          width: '100%',
           mb: 2,
           overflow: 'hidden',
           ...elevatedSurfaceStyle(theme),
@@ -891,7 +987,11 @@ const ViewJobNotifications = () => {
             <Box sx={{ px: 1.5, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box></Typography>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | Year {allowedYears}</Box></Typography>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                  Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | {displayBranches}</Box>
+                </Typography>
+              </Box>
             </Box>
 
             <Box sx={{ px: 1.1, py: 1, borderRight: { lg: 1 }, borderColor: 'divider' }}>
@@ -1226,6 +1326,61 @@ const ViewJobNotifications = () => {
                         <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word', fontWeight: 500 }}>
                           {selectedUpdate.description || selectedUpdate.content || '-'}
                         </Typography>
+                        
+                        <Box sx={{ mt: 'auto', textAlign: 'right', pt: 2 }}>
+                          <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 0.75, mb: 1 }}>
+                            <Chip
+                              label={`Drive Type: ${formatDriveCategory(notification.driveCategory || notification.driveType || 'On-Campus')}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                            />
+                            <Chip
+                              label={`Gender: ${formatGenderEligibility(notification.eligibilityCriteria?.genderEligibility)}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                            />
+                          </Box>
+                          <Badge 
+                            badgeContent={getPendingCount(notification.id)} 
+                            color="error"
+                            invisible={!hasUnreadMessages(notification.id)}
+                            sx={{ 
+                              '& .MuiBadge-badge': {
+                                top: 5,
+                                right: 5,
+                                animation: hasUnreadMessages(notification.id) ? 'pulse-red 2s infinite' : 'none',
+                                '@keyframes pulse-red': {
+                                  '0%': { boxShadow: '0 0 0 0 rgba(211, 47, 47, 0.4)' },
+                                  '70%': { boxShadow: '0 0 0 10px rgba(211, 47, 47, 0)' },
+                                  '100%': { boxShadow: '0 0 0 0 rgba(211, 47, 47, 0)' }
+                                }
+                              }
+                            }}
+                          >
+                            <Button 
+                              variant="contained" 
+                              color={hasUnreadMessages(notification.id) ? "error" : "info"}
+                              size="small"
+                              startIcon={<QuestionAnswerIcon />}
+                              onClick={() => {
+                                setUpdateTargetId(notification.id);
+                                setChatOpen(true);
+                              }}
+                              sx={{ 
+                                borderRadius: 2,
+                                fontWeight: 700,
+                                ...(hasUnreadMessages(notification.id) && {
+                                  bgcolor: '#d32f2f',
+                                  '&:hover': { bgcolor: '#b71c1c' }
+                                })
+                              }}
+                            >
+                              Resolve Queries
+                            </Button>
+                          </Badge>
+                        </Box>
                       </Box>
                     )}
                   </Paper>
@@ -1247,6 +1402,8 @@ const ViewJobNotifications = () => {
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Company</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Position</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Job Type</TableCell>
+            <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Drive Type</TableCell>
+            <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Gender</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Salary</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Deadline</TableCell>
             <TableCell sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 600, py: 1 }}>Location</TableCell>
@@ -1260,6 +1417,12 @@ const ViewJobNotifications = () => {
               <TableCell>{notification.company}</TableCell>
               <TableCell>{notification.jobRole}</TableCell>
               <TableCell>{notification.jobType}</TableCell>
+              <TableCell>{formatDriveCategory(notification.driveCategory || notification.driveType || 'On-Campus')}</TableCell>
+              <TableCell>
+                {Array.isArray(notification.eligibilityCriteria?.genderEligibility)
+                  ? (notification.eligibilityCriteria.genderEligibility.length > 0 ? notification.eligibilityCriteria.genderEligibility.join(', ') : 'All Genders')
+                  : (notification.eligibilityCriteria?.genderEligibility || 'All Genders')}
+              </TableCell>
               <TableCell>{notification.salaryRange}</TableCell>
               <TableCell>{formatDate(notification.applicationDeadline)}</TableCell>
               <TableCell>{notification.location || 'N/A'}</TableCell>
@@ -1296,7 +1459,7 @@ const ViewJobNotifications = () => {
   if (isLoading) {
     return (
       <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="lg" sx={{ py: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <Container maxWidth={false} sx={{ maxWidth: '1400px', py: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
           <CircularProgress size={60} />
         </Container>
       </Box>
@@ -1307,7 +1470,7 @@ const ViewJobNotifications = () => {
     <Box sx={pageBackgroundStyle(theme)}>
       {/* Hero Section */}
       <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
+        <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <Box
@@ -1359,7 +1522,7 @@ const ViewJobNotifications = () => {
             <Button
               variant="contained"
               startIcon={<AddIcon />}
-              onClick={() => navigate('/cdc/create-job')}
+              onClick={() => navigate(user?.role === 'cdc_director' ? '/director/create-job' : '/cdc/create-job')}
               aria-label="Create new drive"
               sx={{
                 bgcolor: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.9)' : 'rgba(255, 255, 255, 0.95)',
@@ -1381,7 +1544,7 @@ const ViewJobNotifications = () => {
         </Box>
       </Box>
 
-      <Box sx={{ maxWidth: 'lg', mx: 'auto', px: 3, pb: 6 }}>
+      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, pb: 6 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 3 }}>
             {error}
@@ -1711,6 +1874,12 @@ const ViewJobNotifications = () => {
           <Button variant="contained" onClick={handlePostUpdate}>Post Update</Button>
         </DialogActions>
       </Dialog>
+      {/* Query Dialog for CDC */}
+      <CoordinatorQueryDialog 
+        open={chatOpen} 
+        onClose={() => setChatOpen(false)} 
+        drive={notifications.find(n => n.id === updateTargetId)} 
+      />
     </Box>
   );
 };

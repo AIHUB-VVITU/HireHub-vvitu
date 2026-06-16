@@ -5,6 +5,7 @@ import uuid
 
 from shared.core.database import drives, applications, profiles, db
 from auth.auth_middleware import student_auth, admin_auth
+from shared.middleware.auth import get_current_user, require_onboarding_complete
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/drives", tags=["Drives"])
@@ -28,6 +29,7 @@ class DriveUpdateCreate(BaseModel):
 # ----------------------------------
 def serialize_drive(drive, include_metrics=True):
     try:
+        drive_category = drive.get("driveCategory") or drive.get("driveType") or drive.get("drive_type") or ""
         base_data = {
             "id": str(drive["_id"]),
             "driveCode": drive.get("driveCode", ""),
@@ -48,6 +50,8 @@ def serialize_drive(drive, include_metrics=True):
             "requiredSkills": drive.get("requiredSkills", []),
             "preferredSkills": drive.get("preferredSkills", []),
             "updates": drive.get("updates", []),
+            "driveCategory": drive_category,
+            "driveType": drive_category,
             "jobType": drive.get("jobType", "Full-time"),
             "benefits": drive.get("benefits", []),
             "bond": drive.get("bond", ""),
@@ -227,7 +231,7 @@ def get_all_drives(
     min_ctc: float = None,
     max_ctc: float = None,
     location: str = None,
-    user=Depends(student_auth)
+    user=Depends(get_current_user)
 ):
     """Get all drives with optional filtering and sorting"""
     from shared.core.database import profiles
@@ -353,7 +357,7 @@ def get_all_drives(
 # GET ACTIVE DRIVES
 # ----------------------------------
 @router.get("/active")
-def get_active_drives(user=Depends(student_auth)):
+def get_active_drives(user=Depends(get_current_user)):
     try:
         # Only show active drives to students (not pending/rejected/closed).
         # Also include legacy documents where status is missing.
@@ -386,7 +390,7 @@ def get_active_drives(user=Depends(student_auth)):
 # GET DRIVE BY ID OR CODE
 # ----------------------------------
 @router.get("/{drive_id}")
-def get_drive_by_id(drive_id: str, user=Depends(student_auth)):
+def get_drive_by_id(drive_id: str, user=Depends(get_current_user)):
     drive = None
 
     if ObjectId.is_valid(drive_id):
@@ -428,7 +432,7 @@ def get_drive_by_id(drive_id: str, user=Depends(student_auth)):
 # GET DRIVE STATS
 # ----------------------------------
 @router.get("/{drive_id}/stats")
-def get_drive_stats(drive_id: str, user=Depends(student_auth)):
+def get_drive_stats(drive_id: str, user=Depends(get_current_user)):
     drive = None
     if ObjectId.is_valid(drive_id):
         drive = drives.find_one({"_id": ObjectId(drive_id)})
@@ -471,7 +475,7 @@ def get_drive_stats(drive_id: str, user=Depends(student_auth)):
 # APPLY TO DRIVE
 # ----------------------------------
 @router.post("/{drive_id}/apply")
-def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
+def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_complete)):
     email = user["email"]
 
     drive = None
@@ -506,33 +510,61 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
     if applications.find_one({"email": email, "driveId": drive_db_id}):
         raise HTTPException(status_code=400, detail="Already applied")
 
+    # Use education data from student profile if frontend didn't provide it
     education_snapshot = data.get("educationSnapshot") or (student_profile.get("education") if student_profile else {}) or {}
 
-    def has_value(value):
-        return str(value if value is not None else "").strip() != ""
+    # --- Gender eligibility check ---
+    try:
+        criteria = drive.get("eligibilityCriteria", {}) or {}
+        allowed_genders = criteria.get("genderEligibility") or []
+        # Normalize to list of lowercase strings
+        if isinstance(allowed_genders, str):
+            allowed_genders = [allowed_genders]
+        allowed_norm = {g.strip().lower() for g in (allowed_genders or []) if g}
+        student_gender = (student_profile.get("gender") or "").strip().lower() if student_profile else ""
+        if allowed_norm and student_gender:
+            if student_gender not in allowed_norm:
+                raise HTTPException(status_code=403, detail="Not eligible by gender for this drive")
+        elif allowed_norm and not student_gender:
+            # If drive restricts by gender but student's profile lacks gender, block apply
+            raise HTTPException(status_code=403, detail="Complete your profile gender to verify eligibility")
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[WARN] Could not evaluate gender eligibility: {e}")
 
-    required_education = [
-        education_snapshot.get("tenth", {}).get("board"),
-        education_snapshot.get("tenth", {}).get("school"),
-        education_snapshot.get("tenth", {}).get("year"),
-        education_snapshot.get("tenth", {}).get("percentage"),
-        education_snapshot.get("twelfth", {}).get("board"),
-        education_snapshot.get("twelfth", {}).get("school"),
-        education_snapshot.get("twelfth", {}).get("year"),
-        education_snapshot.get("twelfth", {}).get("percentage"),
-        education_snapshot.get("twelfth", {}).get("stream"),
-        education_snapshot.get("graduation", {}).get("college"),
-        education_snapshot.get("graduation", {}).get("branch"),
-        education_snapshot.get("graduation", {}).get("startYear"),
-        education_snapshot.get("graduation", {}).get("expectedGraduation"),
-        education_snapshot.get("graduation", {}).get("currentCgpa"),
-    ]
+    # --- Auto-fill section and academic years ---
+    section_value = None
+    if student_profile:
+        section_value = student_profile.get("section") or student_profile.get("division") or student_profile.get("sectionName")
 
-    if not all(has_value(item) for item in required_education):
-        raise HTTPException(
-            status_code=400,
-            detail="Please complete SSC, Intermediate/Diploma and Graduation details before applying"
-        )
+    # Derive start year from institutional email batch code (first two digits)
+    start_year = None
+    try:
+        if student_profile and student_profile.get("email"):
+            local = student_profile.get("email").split("@")[0]
+            import re
+            m = re.match(r"^(\d{2})", local)
+            if m:
+                batch = int(m.group(1))
+                start_year = 2000 + batch
+    except Exception as e:
+        print(f"[WARN] Failed to derive start year from email: {e}")
+
+    # Determine graduation year based on admission type
+    graduation_year = None
+    try:
+        admission_type = (student_profile.get("admissionType") or student_profile.get("admission") or "").strip().lower() if student_profile else ""
+        if start_year:
+            if 'lateral' in admission_type:
+                graduation_year = start_year + 3
+            else:
+                graduation_year = start_year + 4
+        else:
+            # Fallback to values present in profile
+            graduation_year = (student_profile.get("expectedGraduation") or student_profile.get("graduationYear") or None)
+    except Exception as e:
+        print(f"[WARN] Failed to compute graduation year: {e}")
 
     # Save application with student details
     app_doc = {
@@ -549,11 +581,27 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
         "appliedAt": datetime.utcnow().isoformat(),
         "appliedDate": datetime.utcnow(),  # Add datetime object for sorting
         "educationSnapshot": education_snapshot,
+        # Auto-filled fields
+        "section": section_value,
+        "startYear": start_year,
+        "graduationYear": graduation_year,
         "documents": data.get("documents", []),
         "agreedToTerms": bool(data.get("agreedToTerms", False)),
         "selectedDocumentSources": data.get("selectedDocumentSources", {}),
         "applicationSource": "student_portal"
     }
+
+    # Ensure educationSnapshot.graduation has startYear and expectedGraduation when possible
+    try:
+        if isinstance(app_doc.get("educationSnapshot"), dict):
+            grad = app_doc["educationSnapshot"].get("graduation") or {}
+            if not grad.get("startYear") and start_year:
+                grad["startYear"] = start_year
+            if not grad.get("expectedGraduation") and graduation_year:
+                grad["expectedGraduation"] = graduation_year
+            app_doc["educationSnapshot"]["graduation"] = grad
+    except Exception as e:
+        print(f"[WARN] Could not patch education snapshot: {e}")
     
     # DEBUG: Log application data being saved
     print(f"[DEBUG APPLY_TO_DRIVE] Saving application:")
@@ -585,7 +633,7 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(student_auth)):
 # GET ELIGIBLE STUDENTS FOR A DRIVE
 # ----------------------------------
 @router.get("/{drive_id}/eligible-students")
-def get_eligible_students(drive_id: str, user=Depends(student_auth)):
+def get_eligible_students(drive_id: str, user=Depends(get_current_user)):
     """Get list of all eligible students for a drive"""
     try:
         drive = None
@@ -766,7 +814,7 @@ def create_drive_update(
 # GET DRIVE UPDATES
 # ----------------------------------
 @router.get("/{drive_id}/updates")
-def get_drive_updates(drive_id: str, user=Depends(student_auth)):
+def get_drive_updates(drive_id: str, user=Depends(get_current_user)):
     """Get all updates for a drive (reverse chronological order)"""
     drive = None
     if ObjectId.is_valid(drive_id):

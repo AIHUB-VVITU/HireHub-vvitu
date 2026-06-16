@@ -226,49 +226,6 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
     return true;
   });
 
-  const isNonEmpty = (value) => String(value ?? '').trim().length > 0;
-  const educationFields = [
-    'tenthBoard',
-    'tenthSchool',
-    'tenthYear',
-    'tenthPercentage',
-    'twelfthBoard',
-    'twelfthSchool',
-    'twelfthYear',
-    'twelfthPercentage',
-    'twelfthStream',
-    'graduationCollege',
-    'graduationBranch',
-    'graduationStartYear',
-    'graduationExpectedYear',
-    'graduationCgpa',
-  ];
-  const missingEducationFields = educationFields.filter((field) => !isNonEmpty(educationForm[field]));
-  const isEducationReady = missingEducationFields.length === 0;
-
-  const educationSnapshot = {
-    tenth: {
-      board: educationForm.tenthBoard,
-      school: educationForm.tenthSchool,
-      year: educationForm.tenthYear,
-      percentage: educationForm.tenthPercentage,
-    },
-    twelfth: {
-      board: educationForm.twelfthBoard,
-      school: educationForm.twelfthSchool,
-      year: educationForm.twelfthYear,
-      percentage: educationForm.twelfthPercentage,
-      stream: educationForm.twelfthStream,
-    },
-    graduation: {
-      college: educationForm.graduationCollege,
-      branch: educationForm.graduationBranch,
-      startYear: educationForm.graduationStartYear,
-      expectedGraduation: educationForm.graduationExpectedYear,
-      currentCgpa: educationForm.graduationCgpa,
-    },
-  };
-
   const handleApply = () => {
     onApply({
       driveId: drive?.id,
@@ -277,8 +234,7 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
         source: selectedSourceByDoc[d.name] || null
       })),
       agreedToTerms,
-      selectedDocumentSources: selectedSourceByDoc,
-      educationSnapshot
+      selectedDocumentSources: selectedSourceByDoc
     });
   };
 
@@ -313,79 +269,11 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
 
       <DialogContent dividers>
         <Box sx={{ mb: 3 }}>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
-            Drive Summary
-          </Typography>
-          <Paper variant="outlined" sx={{ p: 2 }}>
-            <Stack spacing={1.5}>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Role</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{roleLabel}</Typography>
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Salary</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{salaryLabel}</Typography>
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Locations</Typography>
-                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
-                  {normalizedLocations.length > 0 ? normalizedLocations.map((loc) => (
-                    <Chip key={loc} label={loc} size="small" variant="outlined" />
-                  )) : <Typography variant="body2">Not specified</Typography>}
-                </Stack>
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Required Skills</Typography>
-                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
-                  {normalizedRequiredSkills.length > 0 ? normalizedRequiredSkills.map((skill) => (
-                    <Chip key={skill} label={skill} size="small" color="info" variant="outlined" />
-                  )) : <Typography variant="body2">Not specified</Typography>}
-                </Stack>
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Selection Process</Typography>
-                <List dense sx={{ py: 0 }}>
-                  {normalizedSelectionProcess.length > 0 ? normalizedSelectionProcess.map((step, index) => (
-                    <ListItem key={`${step}-${index}`} sx={{ px: 0, py: 0.25 }}>
-                      <ListItemIcon sx={{ minWidth: 28 }}>
-                        <Chip label={index + 1} size="small" color="primary" />
-                      </ListItemIcon>
-                      <ListItemText primary={step} />
-                    </ListItem>
-                  )) : (
-                    <ListItem sx={{ px: 0, py: 0.25 }}>
-                      <ListItemText primary="Selection process not specified" />
-                    </ListItem>
-                  )}
-                </List>
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary">Job Description</Typography>
-                <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  {descriptionLabel.length > 240 ? `${descriptionLabel.slice(0, 240)}...` : descriptionLabel}
-                </Typography>
-              </Box>
-            </Stack>
-          </Paper>
-        </Box>
-
-        <Divider sx={{ my: 2 }} />
-
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
-          Required Documents
-        </Typography>
-
-        {!allDocumentsReady && (
-          <Alert severity="warning" sx={{ my: 2 }}>
-            {missingDocuments.length} document{missingDocuments.length > 1 ? 's' : ''} pending. For each required document choose Profile or Drive-specific and ensure it is available.
-          </Alert>
-        )}
-
-        {normalizedRequiredDocuments.length === 0 && (
+          {/* Education details removed from confirmation dialog — system uses profile data */}
           <Alert severity="info" sx={{ my: 2 }}>
             No mandatory documents were configured for this drive. You can proceed once terms are accepted.
           </Alert>
-        )}
+        </Box>
 
         <List dense>
           {documentStatus.map((doc, index) => {
@@ -462,76 +350,6 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
 
         <Divider sx={{ my: 2 }} />
 
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
-          Education Details (Mandatory)
-        </Typography>
-
-        {!isEducationReady && (
-          <Alert severity="warning" sx={{ mb: 2 }}>
-            Please complete SSC, Intermediate/Diploma, and Graduation details to continue.
-          </Alert>
-        )}
-
-        <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>10th / SSC</Typography>
-          <Grid container spacing={1.5}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="Board" value={educationForm.tenthBoard} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthBoard: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="School Name" value={educationForm.tenthSchool} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthSchool: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="Passing Year" type="number" value={educationForm.tenthYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthYear: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="Percentage / CGPA" value={educationForm.tenthPercentage} onChange={(e) => setEducationForm((prev) => ({ ...prev, tenthPercentage: e.target.value }))} />
-            </Grid>
-          </Grid>
-
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 2, mb: 1 }}>12th / Intermediate / Diploma</Typography>
-          <Grid container spacing={1.5}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="Board" value={educationForm.twelfthBoard} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthBoard: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="School / College" value={educationForm.twelfthSchool} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthSchool: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <TextField fullWidth label="Passing Year" type="number" value={educationForm.twelfthYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthYear: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <TextField fullWidth label="Percentage / CGPA" value={educationForm.twelfthPercentage} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthPercentage: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <TextField fullWidth label="Stream" value={educationForm.twelfthStream} onChange={(e) => setEducationForm((prev) => ({ ...prev, twelfthStream: e.target.value }))} />
-            </Grid>
-          </Grid>
-
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 2, mb: 1 }}>Graduation</Typography>
-          <Grid container spacing={1.5}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="College / University" value={educationForm.graduationCollege} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationCollege: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <TextField fullWidth label="Branch / Specialization" value={educationForm.graduationBranch} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationBranch: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <TextField fullWidth label="Start Year" type="number" value={educationForm.graduationStartYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationStartYear: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <TextField fullWidth label="Expected Graduation" type="number" value={educationForm.graduationExpectedYear} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationExpectedYear: e.target.value }))} />
-            </Grid>
-            <Grid size={{ xs: 12, md: 4 }}>
-              <TextField fullWidth label="Current CGPA" value={educationForm.graduationCgpa} onChange={(e) => setEducationForm((prev) => ({ ...prev, graduationCgpa: e.target.value }))} />
-            </Grid>
-          </Grid>
-
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
-            This education snapshot is saved with this application, similar to real internship/placement portals.
-          </Typography>
-        </Paper>
-
         <ListItem sx={{ px: 0 }}>
           <Checkbox
             checked={agreedToTerms}
@@ -569,7 +387,6 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
           disabled={
             !agreedToTerms || 
             !allDocumentsReady ||
-            !isEducationReady ||
             isLoading
           }
         >

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BRANCHES } from '../../../utils/constants';
 import { Box, Typography, Alert, Chip, Stack, Divider, Button, Grid } from '@mui/material';
 import { CheckCircle, Cancel, School, TrendingUp, Person } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -62,22 +63,22 @@ const EligibilityTab = ({ drive }) => {
       {/* Compact Grid Layout for Criteria */}
       <Grid container spacing={1.5}>
         {/* Branch Requirements */}
-        {criteria.branches && criteria.branches.length > 0 && (
+        {Array.isArray(criteria.branches) && (criteria.branches.length > 0 || criteria.branches.includes('__ALL__')) && (
           <Grid item xs={12} md={6}>
             <Typography variant="subtitle2" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
               <School fontSize="small" /> Branches
             </Typography>
             <Box sx={{ p: 1, bgcolor: 'background.paper', borderRadius: 1, border: 1, borderColor: 'divider' }}>
               <Typography variant="caption" color="text.secondary">
-                Required: {criteria.branches.join(', ')}
+                Required: {criteria.branches.length > 0 && !criteria.branches.includes('__ALL__') ? criteria.branches.join(', ') : Object.values(BRANCHES).join(', ')}
               </Typography>
               {profile?.branch && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                   Yours: <Chip 
                     label={profile.branch}
                     size="small" 
-                    color={criteria.branches.includes(profile.branch) ? 'success' : 'error'}
-                    icon={criteria.branches.includes(profile.branch) ? <CheckCircle fontSize="small" /> : <Cancel fontSize="small" />}
+                    color={criteria.branches.length === 0 || criteria.branches.includes('__ALL__') || criteria.branches.includes(profile.branch) ? 'success' : 'error'}
+                    icon={criteria.branches.length === 0 || criteria.branches.includes('__ALL__') || criteria.branches.includes(profile.branch) ? <CheckCircle fontSize="small" /> : <Cancel fontSize="small" />}
                     sx={{ height: 18, fontSize: '0.65rem', '& .MuiChip-label': { px: 0.5 } }}
                   />
                 </Typography>
@@ -87,20 +88,20 @@ const EligibilityTab = ({ drive }) => {
         )}
 
         {/* CGPA Requirement */}
-        {criteria.minCGPA !== undefined && (
+        {(criteria.minCGPA !== undefined || criteria.minCgpa !== undefined) && (
           <Grid item xs={6} md={3}>
             <Typography variant="subtitle2" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
               <TrendingUp fontSize="small" /> CGPA
             </Typography>
             <Box sx={{ p: 1, bgcolor: 'background.paper', borderRadius: 1, border: 1, borderColor: 'divider' }}>
-              <Typography variant="caption" color="text.secondary">Required: ≥ {criteria.minCGPA}</Typography>
+              <Typography variant="caption" color="text.secondary">Required: ≥ {criteria.minCGPA ?? criteria.minCgpa}</Typography>
               {profile?.cgpa !== undefined && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                   Yours: <Chip 
                     label={profile.cgpa}
                     size="small" 
-                    color={profile.cgpa >= criteria.minCGPA ? 'success' : 'error'}
-                    icon={profile.cgpa >= criteria.minCGPA ? <CheckCircle fontSize="small" /> : <Cancel fontSize="small" />}
+                    color={profile.cgpa >= (criteria.minCGPA ?? criteria.minCgpa) ? 'success' : 'error'}
+                    icon={profile.cgpa >= (criteria.minCGPA ?? criteria.minCgpa) ? <CheckCircle fontSize="small" /> : <Cancel fontSize="small" />}
                     sx={{ height: 18, fontSize: '0.65rem', '& .MuiChip-label': { px: 0.5 } }}
                   />
                 </Typography>

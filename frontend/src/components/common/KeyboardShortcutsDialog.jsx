@@ -16,12 +16,10 @@ const KeyboardShortcutsDialog = ({ open, onClose }) => {
     {
       category: 'Navigation',
       items: [
-        { keys: ['Ctrl', 'K'], description: 'Open global search' },
         { keys: ['G', 'D'], description: 'Go to Dashboard' },
         { keys: ['G', 'P'], description: 'Go to Placement Drives' },
         { keys: ['G', 'A'], description: 'Go to My Applications' },
         { keys: ['G', 'C'], description: 'Go to Calendar' },
-        { keys: ['G', 'N'], description: 'Go to Notifications' },
         { keys: ['?'], description: 'Show keyboard shortcuts' }
       ]
     },

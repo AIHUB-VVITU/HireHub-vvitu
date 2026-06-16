@@ -40,7 +40,30 @@ export const documentService = {
   },
 
   downloadDocument: async (docId) => {
-      return fetchClient(`/api/student/documents/${docId}/download`);
+    // Check all possible unified storage locations for the token
+    const token = sessionStorage.getItem("access_token") || 
+                  localStorage.getItem('token') || 
+                  localStorage.getItem('access_token');
+    
+    if (!token) {
+      console.error("No authentication token found for download. Redirecting to login...");
+      return { success: false, error: "Authentication required" };
+    }
+
+    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+    
+    // Direct URL with token for automatic browser download behavior
+    const downloadUrl = `${baseUrl}/api/student/documents/${docId}/download?token=${token}`;
+    
+    // Create an invisible link and trigger it
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.setAttribute('download', ''); // Triggers browser download dialog
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    return { success: true, url: downloadUrl };
   },
 
 

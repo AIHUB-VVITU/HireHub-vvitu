@@ -52,12 +52,28 @@ import {
 } from '@mui/icons-material';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { 
+import {
   getNotificationById, 
   createNotification, 
   updateNotification 
 } from '../../services/jobNotificationService';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../context/AuthContext';
+import { getPlacementTeamMembers } from '../../services/cdcService';
+import { getBranches } from '../../services/metaService';
+import { BRANCHES } from '../../utils/constants';
 import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
+
+const DRIVE_CATEGORY_OPTIONS = ['On-Campus', 'Off-Campus'];
+const GENDER_ELIGIBILITY_OPTIONS = ['Male', 'Female', 'Transgender', 'Other'];
+const ALL_BRANCHES_TOKEN = '__ALL__';
+
+const sanitizeWhatsAppMarkdown = (text) => String(text || '')
+  .replace(/\*\*(.+?)\*\*/g, '$1')
+  .replace(/__(.+?)__/g, '$1')
+  .replace(/~~(.+?)~~/g, '$1')
+  .replace(/\s*[-*_]{3,}\s*/g, '\n')
+  .trim();
 
 const CreateJobNotification = () => {
   const theme = useTheme();
@@ -133,13 +149,42 @@ const CreateJobNotification = () => {
     return fallback;
   };
 
+  const normalizeDriveCategoryValue = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (normalized === 'on-campus' || normalized === 'on campus') return 'On-Campus';
+    if (normalized === 'off-campus' || normalized === 'off campus') return 'Off-Campus';
+    return value || '';
+  };
+
+  const formatDriveCategoryLabel = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    if (!normalized || normalized === 'all') return 'On-Campus';
+    if (normalized === 'on-campus' || normalized === 'on campus') return 'On-Campus';
+    if (normalized === 'off-campus' || normalized === 'off campus') return 'Off-Campus';
+    return String(value).replace(/\s+/g, '-');
+  };
+
+  const formatGenderLabel = (genderEligibility) => {
+    if (Array.isArray(genderEligibility)) {
+      return genderEligibility.length > 0 ? genderEligibility.join(', ') : 'All Genders';
+    }
+
+    const normalized = String(genderEligibility || '').trim();
+    if (!normalized || normalized.toLowerCase() === 'all') {
+      return 'All Genders';
+    }
+
+    return normalized;
+  };
+
   const getInitialFormData = () => {
     if (existingNotification) {
       // Handle both old string format and new structured format
       let eligibility = {
         branches: [],
         minCgpa: null,
-        maxBacklogs: null
+        maxBacklogs: null,
+        genderEligibility: []
       };
       
       if (existingNotification.eligibilityCriteria) {
@@ -151,9 +196,11 @@ const CreateJobNotification = () => {
       return {
         dateCreated: existingNotification.createdAt || getCurrentDateTime(),
         cdcMember: existingNotification.cdcMember || '',
+        pointOfContact: existingNotification.pointOfContact || existingNotification.contactEmail || '',
         company: existingNotification.company || '',
         jobRole: existingNotification.jobRole || '',
         jobDescription: existingNotification.jobDescription || '',
+        driveCategory: normalizeDriveCategoryValue(existingNotification.driveCategory || existingNotification.driveType || 'On-Campus'),
         jobType: existingNotification.jobType || '',
         requiredSkills: existingNotification.requiredSkills || [],
         benefits: existingNotification.benefits || [],
@@ -182,16 +229,19 @@ const CreateJobNotification = () => {
     return {
       dateCreated: getCurrentDateTime(),
       cdcMember: '',
+      pointOfContact: '',
       company: '',
       jobRole: '',
       jobDescription: '',
+      driveCategory: 'On-Campus',
       jobType: '',
       requiredSkills: [],
       benefits: [],
       eligibilityCriteria: {
         branches: [],
         minCgpa: null,
-        maxBacklogs: null
+        maxBacklogs: null,
+        genderEligibility: []
       },
       requiredDocuments: [],
       selectionProcess: '',
@@ -211,15 +261,19 @@ const CreateJobNotification = () => {
 
   const getInitialSectionStatus = () => {
     if (existingNotification) {
+      const branches = existingNotification.eligibilityCriteria?.branches;
+      const hasBranches = Array.isArray(branches) && (branches.length > 0 || branches.includes(ALL_BRANCHES_TOKEN));
       const isEligibilityFilled = existingNotification.eligibilityCriteria && 
         (typeof existingNotification.eligibilityCriteria === 'object' 
-          ? (existingNotification.eligibilityCriteria.branches?.length > 0 || 
-             existingNotification.eligibilityCriteria.minCgpa || 
-             existingNotification.eligibilityCriteria.maxBacklogs !== null)
+          ? (hasBranches || existingNotification.eligibilityCriteria.minCgpa || 
+             existingNotification.eligibilityCriteria.minCGPA ||
+             existingNotification.eligibilityCriteria.maxBacklogs !== null ||
+             existingNotification.eligibilityCriteria.genderEligibility)
           : true); // Legacy string format
       
       return {
         company: existingNotification.company ? 'completed' : 'incomplete',
+        driveCategory: existingNotification.driveCategory ? 'completed' : 'incomplete',
         jobRole: existingNotification.jobRole ? 'completed' : 'incomplete',
         jobDescription: existingNotification.jobDescription ? 'completed' : 'incomplete',
         jobType: existingNotification.jobType ? 'completed' : 'incomplete',
@@ -239,6 +293,7 @@ const CreateJobNotification = () => {
     }
     return {
       company: 'incomplete',
+      driveCategory: 'completed',
       jobRole: 'incomplete',
       jobDescription: 'incomplete',
       jobType: 'incomplete',  // User must actively select job type
@@ -271,6 +326,112 @@ const CreateJobNotification = () => {
   ]);
   const [editingRoundId, setEditingRoundId] = useState(null);
   const [editingRoundName, setEditingRoundName] = useState('');
+
+  // Placement team members for CDC member selection
+  const { user } = useAuth();
+  const { data: placementMembersData, isLoading: placementMembersLoading } = useQuery({
+    queryKey: ['placement-team-members'],
+    queryFn: getPlacementTeamMembers,
+    enabled: !!user,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: branchesData, isLoading: branchesLoading } = useQuery({
+    queryKey: ['branches'],
+    queryFn: getBranches,
+    enabled: true,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const availableBranchCodes = Array.isArray(branchesData?.branches)
+    ? branchesData.branches.map((branch) => branch.code).filter(Boolean)
+    : [];
+
+  useEffect(() => {
+    if (!availableBranchCodes.length) return;
+    setFormData((prev) => {
+      const branches = prev.eligibilityCriteria?.branches;
+      if (!Array.isArray(branches) || !branches.includes(ALL_BRANCHES_TOKEN)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        eligibilityCriteria: {
+          ...prev.eligibilityCriteria,
+          branches: availableBranchCodes
+        }
+      };
+    });
+  }, [availableBranchCodes.join('|')]);
+
+  useEffect(() => {
+    if (!placementMembersData || !placementMembersData.members || formData.cdcMember) return;
+    const norm = (s='') => String(s || '').trim().toLowerCase().replace(/^mr\.?\s+|^mrs\.?\s+|^ms\.?\s+|^dr\.?\s+|^prof\.?\s+/i, '');
+    const found = placementMembersData.members.find(m => (m.email || '').toLowerCase() === (user?.email || '').toLowerCase());
+    if (found) {
+      setFormData(prev => ({ ...prev, cdcMember: found.email }));
+    } else {
+      const foundByName = placementMembersData.members.find(m => norm(m.name) === norm(user?.name));
+      if (foundByName) setFormData(prev => ({ ...prev, cdcMember: foundByName.email }));
+    }
+  }, [placementMembersData, user]);
+
+  // Default pointOfContact to logged-in placement member when members load
+  useEffect(() => {
+    if (!placementMembersData || !placementMembersData.members) return;
+    if (formData.pointOfContact) return; // already set
+    const userEmail = (user?.email || '').toLowerCase();
+    const found = placementMembersData.members.find(m => (m.email || '').toLowerCase() === userEmail);
+    if (found) {
+      setFormData(prev => ({ ...prev, pointOfContact: found.email }));
+      setSectionStatus(prev => ({ ...prev, contactCard: 'completed' }));
+    } else {
+      const norm = (s='') => String(s || '').trim().toLowerCase().replace(/^mr\.?\s+|^mrs\.?\s+|^ms\.?\s+|^dr\.?\s+|^prof\.?\s+/i, '');
+      const foundByName = placementMembersData.members.find(m => norm(m.name) === norm(user?.name));
+      if (foundByName) {
+        setFormData(prev => ({ ...prev, pointOfContact: foundByName.email }));
+        setSectionStatus(prev => ({ ...prev, contactCard: 'completed' }));
+      }
+    }
+  }, [placementMembersData, user, formData.pointOfContact]);
+
+  // When selected Point of Contact changes, populate contact fields from member data
+  useEffect(() => {
+    if (!formData.pointOfContact || !placementMembersData || !placementMembersData.members) return;
+    const sel = placementMembersData.members.find(m => (m.email || m.id) === formData.pointOfContact || m.id === formData.pointOfContact || (m.email || '').toLowerCase() === (formData.pointOfContact || '').toLowerCase());
+    if (!sel) return;
+
+    const nameStr = (sel.name || '').toString().trim();
+    const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+
+    setFormData(prev => ({
+      ...prev,
+      contactName: strippedName || prev.contactName,
+      contactDesignation: sel.designation || prev.contactDesignation,
+      contactEmail: sel.email || prev.contactEmail,
+      contactPhone: sel.phone || prev.contactPhone,
+    }));
+    setSectionStatus(prev => ({ ...prev, contactCard: 'completed' }));
+  }, [formData.pointOfContact, placementMembersData]);
+
+  // When selected CDC member changes, populate contact fields from member data
+  useEffect(() => {
+    if (!formData.cdcMember || !placementMembersData || !placementMembersData.members) return;
+    const sel = placementMembersData.members.find(m => (m.email || m.id) === formData.cdcMember || m.id === formData.cdcMember || (m.email || '').toLowerCase() === (formData.cdcMember || '').toLowerCase());
+    if (!sel) return;
+
+    const nameStr = (sel.name || '').toString().trim();
+    const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+
+    setFormData(prev => ({
+      ...prev,
+      contactName: strippedName || prev.contactName,
+      contactDesignation: sel.designation || prev.contactDesignation,
+      contactEmail: sel.email || prev.contactEmail,
+      contactPhone: sel.phone || prev.contactPhone,
+      // keep contactOfficeHours unchanged
+    }));
+  }, [formData.cdcMember, placementMembersData]);
 
   const DRAFT_KEY = 'cdc_job_notification_draft';
 
@@ -322,9 +483,9 @@ const CreateJobNotification = () => {
     }
 
     // Special handling for contact card fields
-    if (['contactName', 'contactEmail', 'contactDesignation', 'contactPhone', 'contactOfficeHours'].includes(field)) {
+    if (['contactName', 'contactEmail', 'contactDesignation', 'contactPhone', 'contactOfficeHours', 'pointOfContact'].includes(field)) {
       const updatedFormData = { ...formData, [field]: value };
-      const isContactCardComplete = updatedFormData.contactName && updatedFormData.contactEmail;
+      const isContactCardComplete = Boolean(updatedFormData.pointOfContact) || (updatedFormData.contactName && updatedFormData.contactEmail);
       setSectionStatus(prev => ({ 
         ...prev, 
         contactCard: isContactCardComplete ? 'completed' : 'incomplete' 
@@ -553,6 +714,10 @@ const CreateJobNotification = () => {
             }
             // If it's a string (legacy), leave it as empty structure
           }
+          // Represent empty branches (meaning all branches) with '__ALL__' token for the UI
+          if (Array.isArray(eligibility.branches) && eligibility.branches.length === 0) {
+            eligibility.branches = availableBranchCodes.length > 0 ? availableBranchCodes : [ALL_BRANCHES_TOKEN];
+          }
           
           // Update form data with fetched notification
           setFormData({
@@ -561,6 +726,7 @@ const CreateJobNotification = () => {
             company: data.company || '',
             jobRole: data.jobRole || '',
             jobDescription: data.jobDescription || '',
+            driveCategory: normalizeDriveCategoryValue(data.driveCategory || data.driveType || 'On-Campus'),
             jobType: data.jobType || 'Full-time',
             requiredSkills: data.requiredSkills || [],
             benefits: data.benefits || [],
@@ -606,15 +772,19 @@ const CreateJobNotification = () => {
           }
 
           // Update section status based on loaded data
+          const branchesLoaded = data.eligibilityCriteria?.branches;
+          const hasBranchesLoaded = Array.isArray(branchesLoaded) && (branchesLoaded.length > 0 || branchesLoaded.includes(ALL_BRANCHES_TOKEN));
           const isEligibilityFilled = data.eligibilityCriteria && 
             (typeof data.eligibilityCriteria === 'object' 
-              ? (data.eligibilityCriteria.branches?.length > 0 || 
-                 data.eligibilityCriteria.minCgpa || 
-                 data.eligibilityCriteria.maxBacklogs !== null)
+              ? (hasBranchesLoaded || data.eligibilityCriteria.minCgpa || 
+                 data.eligibilityCriteria.minCGPA ||
+                 data.eligibilityCriteria.maxBacklogs !== null ||
+                 data.eligibilityCriteria.genderEligibility)
               : true); // Legacy string format
           
           setSectionStatus({
             company: data.company ? 'completed' : 'incomplete',
+            driveCategory: normalizeDriveCategoryValue(data.driveCategory || data.driveType) ? 'completed' : 'incomplete',
             jobRole: data.jobRole ? 'completed' : 'incomplete',
             jobDescription: data.jobDescription ? 'completed' : 'incomplete',
             jobType: data.jobType ? 'completed' : 'incomplete',
@@ -693,6 +863,7 @@ const CreateJobNotification = () => {
     if (!formData.jobRole?.trim() || formData.jobRole.trim().length < 2) return 'Job role must be at least 2 characters.';
     if (!formData.jobDescription?.trim() || formData.jobDescription.trim().length < 20) return 'Job description must be at least 20 characters.';
     if (!formData.jobType) return 'Please select a job type.';
+    if (!formData.driveCategory) return 'Please select a Drive Type (On-Campus / Off-Campus).';
     if (!formData.location || formData.location.length === 0) return 'Please select at least one job location.';
     if (!formData.salaryRange?.minSalary || !formData.salaryRange?.maxSalary) return 'Please provide a salary range.';
     if (Number(formData.salaryRange.minSalary) > Number(formData.salaryRange.maxSalary)) return 'Minimum salary cannot be greater than maximum salary.';
@@ -716,7 +887,7 @@ const CreateJobNotification = () => {
       }
     }
 
-    const minCgpa = formData.eligibilityCriteria?.minCgpa;
+    const minCgpa = formData.eligibilityCriteria?.minCGPA ?? formData.eligibilityCriteria?.minCgpa;
     if (minCgpa !== null && minCgpa !== undefined && (Number(minCgpa) < 0 || Number(minCgpa) > 10)) {
       return 'Minimum CGPA must be between 0 and 10.';
     }
@@ -784,6 +955,21 @@ const CreateJobNotification = () => {
     setIsSubmitting(true);
 
     try {
+      submissionData.jobDescription = sanitizeWhatsAppMarkdown(submissionData.jobDescription);
+
+      // Convert special '__ALL__' token or full branch selection to empty array to indicate all-branches eligibility
+      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches)) {
+        const selectedBranches = submissionData.eligibilityCriteria.branches.filter((branch) => branch !== ALL_BRANCHES_TOKEN);
+        const selectedSet = new Set(selectedBranches);
+        const allSelected = availableBranchCodes.length > 0 && availableBranchCodes.every((branch) => selectedSet.has(branch));
+        if (submissionData.eligibilityCriteria.branches.includes(ALL_BRANCHES_TOKEN) || allSelected) {
+          submissionData.eligibilityCriteria.branches = [];
+        } else {
+          submissionData.eligibilityCriteria.branches = selectedBranches;
+        }
+        submissionData.eligibilityCriteria.minCGPA = submissionData.eligibilityCriteria.minCGPA ?? submissionData.eligibilityCriteria.minCgpa ?? null;
+        delete submissionData.eligibilityCriteria.minCgpa;
+      }
       // Update or create based on mode
       if (isEditMode) {
         const requiresApproval = ['Active', 'Rejected', 'Closed', 'Pending Approval'].includes(existingNotification?.status);
@@ -871,6 +1057,21 @@ const CreateJobNotification = () => {
     setIsSubmitting(true);
 
     try {
+      submissionData.jobDescription = sanitizeWhatsAppMarkdown(submissionData.jobDescription);
+
+      // Convert special '__ALL__' token or full branch selection to empty array to indicate all-branches eligibility
+      if (submissionData.eligibilityCriteria && Array.isArray(submissionData.eligibilityCriteria.branches)) {
+        const selectedBranches = submissionData.eligibilityCriteria.branches.filter((branch) => branch !== ALL_BRANCHES_TOKEN);
+        const selectedSet = new Set(selectedBranches);
+        const allSelected = availableBranchCodes.length > 0 && availableBranchCodes.every((branch) => selectedSet.has(branch));
+        if (submissionData.eligibilityCriteria.branches.includes(ALL_BRANCHES_TOKEN) || allSelected) {
+          submissionData.eligibilityCriteria.branches = [];
+        } else {
+          submissionData.eligibilityCriteria.branches = selectedBranches;
+        }
+        submissionData.eligibilityCriteria.minCGPA = submissionData.eligibilityCriteria.minCGPA ?? submissionData.eligibilityCriteria.minCgpa ?? null;
+        delete submissionData.eligibilityCriteria.minCgpa;
+      }
       // Create notification with submit_for_approval flag
       submissionData.pendingAction = 'update';
       await createNotification(submissionData, { submitForApproval: true });
@@ -1012,11 +1213,23 @@ const CreateJobNotification = () => {
                 onChange={(e) => handleInputChange('cdcMember', e.target.value)}
                 label="CDC Member"
               >
-                <MenuItem value="Dr. Rajesh Kumar">Dr. Rajesh Kumar</MenuItem>
-                <MenuItem value="Dr. Priya Sharma">Dr. Priya Sharma</MenuItem>
-                <MenuItem value="Prof. Suresh Reddy">Prof. Suresh Reddy</MenuItem>
-                <MenuItem value="Dr. Anitha Rao">Dr. Anitha Rao</MenuItem>
-                <MenuItem value="Prof. Venkat Naidu">Prof. Venkat Naidu</MenuItem>
+                {placementMembersLoading ? (
+                  <MenuItem value=""><em>Loading...</em></MenuItem>
+                ) : (!placementMembersData || !placementMembersData.members || placementMembersData.members.length === 0) ? (
+                  <MenuItem value=""><em>No members found</em></MenuItem>
+                ) : (
+                  placementMembersData.members.map((m) => {
+                    const titlePrefix = (m.title || '').toString().trim();
+                    const nameStr = (m.name || '').toString().trim();
+                    const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+                    const displayName = titlePrefix ? `${titlePrefix} ${strippedName}` : nameStr;
+                    return (
+                      <MenuItem key={m.email || m.id} value={m.email}>
+                        {displayName}{m.designation ? ` — ${m.designation}` : ''}
+                      </MenuItem>
+                    );
+                  })
+                )}
               </Select>
             </FormControl>
           </Grid>
@@ -1196,6 +1409,30 @@ const CreateJobNotification = () => {
                 <MenuItem value="Part-time">Part-time</MenuItem>
                 <MenuItem value="Internship">Internship</MenuItem>
                 <MenuItem value="Contract">Contract</MenuItem>
+              </Select>
+            </FormControl>
+          </AccordionDetails>
+        </Accordion>
+
+        <Accordion expanded={expanded === 'driveCategory'} onChange={handleAccordionChange('driveCategory')}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+            <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+              {getLeftIcon('driveCategory')}
+              <Typography sx={{ fontWeight: 500, flexGrow: 1 }}>Drive Category</Typography>
+              {getStatusLabel(sectionStatus.driveCategory || (formData.driveCategory ? 'completed' : 'incomplete'))}
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails>
+            <FormControl fullWidth>
+              <InputLabel>Drive Category</InputLabel>
+              <Select
+                value={formData.driveCategory}
+                label="Drive Category"
+                onChange={(e) => handleInputChange('driveCategory', e.target.value)}
+              >
+                {DRIVE_CATEGORY_OPTIONS.map((option) => (
+                  <MenuItem key={option} value={option}>{option}</MenuItem>
+                ))}
               </Select>
             </FormControl>
           </AccordionDetails>
@@ -1410,40 +1647,48 @@ const CreateJobNotification = () => {
                     fullWidth
                     value={formData.eligibilityCriteria.branches || []}
                     onChange={(e) => {
-                      const value = e.target.value;
+                      const value = Array.isArray(e.target.value) ? e.target.value : [];
+                      const newBranches = value.includes(ALL_BRANCHES_TOKEN)
+                        ? [...availableBranchCodes]
+                        : value.filter((branch) => branch !== ALL_BRANCHES_TOKEN);
                       handleInputChange('eligibilityCriteria', { 
                         ...formData.eligibilityCriteria, 
-                        branches: Array.isArray(value) ? value : [value]
+                        branches: newBranches
                       });
                     }}
-                    renderValue={(selected) => (
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                        {selected.map((value) => (
-                          <Chip 
-                            key={value} 
-                            label={value} 
-                            size="small"
-                            icon={<Box sx={{ mr: 0.5 }}>✓</Box>}
-                            onDelete={() => {
-                              const newBranches = selected.filter(b => b !== value);
-                              handleInputChange('eligibilityCriteria', { 
-                                ...formData.eligibilityCriteria, 
-                                branches: newBranches
-                              });
-                            }}
-                          />
-                        ))}
-                      </Box>
-                    )}
+                    renderValue={(selected) => {
+                      const selectedList = Array.isArray(selected) ? selected : [];
+                      return (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                          {selectedList.map((value) => (
+                            <Chip 
+                              key={value} 
+                              label={value} 
+                              size="small"
+                              icon={<Box sx={{ mr: 0.5 }}>✓</Box>}
+                              onDelete={() => {
+                                const newBranches = selectedList.filter((branch) => branch !== value);
+                                handleInputChange('eligibilityCriteria', { 
+                                  ...formData.eligibilityCriteria, 
+                                  branches: newBranches
+                                });
+                              }}
+                            />
+                          ))}
+                        </Box>
+                      );
+                    }}
                   >
-                    <MenuItem value="CSE">Computer Science & Engineering (CSE)</MenuItem>
-                    <MenuItem value="IT">Information Technology (IT)</MenuItem>
-                    <MenuItem value="ECE">Electronics & Communication Engineering (ECE)</MenuItem>
-                    <MenuItem value="EEE">Electrical & Electronics Engineering (EEE)</MenuItem>
-                    <MenuItem value="MECH">Mechanical Engineering (MECH)</MenuItem>
-                    <MenuItem value="CIVIL">Civil Engineering (CIVIL)</MenuItem>
-                    <MenuItem value="CHEM">Chemical Engineering (CHEM)</MenuItem>
-                    <MenuItem value="All">All Branches</MenuItem>
+                    {branchesLoading ? (
+                      <MenuItem value=""><em>Loading...</em></MenuItem>
+                    ) : (!branchesData || !branchesData.branches || branchesData.branches.length === 0) ? (
+                      <MenuItem value=""><em>No branches configured</em></MenuItem>
+                    ) : (
+                      branchesData.branches.map((b) => (
+                        <MenuItem key={b.code} value={b.code}>{b.name} ({b.code})</MenuItem>
+                      ))
+                    )}
+                    <MenuItem value="__ALL__">All Branches</MenuItem>
                   </Select>
                 </FormControl>
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
@@ -1457,14 +1702,45 @@ const CreateJobNotification = () => {
                   fullWidth
                   type="number"
                   label="Minimum CGPA"
-                  value={formData.eligibilityCriteria.minCgpa || ''}
+                  value={formData.eligibilityCriteria.minCGPA || formData.eligibilityCriteria.minCgpa || ''}
                   onChange={(e) => handleInputChange('eligibilityCriteria', { 
                     ...formData.eligibilityCriteria, 
+                    minCGPA: e.target.value ? parseFloat(e.target.value) : null,
                     minCgpa: e.target.value ? parseFloat(e.target.value) : null 
                   })}
                   placeholder="e.g., 7.5"
                   inputProps={{ step: 0.1, min: 0, max: 10 }}
                 />
+              </Grid>
+
+              <Grid item xs={12} md={6}>
+                <FormControl fullWidth>
+                  <InputLabel>Gender Eligibility (none = All)</InputLabel>
+                  <Select
+                    multiple
+                    value={Array.isArray(formData.eligibilityCriteria.genderEligibility) ? formData.eligibilityCriteria.genderEligibility : []}
+                    label="Gender Eligibility (none = All)"
+                    onChange={(e) => {
+                      const val = Array.isArray(e.target.value) ? e.target.value : [];
+                      handleInputChange('eligibilityCriteria', {
+                        ...formData.eligibilityCriteria,
+                        genderEligibility: val
+                      });
+                    }}
+                    renderValue={(selected) => (
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {(selected || []).map((v) => (
+                          <Chip key={v} label={v} size="small" />
+                        ))}
+                        {(selected || []).length === 0 && <em>All</em>}
+                      </Box>
+                    )}
+                  >
+                    {GENDER_ELIGIBILITY_OPTIONS.map((option) => (
+                      <MenuItem key={option} value={option}>{option}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
               </Grid>
 
               {/* Maximum Backlogs */}
@@ -1850,14 +2126,33 @@ const CreateJobNotification = () => {
           <AccordionDetails>
             <Grid container spacing={2}>
               <Grid item xs={12} md={6}>
-                <TextField
-                  fullWidth
-                  label="Contact Person Name"
-                  value={formData.contactName}
-                  onChange={(e) => handleInputChange('contactName', e.target.value)}
-                  placeholder="e.g., Dr. Rajesh Kumar"
-                  required
-                />
+                <FormControl fullWidth>
+                  <InputLabel>Point of Contact</InputLabel>
+                  <Select
+                    value={formData.pointOfContact || ''}
+                    label="Point of Contact"
+                    onChange={(e) => handleInputChange('pointOfContact', e.target.value)}
+                    required
+                  >
+                    {placementMembersLoading ? (
+                      <MenuItem value=""><em>Loading...</em></MenuItem>
+                    ) : (!placementMembersData || !placementMembersData.members || placementMembersData.members.length === 0) ? (
+                      <MenuItem value=""><em>No members found</em></MenuItem>
+                    ) : (
+                      placementMembersData.members.map((m) => {
+                        const titlePrefix = (m.title || '').toString().trim();
+                        const nameStr = (m.name || '').toString().trim();
+                        const strippedName = nameStr.replace(/^((mr|mrs|ms|dr|prof)\.?\s+)/i, '').trim();
+                        const displayName = titlePrefix ? `${titlePrefix} ${strippedName}` : nameStr;
+                        return (
+                          <MenuItem key={m.email || m.id} value={m.email}>
+                            {displayName}{m.designation ? ` — ${m.designation}` : ''}
+                          </MenuItem>
+                        );
+                      })
+                    )}
+                  </Select>
+                </FormControl>
               </Grid>
               <Grid item xs={12} md={6}>
                 <TextField
@@ -1865,6 +2160,7 @@ const CreateJobNotification = () => {
                   label="Designation"
                   value={formData.contactDesignation}
                   onChange={(e) => handleInputChange('contactDesignation', e.target.value)}
+                  InputProps={{ readOnly: true }}
                   placeholder="e.g., Training & Placement Officer"
                   required
                 />
@@ -1876,6 +2172,7 @@ const CreateJobNotification = () => {
                   label="Email Address"
                   value={formData.contactEmail}
                   onChange={(e) => handleInputChange('contactEmail', e.target.value)}
+                  InputProps={{ readOnly: true }}
                   placeholder="e.g., placement@vvit.edu.in"
                   required
                 />
@@ -1886,6 +2183,7 @@ const CreateJobNotification = () => {
                   label="Phone Number"
                   value={formData.contactPhone}
                   onChange={(e) => handleInputChange('contactPhone', e.target.value)}
+                  InputProps={{ readOnly: true }}
                   placeholder="e.g., +91 98765 43210"
                 />
               </Grid>
@@ -1980,6 +2278,11 @@ const CreateJobNotification = () => {
             </Box>
 
             <Box>
+              <Typography variant="subtitle2" color="text.secondary" gutterBottom>Drive Type</Typography>
+              <Typography variant="body1">{formatDriveCategoryLabel(formData.driveCategory)}</Typography>
+            </Box>
+
+            <Box>
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Job Role</Typography>
               <Typography variant="body1">{formData.jobRole || '-'}</Typography>
             </Box>
@@ -1987,7 +2290,7 @@ const CreateJobNotification = () => {
             <Box>
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Job Description</Typography>
               <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
-                {formData.jobDescription || '-'}
+                {sanitizeWhatsAppMarkdown(formData.jobDescription) || '-'}
               </Typography>
             </Box>
 
@@ -1995,15 +2298,36 @@ const CreateJobNotification = () => {
               <Typography variant="subtitle2" color="text.secondary" gutterBottom>Eligibility Criteria</Typography>
               {typeof formData.eligibilityCriteria === 'object' && formData.eligibilityCriteria !== null ? (
                 <Box>
-                  {formData.eligibilityCriteria.branches?.length > 0 && (
+                  {Array.isArray(formData.eligibilityCriteria.branches) && formData.eligibilityCriteria.branches.includes(ALL_BRANCHES_TOKEN) ? (
+                    <Typography variant="body2" sx={{ mb: 0.5 }}>
+                      <strong>Branches:</strong> {Object.values(BRANCHES).join(', ')}
+                    </Typography>
+                  ) : (formData.eligibilityCriteria.branches?.length > 0 && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>
                       <strong>Branches:</strong> {formData.eligibilityCriteria.branches.join(', ')}
                     </Typography>
-                  )}
-                  {formData.eligibilityCriteria.minCgpa && (
+                  ))}
+                  {(formData.eligibilityCriteria.minCGPA || formData.eligibilityCriteria.minCgpa) && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>
-                      <strong>Min CGPA:</strong> {formData.eligibilityCriteria.minCgpa}
+                      <strong>Min CGPA:</strong> {formData.eligibilityCriteria.minCGPA ?? formData.eligibilityCriteria.minCgpa}
                     </Typography>
+                  )}
+                  {Array.isArray(formData.eligibilityCriteria.genderEligibility) ? (
+                    formData.eligibilityCriteria.genderEligibility.length > 0 ? (
+                      <Typography variant="body2" sx={{ mb: 0.5 }}>
+                        <strong>Gender Eligibility:</strong> {formatGenderLabel(formData.eligibilityCriteria.genderEligibility)}
+                      </Typography>
+                    ) : (
+                      <Typography variant="body2" sx={{ mb: 0.5 }}>
+                        <strong>Gender Eligibility:</strong> All Genders
+                      </Typography>
+                    )
+                  ) : (
+                    formData.eligibilityCriteria.genderEligibility ? (
+                      <Typography variant="body2" sx={{ mb: 0.5 }}>
+                        <strong>Gender Eligibility:</strong> {formatGenderLabel(formData.eligibilityCriteria.genderEligibility)}
+                      </Typography>
+                    ) : null
                   )}
                   {formData.eligibilityCriteria.maxBacklogs !== null && formData.eligibilityCriteria.maxBacklogs !== undefined && (
                     <Typography variant="body2" sx={{ mb: 0.5 }}>

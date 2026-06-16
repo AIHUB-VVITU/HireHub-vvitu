@@ -16,6 +16,8 @@ import {
   VisibilityOff as VisibilityOffIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
+import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
 const ParentLogin = () => {
@@ -44,7 +46,7 @@ const ParentLogin = () => {
 
       if (res.success) {
         toast.success(`Welcome back, ${res.user?.firstName || 'User'}!`);
-        navigate('/parent/dashboard', { replace: true });
+        navigate(getRoleRedirectPath(res.user?.role || 'parent'), { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -142,6 +144,8 @@ const ParentLogin = () => {
           >
             {loading ? 'Logging in...' : 'Login'}
           </Button>
+
+          <OAuthProviderButtons role="parent" mode="login" />
 
           <Button
             fullWidth

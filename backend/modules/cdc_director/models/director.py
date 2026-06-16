@@ -31,6 +31,10 @@ class DirectorResponse(BaseModel):
     role: str = "cdc_director"
     department: str
     phone: Optional[str] = None
+    profilePicture: Optional[str] = None
+    onboardingStatus: Optional[str] = None
+    isOnboardingComplete: Optional[bool] = None
+    isActive: Optional[bool] = None
     createdAt: datetime
     
     class Config:

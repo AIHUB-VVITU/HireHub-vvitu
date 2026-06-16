@@ -81,6 +81,16 @@ const ExperienceCard = ({ experience, onEdit, onDelete, readOnly = false }) => {
               {experience.company}
             </Typography>
 
+            {experience.type && (
+              <Chip
+                label={experience.type}
+                size="small"
+                color={String(experience.type).toLowerCase().includes('intern') ? 'secondary' : 'primary'}
+                variant="outlined"
+                sx={{ height: 20, mb: 0.5 }}
+              />
+            )}
+
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
               <CalendarToday fontSize="small" color="action" sx={{ fontSize: '0.9rem' }} />
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.85rem' }}>
@@ -122,6 +132,31 @@ const ExperienceCard = ({ experience, onEdit, onDelete, readOnly = false }) => {
       </CardContent>
     </Card>
   );
+};
+
+const normalizeExperienceEntry = (entry = {}) => {
+  const company = entry.company || entry.companyName || entry.employer || entry.organization || entry.institution || '';
+  const role = entry.role || entry.position || entry.title || entry.jobTitle || entry.internshipRole || entry.designation || 'Experience';
+  const startDate = entry.startDate || entry.start || entry.fromDate || entry.from || entry.joiningDate || '';
+  const endDate = entry.endDate || entry.end || entry.toDate || entry.to || entry.leavingDate || '';
+  const description = entry.description || entry.details || entry.summary || entry.internshipDescription || '';
+  const skills = Array.isArray(entry.skills) ? entry.skills : Array.isArray(entry.techStack) ? entry.techStack : Array.isArray(entry.tags) ? entry.tags : [];
+  const imageUrl = entry.imageUrl || entry.logoUrl || entry.photoUrl || entry.thumbnailUrl || '';
+  const location = entry.location || entry.place || entry.city || '';
+  const type = entry.type || entry.experienceType || entry.kind || ((String(role).toLowerCase().includes('intern') || String(company).toLowerCase().includes('intern')) ? 'Internship' : 'Experience');
+
+  return {
+    ...entry,
+    company,
+    role,
+    startDate,
+    endDate,
+    description,
+    skills,
+    imageUrl,
+    location,
+    type,
+  };
 };
 
 const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
@@ -168,17 +203,17 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
         };
 
         reset({
-          company: experience.company || '',
-          role: experience.role || '',
-          startDate: formatDateForInput(experience.startDate),
-          endDate: formatDateForInput(experience.endDate),
+          company: experience.company || experience.companyName || experience.employer || experience.organization || '',
+          role: experience.role || experience.position || experience.title || experience.jobTitle || experience.internshipRole || '',
+          startDate: formatDateForInput(experience.startDate || experience.start || experience.fromDate || experience.from),
+          endDate: formatDateForInput(experience.endDate || experience.end || experience.toDate || experience.to),
           current: experience.current || false,
-          location: experience.location || '',
-          description: experience.description || '',
-          skills: Array.isArray(experience.skills) ? experience.skills : [],
-          imageUrl: experience.imageUrl || ''
+          location: experience.location || experience.place || experience.city || '',
+          description: experience.description || experience.details || experience.summary || '',
+          skills: Array.isArray(experience.skills) ? experience.skills : Array.isArray(experience.techStack) ? experience.techStack : Array.isArray(experience.tags) ? experience.tags : [],
+          imageUrl: experience.imageUrl || experience.logoUrl || experience.photoUrl || ''
         });
-        setImagePreview(experience.imageUrl || '');
+        setImagePreview(experience.imageUrl || experience.logoUrl || experience.photoUrl || '');
       } else {
         // Reset to empty form for new experience
         reset({
@@ -198,7 +233,14 @@ const ExperienceDialog = ({ open, onClose, onSave, experience, isLoading }) => {
   }, [open, experience, reset]);
 
   const onSubmit = (data) => {
-    onSave(data);
+    onSave({
+      ...data,
+      company: String(data.company || '').trim(),
+      role: String(data.role || '').trim(),
+      location: String(data.location || '').trim(),
+      description: String(data.description || '').trim(),
+      skills: Array.isArray(data.skills) ? data.skills.map((skill) => String(skill || '').trim()).filter(Boolean) : [],
+    });
     reset();
   };
 
@@ -454,8 +496,10 @@ const ExperienceSection = ({ experience = [], onAdd, onUpdate, onDelete, isLoadi
   const [editingExperience, setEditingExperience] = useState(null);
   const [viewMode, setViewMode] = useState('cards');
 
-  // Remove duplicates based on company + role + startDate
-  const uniqueExperiences = experience.filter((exp, index, self) => 
+  const normalizedExperiences = experience.map(normalizeExperienceEntry);
+
+  // Remove duplicates based on company + role + startDate after normalizing alternate field names.
+  const uniqueExperiences = normalizedExperiences.filter((exp, index, self) => 
     index === self.findIndex((e) => 
       e.company === exp.company && 
       e.role === exp.role && 

@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from auth.auth_middleware import student_auth
+from shared.middleware.auth import get_current_user
 from shared.core.database import users, profiles, documents
+from shared.core.database import notifications
 from schemas.profile_schema import (
     ProfileUpdateSchema, 
     ProjectSchema, 
@@ -17,6 +19,205 @@ from bson import ObjectId
 import re
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
+
+
+def serialize_counselor(counselor):
+    return {
+        "id": str(counselor.get("_id")),
+        "name": counselor.get("name") or f"{counselor.get('firstName', '')} {counselor.get('lastName', '')}".strip(),
+        "firstName": counselor.get("firstName"),
+        "lastName": counselor.get("lastName"),
+        "email": counselor.get("email"),
+        "phone": counselor.get("phone"),
+        "department": counselor.get("department") or counselor.get("branch"),
+        "branch": counselor.get("branch") or counselor.get("department"),
+        "specialization": counselor.get("specialization"),
+        "title": counselor.get("title"),
+    }
+
+
+def _resolve_counselor(counselor_ref: str):
+    counselor_id = str(counselor_ref or "").strip()
+    if not counselor_id:
+        return None
+
+    if ObjectId.is_valid(counselor_id):
+        counselor = users.find_one({"_id": ObjectId(counselor_id), "role": "counselor"}, {"_id": 1, "password": 0})
+        if counselor:
+            return counselor
+
+    return users.find_one({"email": counselor_id, "role": "counselor"}, {"_id": 1, "password": 0})
+
+
+def _assign_student_to_counselor(email: str, counselor_ref: str, now: datetime):
+    counselor = _resolve_counselor(counselor_ref)
+    if not counselor:
+        raise HTTPException(status_code=400, detail="Selected counselor not found")
+
+    current_profile = profiles.find_one({"email": email}, {"counselorId": 1, "counselorEmail": 1}) or {}
+    previous_counselor_id = str(current_profile.get("counselorId") or "").strip()
+    counselor_id = str(counselor.get("_id"))
+
+    if previous_counselor_id and previous_counselor_id != counselor_id:
+        try:
+            users.update_one(
+                {"_id": ObjectId(previous_counselor_id), "role": "counselor"},
+                {"$pull": {"assignedStudents": email}},
+            )
+        except Exception:
+            pass
+
+    users.update_one(
+        {"email": email, "role": "student"},
+        {
+            "$set": {
+                "counselorId": counselor_id,
+                "counselorEmail": counselor.get("email"),
+                "updatedAt": now,
+            }
+        },
+    )
+
+    profiles.update_one(
+        {"email": email},
+        {
+            "$set": {
+                "counselorId": counselor_id,
+                "counselorEmail": counselor.get("email"),
+                "updatedAt": now,
+            }
+        },
+        upsert=True,
+    )
+
+    users.update_one(
+        {"_id": counselor["_id"], "role": "counselor"},
+        {"$addToSet": {"assignedStudents": email}},
+    )
+
+    return counselor
+
+
+@router.get("/counselors")
+def list_counselors(current_user=Depends(get_current_user)):
+    """Return active counselors so a student can choose one during profile setup."""
+    if current_user.get("role") != "student":
+        raise HTTPException(status_code=403, detail="Student access required")
+
+    cursor = users.find(
+        {
+            "role": "counselor",
+            "$or": [
+                {"isActive": True},
+                {"onboardingStatus": "active"},
+                {"isOnboardingComplete": True},
+            ],
+        },
+        {"password": 0},
+    ).sort("name", 1)
+
+    return [serialize_counselor(counselor) for counselor in cursor]
+
+
+
+@router.post("/onboarding/select_counselor")
+def select_counselor(payload: dict, current_user=Depends(get_current_user)):
+    """Save the counselor selected during first student onboarding before login approval."""
+    if current_user.get("role") != "student":
+        raise HTTPException(status_code=403, detail="Student access required")
+
+    email = str(current_user.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    student = users.find_one({"email": email, "role": "student"})
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    counselor_ref = str(payload.get("counselorId") or payload.get("counselorEmail") or "").strip()
+    if not counselor_ref:
+        raise HTTPException(status_code=400, detail="Counselor selection is required")
+
+    now = datetime.utcnow()
+    counselor = _assign_student_to_counselor(email, counselor_ref, now)
+
+    notifications.insert_one({
+        "email": counselor.get("email"),
+        "title": "New Student Awaiting Approval",
+        "message": f"{email} selected you as counselor and is waiting for login approval.",
+        "type": "info",
+        "isRead": False,
+        "meta": {"studentEmail": email, "action": "student_onboarding_counselor_selected"},
+        "createdAt": now,
+    })
+
+    return {
+        "success": True,
+        "message": "Counselor selected successfully",
+        "counselor": serialize_counselor(counselor),
+    }
+
+@router.post("/submit_for_verification")
+def submit_profile_for_verification(user=Depends(student_auth)):
+    """Mark current student's profile as pending profile verification.
+
+    This endpoint allows students to submit or resubmit their profile for counselor verification.
+    It clears any previous personal-data rejection and sets onboardingStatus to pending_profile_verification.
+    """
+    email = user.get("email")
+    if not email:
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    student = users.find_one({"email": email, "role": "student"})
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    profile = profiles.find_one({"email": email}) or {}
+
+    now = datetime.utcnow()
+    from shared.core.onboarding_contract import STUDENT_ONBOARDING_STATUS
+
+    updates = {
+        "onboardingStatus": STUDENT_ONBOARDING_STATUS["PENDING_PROFILE_VERIFICATION"],
+        "isOnboardingComplete": False,
+        "isActive": False,
+        "lastPersonalDataRejection": None,
+        "profileSubmittedAt": now,
+        "updatedAt": now,
+    }
+
+    users.update_one({"_id": student["_id"]}, {"$set": updates})
+
+    # Ensure a profile doc exists
+    profiles.update_one({"email": email}, {"$setOnInsert": {"email": email, "createdAt": now}}, upsert=True)
+
+    # Notify chosen counselor or assigned counselor(s)
+    try:
+        counselors = []
+        counselor_id = str(student.get("counselorId") or profile.get("counselorId") or "").strip()
+        if counselor_id and ObjectId.is_valid(counselor_id):
+            chosen_counselor = users.find_one({"_id": ObjectId(counselor_id), "role": "counselor"}, {"email": 1})
+            if chosen_counselor:
+                counselors.append(chosen_counselor)
+
+        if not counselors:
+            counselors = list(users.find({"role": "counselor", "assignedStudents": email}, {"email": 1}))
+
+        for c in counselors:
+            notifications.insert_one({
+                "email": c.get("email"),
+                "title": "Student Profile Submitted",
+                "message": f"{email} has submitted their profile for verification.",
+                "type": "info",
+                "isRead": False,
+                "meta": {"studentEmail": email},
+                "createdAt": now,
+            })
+    except Exception:
+        # Non-fatal: don't block on notification failures
+        pass
+
+    return {"success": True, "message": "Profile submitted for counselor verification"}
 
 
 # -------------------------------------------------
@@ -104,6 +305,7 @@ def get_profile(user=Depends(student_auth)):
         "rollNumber": user_data.get("rollNumber"),
 
         "branch": profile.get("branch") if profile else None,
+        "section": profile.get("section") if profile else None,
         "year": profile.get("year") if profile else None,
         "cgpa": profile.get("cgpa") if profile else None,
         "backlogs": profile.get("backlogs") if profile else None,
@@ -121,6 +323,8 @@ def get_profile(user=Depends(student_auth)):
         "achievements": profile.get("achievements", []) if profile else [],
         "certifications": profile.get("certifications", []) if profile else [],
         "settings": profile.get("settings", {"profileVisible": True, "showContact": True}) if profile else {"profileVisible": True, "showContact": True},
+        "counselorId": profile.get("counselorId") if profile else user_data.get("counselorId"),
+        "counselorEmail": profile.get("counselorEmail") if profile else user_data.get("counselorEmail"),
         "counselorDetails": counselor_details,
         "parentDetails": parent_details,
     }
@@ -159,6 +363,8 @@ def update_profile(
         user_update["lastName"] = data.lastName
     if data.phone is not None:
         user_update["phone"] = data.phone
+    if data.counselorId is not None:
+        user_update["counselorId"] = data.counselorId
 
     if user_update:
         users.update_one(
@@ -173,6 +379,8 @@ def update_profile(
 
     if data.branch is not None:
         profile_update["branch"] = data.branch
+    if data.section is not None:
+        profile_update["section"] = data.section
     if data.year is not None:
         profile_update["year"] = data.year
     if data.cgpa is not None:
@@ -189,6 +397,47 @@ def update_profile(
         profile_update["education"] = data.education.dict()
     if data.settings is not None:
         profile_update["settings"] = data.settings.dict()
+    if data.counselorId is not None:
+        counselor_id = str(data.counselorId).strip()
+        if counselor_id:
+            counselor = None
+            if ObjectId.is_valid(counselor_id):
+                counselor = users.find_one({"_id": ObjectId(counselor_id), "role": "counselor"}, {"_id": 1, "email": 1})
+            else:
+                counselor = users.find_one({"email": counselor_id, "role": "counselor"}, {"_id": 1, "email": 1})
+
+            if not counselor:
+                raise HTTPException(status_code=400, detail="Selected counselor not found")
+
+            previous_profile = profiles.find_one({"email": user["email"]}, {"counselorId": 1}) or {}
+            previous_counselor_id = str(previous_profile.get("counselorId") or "").strip()
+
+            if previous_counselor_id and previous_counselor_id != str(counselor["_id"]):
+                try:
+                    users.update_one(
+                        {"_id": ObjectId(previous_counselor_id), "role": "counselor"},
+                        {"$pull": {"assignedStudents": user["email"]}},
+                    )
+                except Exception:
+                    pass
+
+            profile_update["counselorId"] = str(counselor["_id"])
+            profile_update["counselorEmail"] = counselor.get("email")
+
+            users.update_one(
+                {"_id": counselor["_id"], "role": "counselor"},
+                {"$addToSet": {"assignedStudents": user["email"]}},
+            )
+        else:
+            profile_update["counselorId"] = None
+            profile_update["counselorEmail"] = None
+
+    # Parent / guardian details (editable by student)
+    if getattr(data, 'parentDetails', None) is not None:
+        try:
+            profile_update["parentDetails"] = data.parentDetails.dict()
+        except Exception:
+            profile_update["parentDetails"] = data.parentDetails
 
     if profile_update:
         profiles.update_one(

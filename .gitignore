@@ -107,6 +107,8 @@ mongo-data/
 # ===================================
 logs/
 *.log
+frontend/dev.log
+frontend/dev-server.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

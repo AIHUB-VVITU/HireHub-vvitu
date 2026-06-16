@@ -106,6 +106,14 @@ export const getCounselorAnalytics = async () => {
 };
 
 /**
+ * Get counselor profile
+ * @returns {Promise} Profile object
+ */
+export const getCounselorProfile = async () => {
+  return fetchClient('/api/counselor/profile/me');
+};
+
+/**
  * Update student counseling notes
  * @param {string} studentId - Student ID
  * @param {string} notes - Counseling notes

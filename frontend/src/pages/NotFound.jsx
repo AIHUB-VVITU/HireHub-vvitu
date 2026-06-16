@@ -7,21 +7,18 @@ const NotFound = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  // Map role to dashboard path
-  const getDashboardPath = () => {
-    if (!user) return '/student/dashboard'; // Default for unauthenticated
+  // Determine the correct home path based on user role
+  const getHomePath = () => {
+    if (!user) return '/'; // Default for unauthenticated users is the landing page
     
     const rolePathMap = {
-      'student': '/student/dashboard',
-      'cdc_member': '/cdc/dashboard',
-      'cdc_director': '/director/dashboard',
-      'hod': '/hod/dashboard',
-      'counselor': '/counselor/dashboard',
-      'parent': '/parent/dashboard',
-      'alumni': '/alumni/dashboard'
+      'student': '/student/drives',
+      'cdc_member': '/cdc/jobs',
+      'cdc_director': '/director/dashboard', // Assuming director dashboard is still valid
     };
     
-    return rolePathMap[user.role] || '/student/dashboard';
+    // Fallback to the main landing page if role has no specific home
+    return rolePathMap[user.role] || '/';
   };
 
   return (
@@ -49,9 +46,9 @@ const NotFound = () => {
             variant="contained"
             size="large"
             startIcon={<Home />}
-            onClick={() => navigate(getDashboardPath())}
+            onClick={() => navigate(getHomePath())}
           >
-            Back to Dashboard
+            Go to Home Page
           </Button>
         </Paper>
       </Box>

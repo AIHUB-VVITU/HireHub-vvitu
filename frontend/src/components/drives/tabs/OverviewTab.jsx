@@ -1,7 +1,7 @@
 // Overview Tab - Drive details and application
 import { useState, useMemo } from 'react';
 import { Box, Typography, Chip, Stack, Grid, Alert, Paper, Button } from '@mui/material';
-import { CheckCircle, Cancel, School, Upload, Email, Description, Phone, BusinessCenter, AccessTime, TrendingUp, Group, Person, Work } from '@mui/icons-material';
+import { CheckCircle, Cancel, School, Upload, Email, Description, Phone, BusinessCenter, AccessTime, TrendingUp, Group, Person, Work, QuestionAnswer as QuestionAnswerIcon } from '@mui/icons-material';
 import { formatDate } from '../../../utils/dateFormatter';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { driveService } from '../../../services/driveService';
 import { studentService } from '../../../services/studentService';
 import { checkEligibility } from '../../../utils/eligibilityChecker';
 import ApplyModal from '../ApplyModal';
+import QueryChatDialog from '../QueryChatDialog';
 import toast from 'react-hot-toast';
 import { elevatedSurfaceStyle } from '../../../theme/designSystem';
 
@@ -16,6 +17,7 @@ const OverviewTab = ({ drive, condensedView = false }) => {
   const navigate = useNavigate();
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const queryClient = useQueryClient();
 
   // Fetch student profile
@@ -372,6 +374,21 @@ const OverviewTab = ({ drive, condensedView = false }) => {
                         <Typography variant="caption" sx={{ fontSize: '0.7rem', color: 'success.main', fontWeight: 600 }}>
                           💡 Response within 24 hours
                         </Typography>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          fullWidth
+                          startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
+                          onClick={() => setChatOpen(true)}
+                          sx={{ 
+                            mt: 1.5,
+                            borderRadius: '12px',
+                            textTransform: 'none',
+                            fontSize: '0.8rem'
+                          }}
+                        >
+                          Ask a Query
+                        </Button>
                       </Box>
                     </Stack>
                   ) : (
@@ -387,6 +404,21 @@ const OverviewTab = ({ drive, condensedView = false }) => {
                         <Typography variant="caption" sx={{ fontSize: '0.7rem', color: 'success.main', fontWeight: 600 }}>
                           💡 Response within 24 hours
                         </Typography>
+                        <Button
+                          variant="outlined"
+                          size="small"
+                          fullWidth
+                          startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
+                          onClick={() => setChatOpen(true)}
+                          sx={{ 
+                            mt: 1.5,
+                            borderRadius: '12px',
+                            textTransform: 'none',
+                            fontSize: '0.8rem'
+                          }}
+                        >
+                          Ask a Query
+                        </Button>
                       </Box>
                     </Stack>
                   )}
@@ -603,13 +635,19 @@ const OverviewTab = ({ drive, condensedView = false }) => {
         </Grid>
       </Grid>
 
-      {/* Apply Modal */}
+      {/* Modals */}
       <ApplyModal
         open={applyModalOpen}
         onClose={() => setApplyModalOpen(false)}
         drive={drive}
         onApply={handleConfirmApply}
         isLoading={applyMutation.isPending}
+      />
+
+      <QueryChatDialog
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        drive={drive}
       />
     </Box>
   );

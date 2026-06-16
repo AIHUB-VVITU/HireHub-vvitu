@@ -16,6 +16,17 @@ export const fetchClient = async (endpoint, options = {}) => {
 
   if (!res.ok) {
     let message = "Something went wrong";
+    // If unauthorized, clear session and redirect to role selection/login
+    if (res.status === 401 || res.status === 403) {
+      try {
+        sessionStorage.removeItem('access_token');
+        sessionStorage.removeItem('user_info');
+        if (typeof window !== 'undefined') {
+          // Redirect to role selection/login so user can re-authenticate
+          window.location.replace('/select-role');
+        }
+      } catch (e) {}
+    }
     try {
       const err = await res.json();
       if (Array.isArray(err.detail)) {

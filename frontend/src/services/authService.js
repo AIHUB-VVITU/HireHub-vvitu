@@ -1,5 +1,7 @@
 import { fetchClient } from './apiClient';
 
+const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+
 export const authService = {
   login: (email, password, role = 'student') => {
     // Determine endpoint based on role
@@ -58,4 +60,60 @@ export const authService = {
     fetchClient('/auth/me', {
       method: 'GET',
     }),
+  getOnboardingStatus: () =>
+    fetchClient('/auth/onboarding/status', {
+      method: 'GET',
+    }),
+
+  getCounselorOnboardingStatus: () =>
+    fetchClient('/api/counselor/auth/onboarding/status', {
+      method: 'GET',
+    }),
+
+  getCdcOnboardingStatus: (role) => {
+    const base = role === 'cdc_director' ? '/api/director/auth/onboarding/status' : '/api/cdc/auth/onboarding/status';
+    return fetchClient(base, { method: 'GET' });
+  },
+
+  resolveCounselorPasskey: (passkey) =>
+    fetchClient('/api/counselor/auth/onboarding/resolve-passkey', {
+      method: 'POST',
+      body: JSON.stringify({ passkey }),
+    }),
+
+  resolveCdcPasskey: (passkey, role) => {
+    const base = role === 'cdc_director' ? '/api/director/auth/onboarding/resolve-passkey' : '/api/cdc/auth/onboarding/resolve-passkey';
+    return fetchClient(base, {
+      method: 'POST',
+      body: JSON.stringify({ passkey }),
+    });
+  },
+
+  completeCounselorOnboarding: (payload) =>
+    fetchClient('/api/counselor/auth/onboarding/complete', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  completeCdcOnboarding: (payload, role) => {
+    const base = role === 'cdc_director' ? '/api/director/auth/onboarding/complete' : '/api/cdc/auth/onboarding/complete';
+    return fetchClient(base, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  buildOAuthStartUrl: (provider, role, mode = 'login', returnTo = '/') => {
+    const params = new URLSearchParams({
+      role: role || 'student',
+      mode,
+      return_to: returnTo,
+    });
+
+    return `${BASE_URL}/auth/oauth/${provider}/start?${params.toString()}`;
+  },
+
+  startOAuthFlow: (provider, role, mode = 'login', returnTo = '/') => {
+    window.location.assign(authService.buildOAuthStartUrl(provider, role, mode, returnTo));
+  }
 };

@@ -28,29 +28,38 @@ import { useNavigate } from 'react-router-dom';
 import { notificationService } from '../../services/notificationService';
 import { applicationService } from '../../services/applicationService';
 import { formatDistanceToNow } from 'date-fns';
+import { useAuth } from '../../context/AuthContext';
 
 const NotificationBell = () => {
   const [anchorEl, setAnchorEl] = useState(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const role = user?.role;
+  const studentOnboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+  const studentCanUseProtectedApis = role !== 'student'
+    || (['verified', 'active'].includes(studentOnboardingStatus) && user?.isOnboardingComplete);
 
   const { data: notifications = [] } = useQuery({
     queryKey: ['notifications'],
     queryFn: notificationService.getNotifications,
-    refetchInterval: 30000 // Refetch every 30 seconds
+    refetchInterval: 30000, // Refetch every 30 seconds
+    enabled: studentCanUseProtectedApis,
   });
 
   const { data: unreadCount = { count: 0 } } = useQuery({
     queryKey: ['unreadCount'],
     queryFn: notificationService.getUnreadCount,
-    refetchInterval: 30000
+    refetchInterval: 30000,
+    enabled: studentCanUseProtectedApis,
   });
   
   // Fetch user's applications for smart redirect
   const { data: myApplications = [] } = useQuery({
     queryKey: ['myApplications'],
     queryFn: applicationService.getMyApplications,
-    staleTime: 30000
+    staleTime: 30000,
+    enabled: role === 'student' && studentCanUseProtectedApis
   });
 
   const markAsReadMutation = useMutation({
@@ -58,6 +67,7 @@ const NotificationBell = () => {
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
       queryClient.invalidateQueries(['unreadCount']);
+      queryClient.invalidateQueries(['sidebar-badges']);
     }
   });
 
@@ -66,6 +76,7 @@ const NotificationBell = () => {
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
       queryClient.invalidateQueries(['unreadCount']);
+      queryClient.invalidateQueries(['sidebar-badges']);
     }
   });
 
@@ -74,11 +85,16 @@ const NotificationBell = () => {
     onSuccess: () => {
       queryClient.invalidateQueries(['notifications']);
       queryClient.invalidateQueries(['unreadCount']);
+      queryClient.invalidateQueries(['sidebar-badges']);
     }
   });
 
   const handleOpen = (event) => {
     setAnchorEl(event.currentTarget);
+    // Mark notifications read when the user opens the bell (UX: clicking bell => read)
+    if (unreadCount && unreadCount.count > 0) {
+      markAllAsReadMutation.mutate();
+    }
   };
 
   const handleClose = () => {
@@ -99,8 +115,8 @@ const NotificationBell = () => {
         }
       }
       
-      // Smart redirect: If URL points to a drive, check if user has applied
-      if (url && url.includes('/student/drives/')) {
+      // Smart redirect (student only): If URL points to a drive, check if user has applied
+      if (role === 'student' && url && url.includes('/student/drives/')) {
         const driveIdMatch = url.match(/\/student\/drives\/([a-fA-F0-9]+)/);
         if (driveIdMatch && driveIdMatch[1]) {
           const driveId = driveIdMatch[1];
@@ -172,7 +188,7 @@ const NotificationBell = () => {
         {/* Header */}
         <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
-            Notifications
+            Activity Notifications
           </Typography>
           {unreadCount.count > 0 && (
             <Button

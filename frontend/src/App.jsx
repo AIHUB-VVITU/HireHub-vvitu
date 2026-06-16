@@ -10,6 +10,8 @@ import HomePage from './pages/students/landing/HomePage';
 import SelectRolePage from './pages/auth/SelectRolePage';
 import Login from './pages/auth/Login';
 import Signup from './pages/auth/Signup';
+import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
+import PendingApprovalPage from './pages/auth/PendingApprovalPage';
 
 // Role-specific Auth Pages
 import StudentLogin from './pages/student/StudentLogin';
@@ -18,6 +20,7 @@ import CDCLogin from './pages/cdc_member/CDCLogin';
 import CDCSignup from './pages/cdc_member/CDCSignup';
 import DirectorLogin from './pages/cdc_director/DirectorLogin';
 import DirectorSignup from './pages/cdc_director/DirectorSignup';
+import CDCOnboarding from './pages/cdc/CDCOnboarding';
 import HodLogin from './pages/hod/Login';
 import HodSignup from './pages/hod/Signup';
 import CounselorLogin from './pages/counselor/Login';
@@ -72,8 +75,46 @@ const queryClient = new QueryClient({
    Public Route Guard
 ------------------------------ */
 const PublicRoute = ({ children }) => {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <Navigate to="/student/dashboard" replace /> : children;
+  const { user, isAuthenticated } = useAuth();
+
+  if (isAuthenticated) {
+    // Redirect authenticated users away from public pages
+    const role = user?.role;
+      if (role === 'student') {
+      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+      if (onboardingStatus === 'pending_login_approval') {
+        return <Navigate to={user?.counselorId || user?.counselorEmail ? '/pending-approval' : '/student/onboarding'} replace />;
+      }
+      if (onboardingStatus === 'pending_profile_verification') {
+        return <Navigate to="/pending-approval" replace />;
+      }
+      if (onboardingStatus === 'login_approved') {
+        return <Navigate to="/student/profile" replace />;
+      }
+      return <Navigate to="/student/drives" replace />;
+    }
+    if (role === 'cdc_member') {
+      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+      if (onboardingStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive) {
+        return <Navigate to="/cdc/onboarding" replace />;
+      }
+      return <Navigate to="/cdc/jobs" replace />;
+    }
+    if (role === 'cdc_director') {
+      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
+      if (onboardingStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive) {
+        return <Navigate to="/cdc/onboarding" replace />;
+      }
+      return <Navigate to="/director/drives" replace />;
+    }
+    if (role === 'counselor') {
+      return <Navigate to="/counselor/dashboard" replace />;
+    }
+    // Fallback for any other authenticated role
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
 };
 
 function App() {
@@ -117,6 +158,8 @@ function App() {
                 {/* ---------- Public ---------- */}
                 <Route path="/" element={<HomePage />} />
                 <Route path="/select-role" element={<SelectRolePage />} />
+                <Route path="/auth/oauth/callback" element={<OAuthCallbackPage />} />
+                <Route path="/pending-approval" element={<PendingApprovalPage />} />
                 <Route path="/alumni-talks" element={<AlumniTalksPublic />} />
                 
                 {/* Legacy routes (redirect to role selection) */}
@@ -130,26 +173,28 @@ function App() {
                 {/* ---------- CDC Member Authentication ---------- */}
                 <Route path="/cdc/login" element={<CDCLogin />} />
                 <Route path="/cdc/signup" element={<CDCSignup />} />
+                <Route path="/cds/login" element={<CDCLogin />} />
+                <Route path="/cds/signup" element={<CDCSignup />} />
 
                 {/* ---------- CDC Director Authentication ---------- */}
                 <Route path="/director/login" element={<DirectorLogin />} />
                 <Route path="/director/signup" element={<DirectorSignup />} />
 
-                {/* ---------- HOD Authentication ---------- */}
-                <Route path="/hod/login" element={<HodLogin />} />
-                <Route path="/hod/signup" element={<HodSignup />} />
+                {/* [ON-HOLD] HOD Authentication */}
+                {/* <Route path="/hod/login" element={<HodLogin />} /> */}
+                {/* <Route path="/hod/signup" element={<HodSignup />} /> */}
 
-                {/* ---------- Counselor Authentication ---------- */}
+                {/* Counselor Authentication */}
                 <Route path="/counselor/login" element={<CounselorLogin />} />
                 <Route path="/counselor/signup" element={<CounselorSignup />} />
 
-                {/* ---------- Parent Authentication ---------- */}
-                <Route path="/parent/login" element={<ParentLogin />} />
-                <Route path="/parent/signup" element={<ParentSignup />} />
+                {/* [ON-HOLD] Parent Authentication */}
+                {/* <Route path="/parent/login" element={<ParentLogin />} /> */}
+                {/* <Route path="/parent/signup" element={<ParentSignup />} /> */}
 
-                {/* ---------- Alumni Authentication ---------- */}
-                <Route path="/alumni/login" element={<AlumniLogin />} />
-                <Route path="/alumni/signup" element={<AlumniSignup />} />
+                {/* [ON-HOLD] Alumni Authentication */}
+                {/* <Route path="/alumni/login" element={<AlumniLogin />} /> */}
+                {/* <Route path="/alumni/signup" element={<AlumniSignup />} /> */}
 
                 {/* ---------- Student Routes ---------- */}
                 <Route
@@ -167,11 +212,24 @@ function App() {
                 <Route
                   path="/cdc/*"
                   element={
-                    <ProtectedRoute role="cdc_member">
+                    <ProtectedRoute role={['cdc_member', 'cdc_director']}>
                       <MainLayout />
                     </ProtectedRoute>
                   }
                 >
+                  <Route path="onboarding" element={<CDCOnboarding />} />
+                  <Route path="*" element={<CdcRoutes />} />
+                </Route>
+
+                <Route
+                  path="/cds/*"
+                  element={
+                    <ProtectedRoute role={['cdc_member', 'cdc_director']}>
+                      <MainLayout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route path="onboarding" element={<CDCOnboarding />} />
                   <Route path="*" element={<CdcRoutes />} />
                 </Route>
 
@@ -187,8 +245,8 @@ function App() {
                   <Route path="*" element={<DirectorRoutes />} />
                 </Route>
 
-                {/* ---------- HOD Routes ---------- */}
-                <Route
+                {/* [ON-HOLD] HOD Routes */}
+                {/* <Route
                   path="/hod/*"
                   element={
                     <ProtectedRoute role="hod">
@@ -197,9 +255,9 @@ function App() {
                   }
                 >
                   <Route path="*" element={<HodRoutes />} />
-                </Route>
+                </Route> */}
 
-                {/* ---------- Counselor Routes ---------- */}
+                {/* Counselor Routes */}
                 <Route
                   path="/counselor/*"
                   element={
@@ -211,8 +269,8 @@ function App() {
                   <Route path="*" element={<CounselorRoutes />} />
                 </Route>
 
-                {/* ---------- Parent Routes ---------- */}
-                <Route
+                {/* [ON-HOLD] Parent Routes */}
+                {/* <Route
                   path="/parent/*"
                   element={
                     <ProtectedRoute role="parent">
@@ -221,10 +279,10 @@ function App() {
                   }
                 >
                   <Route path="*" element={<ParentRoutes />} />
-                </Route>
+                </Route> */}
 
-                {/* ---------- Alumni Routes ---------- */}
-                <Route
+                {/* [ON-HOLD] Alumni Routes */}
+                {/* <Route
                   path="/alumni/*"
                   element={
                     <ProtectedRoute role="alumni">
@@ -233,9 +291,9 @@ function App() {
                   }
                 >
                   <Route path="*" element={<AlumniRoutes />} />
-                </Route>
+                </Route> */}
 
-                {/* ---------- 404 ---------- */}
+                {/* ---------- Fallback ---------- */}
                 <Route path="*" element={<NotFound />} />
               </Routes>
 
