@@ -6,7 +6,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Container,
   Divider,
   Grid,
   Stack,
@@ -117,13 +116,25 @@ const CompactRoleProfile = ({
     '';
 
   const email = resolvedProfile?.email || user?.email || 'No email available';
+  const collegeEmail = resolvedProfile?.collegeEmail || user?.collegeEmail || '';
   const title = resolvedProfile?.title || user?.title || 'Not set';
   const designation = resolvedProfile?.designation || user?.designation || 'Not set';
   const department = resolvedProfile?.department || resolvedProfile?.branch || user?.department || user?.branch || 'Not assigned';
   const phone = resolvedProfile?.phone || user?.phone || 'Not added';
+  const specialization = resolvedProfile?.specialization || user?.specialization || '';
+  const assignedStudentsCount = resolvedProfile?.assignedStudentsCount ?? user?.assignedStudentsCount;
+  const teamMembersCount = resolvedProfile?.teamMembersCount ?? user?.teamMembersCount;
   const onboardingStatus = String(resolvedProfile?.onboardingStatus || user?.onboardingStatus || 'active').replace(/_/g, ' ');
   const isActive = resolvedProfile?.isActive ?? user?.isActive ?? false;
   const isOnboardingComplete = resolvedProfile?.isOnboardingComplete ?? user?.isOnboardingComplete ?? false;
+  const normalizedRole = String(roleLabel || '').toLowerCase();
+  const hasDistinctCollegeEmail = collegeEmail && collegeEmail !== email;
+
+  const primaryMetric = Number.isFinite(Number(assignedStudentsCount))
+    ? { label: 'Assigned Students', value: String(assignedStudentsCount), icon: PersonIcon }
+    : Number.isFinite(Number(teamMembersCount))
+      ? { label: 'Team Members', value: String(teamMembersCount), icon: WorkIcon }
+      : null;
 
   const topStats = [
     { label: 'Status', value: isActive ? 'Active' : 'Pending', icon: EventAvailableIcon },
@@ -131,9 +142,46 @@ const CompactRoleProfile = ({
     { label: 'Role', value: roleLabel, icon: PersonIcon },
   ];
 
+  if (primaryMetric) {
+    topStats.push(primaryMetric);
+  }
+
+  const identityRows = (() => {
+    if (normalizedRole === 'counselor') {
+      return [
+        { icon: BadgeIcon, label: 'Title', value: title },
+        { icon: WorkIcon, label: 'Branch / Department', value: department },
+        { icon: PersonIcon, label: 'Designation', value: designation },
+        { icon: PhoneIcon, label: 'Phone', value: phone },
+      ];
+    }
+
+    return [
+      { icon: BadgeIcon, label: 'Title', value: title },
+      { icon: WorkIcon, label: 'Department / Team', value: department },
+      { icon: PersonIcon, label: 'Designation', value: designation },
+      { icon: PhoneIcon, label: 'Phone', value: phone },
+    ];
+  })();
+
+  const snapshotRows = (() => {
+    if (normalizedRole === 'counselor') {
+      const counselorRows = [];
+      if (collegeEmail && collegeEmail !== email) {
+        counselorRows.push({ icon: EmailIcon, label: 'College Email', value: collegeEmail });
+      }
+      if (specialization) {
+        counselorRows.push({ icon: BadgeIcon, label: 'Specialization', value: specialization });
+      }
+      return counselorRows;
+    }
+
+    return [];
+  })();
+
   return (
     <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="lg" sx={{ py: { xs: 2, md: 3 } }}>
+      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: { xs: 2, md: 3 }, py: { xs: 2, md: 3 } }}>
         <Box sx={{ ...heroSectionStyle(theme), mb: 3 }}>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={2.5} alignItems={{ xs: 'flex-start', md: 'center' }}>
             <Avatar
@@ -162,7 +210,9 @@ const CompactRoleProfile = ({
               <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', rowGap: 1 }}>
                 <Chip label={roleLabel} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff', fontWeight: 700 }} />
                 <Chip label={onboardingStatus} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.12)', color: '#fff', fontWeight: 700 }} />
-                <Chip label={department} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.12)', color: '#fff', fontWeight: 700 }} />
+                {primaryMetric && (
+                  <Chip label={`${primaryMetric.value} ${primaryMetric.label.toLowerCase()}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.12)', color: '#fff', fontWeight: 700 }} />
+                )}
               </Stack>
             </Box>
           </Stack>
@@ -184,15 +234,13 @@ const CompactRoleProfile = ({
                       Identity
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      Your profile identity and access snapshot.
+                      Core role-specific identity fields.
                     </Typography>
                   </Box>
                   <Divider />
-                  <InfoRow icon={BadgeIcon} label="Title" value={title} />
-                  <InfoRow icon={WorkIcon} label="Department / Team" value={department} />
-                  <InfoRow icon={EmailIcon} label="Email" value={email} />
-                  <InfoRow icon={PhoneIcon} label="Phone" value={phone} />
-                  <InfoRow icon={PersonIcon} label="Designation" value={designation} />
+                  {identityRows.map((item) => (
+                    <InfoRow key={item.label} icon={item.icon} label={item.label} value={item.value} />
+                  ))}
                 </Stack>
               </CardContent>
             </Card>
@@ -207,46 +255,10 @@ const CompactRoleProfile = ({
                   </Grid>
                 ))}
               </Grid>
-
-              <Card elevation={0} sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme) }}>
-                <CardContent sx={{ p: 3 }}>
-                  <Stack spacing={2.5}>
-                    <Box>
-                      <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                        Access Snapshot
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Compact overview of your account and onboarding state.
-                      </Typography>
-                    </Box>
-                    <Divider />
-                    <Grid container spacing={2.5}>
-                      <Grid item xs={12} sm={6}>
-                        <InfoRow icon={PersonIcon} label="Display Name" value={displayName} />
-                      </Grid>
-                      <Grid item xs={12} sm={6}>
-                        <InfoRow icon={EmailIcon} label="Login Email" value={email} />
-                      </Grid>
-                      <Grid item xs={12} sm={6}>
-                        <InfoRow icon={WorkIcon} label="Department / Team" value={department} />
-                      </Grid>
-                      <Grid item xs={12} sm={6}>
-                        <InfoRow icon={BadgeIcon} label="Designation" value={designation} />
-                      </Grid>
-                      <Grid item xs={12} sm={6}>
-                        <InfoRow icon={VerifiedUserIcon} label="Onboarding" value={onboardingStatus} />
-                      </Grid>
-                      <Grid item xs={12} sm={6}>
-                        <InfoRow icon={PhoneIcon} label="Phone" value={phone} />
-                      </Grid>
-                    </Grid>
-                  </Stack>
-                </CardContent>
-              </Card>
             </Stack>
           </Grid>
         </Grid>
-      </Container>
+      </Box>
     </Box>
   );
 };

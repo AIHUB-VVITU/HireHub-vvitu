@@ -39,30 +39,46 @@ export const documentService = {
     });
   },
 
-  downloadDocument: async (docId) => {
-    // Check all possible unified storage locations for the token
+  downloadDocument: async (docId, options = {}) => {
+    // options.raw: if true, return the raw fetch Response so callers can call .blob()
+    // default behavior (raw=false) preserves previous behavior: trigger browser download via link
+    const { raw = false } = options;
+
     const token = sessionStorage.getItem("access_token") || 
                   localStorage.getItem('token') || 
                   localStorage.getItem('access_token');
-    
+
     if (!token) {
       console.error("No authentication token found for download. Redirecting to login...");
       return { success: false, error: "Authentication required" };
     }
 
     const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    
-    // Direct URL with token for automatic browser download behavior
-    const downloadUrl = `${baseUrl}/api/student/documents/${docId}/download?token=${token}`;
-    
-    // Create an invisible link and trigger it
+    const endpoint = `${baseUrl}/api/student/documents/${docId}/download`;
+
+    if (raw) {
+      const res = await fetch(endpoint, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      if (!res.ok) {
+        throw new Error('Failed to fetch document');
+      }
+
+      return res;
+    }
+
+    // Default: trigger browser download via a link with token query param
+    const downloadUrl = `${endpoint}?token=${token}`;
     const link = document.createElement('a');
     link.href = downloadUrl;
     link.setAttribute('download', ''); // Triggers browser download dialog
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    
+
     return { success: true, url: downloadUrl };
   },
 

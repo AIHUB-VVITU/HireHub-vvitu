@@ -75,8 +75,9 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-            gap: 2,
+            // Increased the minimum column width from 160px to 220px to prevent input collisions
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 2.5, // Slightly increased gap for clearer spacing benchmarks
             alignItems: 'center',
           }}
         >
@@ -92,8 +93,9 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
             />
           </Box>
 
+          {/* Individual form inputs will now comfortably occupy a minimum of 220px without overlaps */}
           <Box sx={{ display: 'flex' }}>
-            <FormControl fullWidth size="medium" sx={{ minWidth: 160, width: '100%' }}>
+            <FormControl fullWidth size="medium">
               <InputLabel>Application Status</InputLabel>
               <Select
                 value={filters.applicationStatus || 'all'}
@@ -109,7 +111,7 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
           </Box>
 
           <Box sx={{ display: 'flex' }}>
-            <FormControl fullWidth size="medium" sx={{ minWidth: 140, width: '100%' }}>
+            <FormControl fullWidth size="medium">
               <InputLabel>Posted Date</InputLabel>
               <Select
                 value={filters.datePosted || 'all'}
@@ -171,7 +173,7 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
           )}
 
           <Box sx={{ display: 'flex' }}>
-            <FormControl fullWidth size="medium" sx={{ minWidth: 120, width: '100%' }}>
+            <FormControl fullWidth size="medium">
               <InputLabel>Branch</InputLabel>
               <Select
                 value={filters.branch}
@@ -187,7 +189,7 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
           </Box>
 
           <Box sx={{ display: 'flex' }}>
-            <FormControl fullWidth size="medium" sx={{ minWidth: 120, width: '100%' }}>
+            <FormControl fullWidth size="medium">
               <InputLabel>Drive Type</InputLabel>
               <Select
                 value={filters.driveType || 'All'}
@@ -224,13 +226,14 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
             />
           </Box>
 
-          <Box sx={{ gridColumn: { xs: '1 / -1', md: 'span 2' } }}>
+          {/* Forces the CTC Range selector to take up 2 standard grid columns instead of squishing */}
+          <Box sx={{ gridColumn: { xs: '1 / -1', md: 'span 2' }, mt: 1 }}>
             <Box sx={{ px: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.secondary' }}>
                   CTC Range
                 </Typography>
-                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
                   ₹{filters.minCtc}L - {filters.maxCtc < 50 ? `₹${filters.maxCtc}L` : '₹50L+'}
                 </Typography>
               </Box>
@@ -255,8 +258,9 @@ const DriveFilters = ({ filters, onFilterChange, onClearFilters, locations: prop
             </Box>
           </Box>
 
-          <Box sx={{ display: 'flex', justifyContent: { xs: 'flex-start', md: 'flex-end' } }}>
-            <Stack direction="row" spacing={2}>
+          {/* Alignment wrapper for the remaining filtering options */}
+          <Box sx={{ gridColumn: { xs: '1 / -1', md: 'span 2' }, display: 'flex', alignItems: 'center', height: '100%', pt: 2 }}>
+            <Stack direction="row" spacing={3}>
               <FormControlLabel
                 control={
                   <Checkbox

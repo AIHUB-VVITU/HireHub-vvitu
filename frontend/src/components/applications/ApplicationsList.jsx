@@ -715,14 +715,6 @@ const ApplicationsList = ({
                     </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 600, fontSize: '0.9rem' }}>{roleName}</Typography>
                   </Box>
-                  {!isParentMode && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                      <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
-                        Applicant:
-                      </Typography>
-                      <Chip size="small" label={applicantLabel} color="primary" variant="outlined" sx={{ height: 22 }} />
-                    </Box>
-                  )}
                   <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.8 }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
                       Criteria:
@@ -1068,22 +1060,38 @@ const ApplicationsList = ({
                               </TableCell>
                             </TableRow>
                           ) : (
-                            roundRows.map((row) => (
-                              <TableRow key={`${app.id}-${selectedRound}-${row.sNo}`} hover>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.sNo}</TableCell>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.regdNo}</TableCell>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.name}</TableCell>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.branch}</TableCell>
-                                <TableCell>
-                                  <Chip
-                                    size="small"
-                                    label={getRoundStatusLabel(row.status)}
-                                    color={row.status === 'Selected' ? 'success' : row.status === 'Rejected' ? 'error' : row.status === 'Appeared' ? 'primary' : 'default'}
-                                    variant={row.status === 'Not Applied' || row.status === 'Withdrawn' ? 'outlined' : 'filled'}
-                                  />
-                                </TableCell>
-                              </TableRow>
-                            ))
+                            <>
+                              {roundRows.map((row) => {
+                              const regdNoDisplay = row.regdNo || row.regNo || row.registrationNo || 'N/A';
+                              const nameDisplay = row.name || row.studentName || 'Unknown Student';
+                              const branchDisplay = row.branch || row.department || 'N/A';
+                              if (!row.name || !row.branch) {
+                                // Helpful debug: backend sometimes returns minimal data in round payloads
+                                // Keep this lightweight and only log in development
+                                if (process.env.NODE_ENV === 'development') {
+                                  // eslint-disable-next-line no-console
+                                  console.debug('Round row missing fields', { appId: app.id, driveId: app.driveId, row });
+                                }
+                              }
+
+                              return (
+                                <TableRow key={`${app.id}-${selectedRound}-${row.sNo}`} hover>
+                                  <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.sNo}</TableCell>
+                                  <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{regdNoDisplay}</TableCell>
+                                  <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{nameDisplay}</TableCell>
+                                  <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{branchDisplay}</TableCell>
+                                  <TableCell>
+                                    <Chip
+                                      size="small"
+                                      label={getRoundStatusLabel(row.status)}
+                                      color={row.status === 'Selected' ? 'success' : row.status === 'Rejected' ? 'error' : row.status === 'Appeared' ? 'primary' : 'default'}
+                                      variant={row.status === 'Not Applied' || row.status === 'Withdrawn' ? 'outlined' : 'filled'}
+                                    />
+                                  </TableCell>
+                                </TableRow>
+                              );
+                              })}
+                            </>
                           )}
                         </TableBody>
                       </Table>

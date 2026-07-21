@@ -132,16 +132,24 @@ def get_pending_meetings(current_user: dict = Depends(require_cdc_director)):
 
 @router.get("/unread-count")
 def get_unread_meeting_count(current_user: dict = Depends(get_current_user)):
-    if current_user.get("role") != "student":
+    # Allow students and counselors to get unread count
+    if current_user.get("role") not in ["student", "counselor"]:
         return {"success": True, "count": 0}
 
     approved_ids = [doc["_id"] for doc in meetings.find({"status": "Approved"}, {"_id": 1})]
     if not approved_ids:
         return {"success": True, "count": 0}
 
+    user_email = current_user["email"]
+    # Check both old 'studentEmail' and new 'userEmail' fields for backward compatibility
     read_ids = {
         doc.get("meetingId")
-        for doc in meeting_reads.find({"studentEmail": current_user["email"]}, {"meetingId": 1})
+        for doc in meeting_reads.find({
+            "$or": [
+                {"studentEmail": user_email},
+                {"userEmail": user_email}
+            ]
+        }, {"meetingId": 1})
         if doc.get("meetingId")
     }
     unread_count = sum(1 for meeting_id in approved_ids if str(meeting_id) not in read_ids)
@@ -318,17 +326,19 @@ def reject_meeting(meeting_id: str, decision: MeetingDecision, current_user: dic
 
 @router.post("/{meeting_id}/read")
 def mark_meeting_read(meeting_id: str, current_user: dict = Depends(get_current_user)):
-    if current_user.get("role") != "student":
-        raise HTTPException(status_code=403, detail="Student access required")
-
+    # Allow both students and counselors/other roles to mark meetings as read
+    user_email = current_user.get("email")
+    user_role = current_user.get("role")
+    
     meeting_obj_id = _to_id(meeting_id)
     meeting = meetings.find_one({"_id": meeting_obj_id, "status": "Approved"})
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found or not approved")
 
+    # Store with generic email field for any role
     meeting_reads.update_one(
-        {"meetingId": str(meeting_obj_id), "studentEmail": current_user["email"]},
-        {"$set": {"meetingId": str(meeting_obj_id), "studentEmail": current_user["email"], "readAt": _now()}},
+        {"meetingId": str(meeting_obj_id), "userEmail": user_email},
+        {"$set": {"meetingId": str(meeting_obj_id), "userEmail": user_email, "userRole": user_role, "readAt": _now()}},
         upsert=True,
     )
     return {"success": True, "message": "Meeting marked as read"}

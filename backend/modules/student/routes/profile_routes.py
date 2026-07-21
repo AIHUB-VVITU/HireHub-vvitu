@@ -255,9 +255,9 @@ def get_profile(user=Depends(student_auth)):
 
     if counselor_id:
       if ObjectId.is_valid(counselor_id):
-          counselor_user = users.find_one({"_id": ObjectId(counselor_id), "role": "counselor"}, {"_id": 1, "password": 0})
+          counselor_user = users.find_one({"_id": ObjectId(counselor_id), "role": "counselor"}, {"password": 0})
       elif "@" in counselor_id:
-          counselor_user = users.find_one({"email": {"$regex": f"^{re.escape(counselor_id)}$", "$options": "i"}, "role": "counselor"}, {"_id": 1, "password": 0})
+          counselor_user = users.find_one({"email": {"$regex": f"^{re.escape(counselor_id)}$", "$options": "i"}, "role": "counselor"}, {"password": 0})
 
     if counselor_user:
         counselor_details = {
@@ -273,6 +273,7 @@ def get_profile(user=Depends(student_auth)):
         }
 
     parent_details = None
+    profile_parent_details = profile.get("parentDetails") if isinstance(profile, dict) else None
     parent_user = users.find_one(
         {
             "role": "parent",
@@ -281,20 +282,29 @@ def get_profile(user=Depends(student_auth)):
                 {"studentEmail": email_regex} if email_regex else {"studentEmail": "__missing__"}
             ]
         },
-        {"_id": 1, "password": 0}
+        {"password": 0}  # Exclude only password, include all other fields
     )
 
-    if parent_user:
+    if profile_parent_details or parent_user:
         parent_details = {
-            "id": str(parent_user.get("_id")),
+            "id": str(
+                (profile_parent_details or {}).get("id")
+                or (parent_user.get("_id") if parent_user else "")
+                or ""
+            ) or None,
             "name": (
-                f"{parent_user.get('firstName', '')} {parent_user.get('lastName', '')}".strip()
-                or parent_user.get("name")
+                (profile_parent_details or {}).get("name")
+                or (
+                    f"{parent_user.get('firstName', '')} {parent_user.get('lastName', '')}".strip()
+                    if parent_user
+                    else ""
+                )
+                or (parent_user.get("name") if parent_user else "")
                 or ""
             ),
-            "email": parent_user.get("email"),
-            "phone": parent_user.get("phone"),
-            "relation": parent_user.get("relation")
+            "email": (profile_parent_details or {}).get("email") or (parent_user.get("email") if parent_user else None),
+            "phone": (profile_parent_details or {}).get("phone") or (parent_user.get("phone") if parent_user else None),
+            "relation": (profile_parent_details or {}).get("relation") or (parent_user.get("relation") if parent_user else None),
         }
 
     profile_data = {

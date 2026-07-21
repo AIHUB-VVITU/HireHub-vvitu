@@ -94,6 +94,37 @@ const baseTheme = createTheme({
     borderRadius: 8,
   },
   components: {
+    // Add these inside the `components: { ... }` object in darkTheme.js
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#1A1F2E',
+          backgroundImage: 'none',
+          border: '1px solid rgba(147, 197, 253, 0.14)',
+        },
+      },
+    },
+    MuiMenu: {
+      styleOverrides: {
+        paper: {
+          backgroundColor: '#1A1F2E',
+          backgroundImage: 'none',
+          border: '1px solid rgba(147, 197, 253, 0.14)',
+        },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          '& .MuiOutlinedInput-notchedOutline': {
+            borderColor: 'rgba(147, 197, 253, 0.16)',
+          },
+          '&:hover .MuiOutlinedInput-notchedOutline': {
+            borderColor: 'rgba(147, 197, 253, 0.4)',
+          },
+        },
+      },
+    },
     MuiCard: {
       styleOverrides: {
         root: {

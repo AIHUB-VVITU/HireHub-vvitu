@@ -387,6 +387,97 @@ def get_active_drives(user=Depends(get_current_user)):
 
 
 # ----------------------------------
+# GET ACTIVE DRIVES WITH STUDENT APPLICATION STATUS
+# ----------------------------------
+@router.get("/with-applications/status")
+def get_drives_with_application_status(user=Depends(get_current_user)):
+    """
+    Returns all active drives with the student's application status.
+    Includes student identification (roll number, name, email, branch).
+    """
+    try:
+        # Get student profile
+        student_email = user.get("email")
+        student_profile = profiles.find_one({"email": student_email})
+        
+        if not student_profile:
+            raise HTTPException(status_code=404, detail="Student profile not found")
+        
+        # Extract student info
+        student_info = {
+            "email": student_email,
+            "name": f"{student_profile.get('firstName', '')} {student_profile.get('lastName', '')}".strip(),
+            "rollNumber": student_profile.get("rollNumber") or student_profile.get("rollno", "N/A"),
+            "branch": student_profile.get("branch") or student_profile.get("department", "N/A"),
+            "batch": student_profile.get("batch", "N/A"),
+            "cgpa": student_profile.get("cgpa", "N/A")
+        }
+        
+        # Get active drives
+        active_drives = list(drives.find({
+            "$or": [
+                {"status": {"$in": ["active", "Active"]}},
+                {"status": {"$exists": False}},
+                {"status": None}
+            ],
+            "isExpired": {"$ne": True}
+        }))
+        
+        # Get student's applications
+        student_applications = list(applications.find({
+            "email": student_email
+        }, {"driveId": 1, "status": 1, "appliedAt": 1}))
+        
+        # Create a map of drive IDs to application status
+        application_map = {}
+        for app in student_applications:
+            drive_id = str(app.get("driveId"))
+            application_map[drive_id] = {
+                "status": app.get("status", "applied"),
+                "appliedAt": app.get("appliedAt")
+            }
+        
+        # Serialize drives with application status
+        result_drives = []
+        for drive in active_drives:
+            try:
+                serialized = serialize_drive(drive)
+                drive_id = str(drive["_id"])
+                
+                # Add application status
+                serialized["hasApplied"] = drive_id in application_map
+                if drive_id in application_map:
+                    serialized["applicationStatus"] = application_map[drive_id]["status"]
+                    serialized["appliedAt"] = application_map[drive_id]["appliedAt"]
+                else:
+                    serialized["applicationStatus"] = None
+                    serialized["appliedAt"] = None
+                
+                result_drives.append(serialized)
+            except Exception as e:
+                print(f"[ERROR] Failed to serialize drive with application status {drive.get('company', 'Unknown')}: {str(e)}")
+                import traceback
+                traceback.print_exc()
+                continue
+        
+        return {
+            "success": True,
+            "studentInfo": student_info,
+            "drivesCount": len(result_drives),
+            "appliedCount": len(application_map),
+            "drives": result_drives
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Failed to fetch drives with application status: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to fetch drives with application status: {str(e)}")
+
+
+# ----------------------------------
 # GET DRIVE BY ID OR CODE
 # ----------------------------------
 @router.get("/{drive_id}")
@@ -500,8 +591,11 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_co
     student_phone = "N/A"
     
     if student_profile:
-        student_name = student_profile.get("name", "Unknown Student")
-        roll_no = student_profile.get("rollno") or student_profile.get("rollNumber", "N/A")
+        first_name = student_profile.get("firstName", "").strip()
+        last_name = student_profile.get("lastName", "").strip()
+
+        student_name = f"{first_name} {last_name}".strip() or "Unknown Student"
+        roll_no = student_profile.get("rollNo") or student_profile.get("rollNumber", "N/A")
         student_branch = student_profile.get("branch", "N/A")
         student_cgpa = student_profile.get("cgpa", 0.0)
         student_phone = student_profile.get("phone") or student_profile.get("phoneNumber", "N/A")

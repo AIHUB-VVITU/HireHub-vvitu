@@ -70,6 +70,11 @@ export const authService = {
       method: 'GET',
     }),
 
+  getCounselorProfile: () =>
+    fetchClient('/api/counselor/auth/profile/me', {
+      method: 'GET',
+    }),
+
   getCdcOnboardingStatus: (role) => {
     const base = role === 'cdc_director' ? '/api/director/auth/onboarding/status' : '/api/cdc/auth/onboarding/status';
     return fetchClient(base, { method: 'GET' });

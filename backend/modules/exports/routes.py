@@ -537,6 +537,27 @@ def _get_dataset_payload(dataset_code: str, current_user: dict) -> dict:
     rows = dataset["builder"](current_user)
     columns = list(rows[0].keys()) if rows else []
 
+    # For student_my_applications, separate user metadata from data columns
+    user_metadata = None
+    data_columns = columns
+    if dataset_code == "student_my_applications" and rows:
+        user_metadata = {
+            "studentName": rows[0].get("studentName"),
+            "studentEmail": rows[0].get("studentEmail"),
+            "studentRollNumber": rows[0].get("studentRollNumber"),
+            "studentBranch": rows[0].get("studentBranch"),
+            "studentBatch": rows[0].get("studentBatch"),
+            "studentCgpa": rows[0].get("studentCgpa"),
+        }
+        # Data columns exclude student metadata (since it's in header)
+        data_columns = [
+            col for col in columns 
+            if col not in [
+                "dataset", "studentName", "studentEmail", "studentRollNumber",
+                "studentBranch", "studentBatch", "studentCgpa", "exportGeneratedAt"
+            ]
+        ]
+
     return {
         "success": True,
         "role": role,
@@ -547,6 +568,8 @@ def _get_dataset_payload(dataset_code: str, current_user: dict) -> dict:
         "rowCount": len(rows),
         "columns": columns,
         "rows": rows,
+        "userMetadata": user_metadata,
+        "dataColumns": data_columns,
     }
 
 

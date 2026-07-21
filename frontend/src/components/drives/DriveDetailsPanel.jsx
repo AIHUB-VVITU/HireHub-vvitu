@@ -20,19 +20,27 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
 
+  // Helper updated for Task #5 to catch "All Genders" variants
   const formatGenderEligibility = (genderEligibility) => {
     if (Array.isArray(genderEligibility)) {
-      return genderEligibility.length > 0 ? genderEligibility.join(', ') : 'All Genders';
+      if (genderEligibility.length === 0) return 'M, F & T';
+      
+      const joined = genderEligibility.join(', ').toLowerCase();
+      if (joined.includes('all') || (joined.includes('male') && joined.includes('female'))) {
+        return 'M, F & T';
+      }
+      return genderEligibility.join(', ');
     }
 
-    const normalized = String(genderEligibility || '').trim();
-    if (!normalized || normalized.toLowerCase() === 'all') {
-      return 'All Genders';
+    const normalized = String(genderEligibility || '').trim().toLowerCase();
+    if (!normalized || normalized === 'all' || normalized === 'all genders' || normalized === 'any') {
+      return 'M, F & T';
     }
 
-    return normalized;
+    return genderEligibility;
   };
 
+  // Declared exactly once to fix the duplicate identifier error
   const driveTypeLabel = drive.driveCategory || drive.driveType || '—';
   const genderLabel = formatGenderEligibility(drive.eligibilityCriteria?.genderEligibility);
 
