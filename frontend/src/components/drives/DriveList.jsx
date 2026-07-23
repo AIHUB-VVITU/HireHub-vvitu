@@ -113,7 +113,7 @@ const DriveList = ({ drives, appliedDrives, applications = [], isLoading, filter
 
   return (
     <Box>
-      {/* Controls */}
+            {/* Controls - Optimized for Task #4 */}
       <Box sx={{ 
         display: 'flex', 
         justifyContent: 'space-between', 
@@ -122,24 +122,37 @@ const DriveList = ({ drives, appliedDrives, applications = [], isLoading, filter
         flexWrap: 'wrap',
         gap: 2
       }}>
-        <Typography variant="body1" color="text.secondary">
-          Showing {startIndex + 1}-{Math.min(startIndex + itemsPerPage, drives.length)} of {drives.length} drives
+        <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.secondary' }}>
+          Showing {startIndex + 1} - {Math.min(startIndex + itemsPerPage, drives.length)} of {drives.length} drives
         </Typography>
 
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+        <Box 
+          sx={{ 
+            display: 'flex', 
+            gap: 1.5, 
+            alignItems: 'center',
+            // Enforces that buttons, select popovers, and view toggles share the exact same height metric
+            '& > *': { height: '36px' } 
+          }}
+        >
           {onToggleFilters && (
             <Button
               variant={showFilters ? 'contained' : 'outlined'}
               size="small"
               startIcon={<FilterList />}
               onClick={onToggleFilters}
-              sx={{ textTransform: 'none', fontWeight: 600 }}
+              sx={{ 
+                textTransform: 'none', 
+                fontWeight: 600,
+                borderRadius: 2,
+                px: 2
+              }}
             >
               Filters
             </Button>
           )}
 
-          {/* Advanced Sort - Synced with Filters */}
+          {/* Advanced Sort Button - Ordered right alongside filter toggle */}
           {filters && onFilterChange && (
             <AdvancedSortPopover
               currentSort={filters.sortBy || 'deadline'}
@@ -147,9 +160,23 @@ const DriveList = ({ drives, appliedDrives, applications = [], isLoading, filter
             />
           )}
 
-          <Tooltip title="Card View">
-            <ViewList color="action" />
-          </Tooltip>
+          {/* Neatly aligned list/card layout view block wrapper */}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 2,
+              px: 1,
+              bgcolor: 'background.paper',
+            }}
+          >
+            <Tooltip title="List View">
+              <ViewList fontSize="small" color="primary" />
+            </Tooltip>
+          </Box>
         </Box>
       </Box>
 

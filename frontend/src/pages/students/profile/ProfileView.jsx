@@ -94,8 +94,10 @@ const normalizeList = (value) => {
 const ContactCard = ({ icon: Icon, title, subtitle, details, theme }) => {
   if (!details) return null;
 
-  const hasPrimary = details?.name || details?.email || details?.phone;
+  const hasPrimary = details?.name || details?.email || details?.phone || details?.relation || details?.relationship || details?.department || details?.guardianName || details?.guardianEmail;
   if (!hasPrimary) return null;
+
+  const displayName = details?.name || details?.guardianName || details?.relation || details?.relationship || 'Mapped contact';
 
   return (
     <Paper
@@ -123,11 +125,11 @@ const ContactCard = ({ icon: Icon, title, subtitle, details, theme }) => {
         </Box>
       </Stack>
       <Divider sx={{ mb: 1.25 }} />
-      <InfoRow icon={Person} label="Name" value={details?.name} />
-      <InfoRow icon={Email} label="Email" value={details?.email} />
-      <InfoRow icon={Phone} label="Phone" value={details?.phone} />
+      <InfoRow icon={Person} label={details?.name ? 'Name' : 'Contact'} value={displayName} />
+      <InfoRow icon={Email} label="Email" value={details?.email || details?.guardianEmail} />
+      <InfoRow icon={Phone} label="Phone" value={details?.phone || details?.guardianPhone} />
       <InfoRow icon={School} label="Department" value={details?.department} />
-      <InfoRow icon={School} label="Relation" value={details?.relation} />
+      <InfoRow icon={School} label="Relation" value={details?.relation || details?.relationship || details?.guardianRelation} />
     </Paper>
   );
 };
@@ -275,7 +277,7 @@ const ProfileView = () => {
     previewWindow.document.close();
 
     try {
-      const response = await documentService.downloadDocument(docId);
+      const response = await documentService.downloadDocument(docId, { raw: true });
       const blob = await response.blob();
       const blobUrl = window.URL.createObjectURL(blob);
 
@@ -607,7 +609,7 @@ const ProfileView = () => {
 
   const hasParentDetails = Boolean(
     student?.parentDetails &&
-    (student.parentDetails.name || student.parentDetails.email || student.parentDetails.phone)
+    (student.parentDetails.name || student.parentDetails.email || student.parentDetails.phone || student.parentDetails.relation || student.parentDetails.relationship || student.parentDetails.department || student.parentDetails.guardianName || student.parentDetails.guardianEmail)
   );
 
   return (
@@ -959,8 +961,8 @@ const ProfileView = () => {
                 <Grid size={{ xs: 12, md: hasCounselorDetails ? 6 : 12 }}>
                   <ContactCard
                     icon={FamilyRestroom}
-                    title="Linked Parent"
-                    subtitle="Mapped from your account relationship"
+                    title="Parent / Guardian"
+                    subtitle="Mapped from your profile"
                     details={student?.parentDetails}
                     theme={theme}
                   />

@@ -1807,7 +1807,7 @@ const ApplicationDetail = () => {
     if (!selectedDoc) return;
     
     try {
-      const res = await documentService.downloadDocument(selectedDoc.id || selectedDoc._id);
+      const res = await documentService.downloadDocument(selectedDoc.id || selectedDoc._id, { raw: true });
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = window.document.createElement('a');

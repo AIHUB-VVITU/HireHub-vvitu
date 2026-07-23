@@ -730,7 +730,7 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
     </Box>
   );
 
-  return (
+return (
     <Box
       component="nav"
       sx={{ 
@@ -755,8 +755,7 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
             overflowY: 'auto',
             overflowX: 'hidden',
             top: 64,
-            height: 'calc(100vh - 64px - 56px)',
-            // bgcolor: (theme) => theme.palette.mode === 'dark' ? '#1A1F2E' : '#FFFFFF',
+            height: 'calc(100vh - 64px)', // Fixed: Changed to fill vertical space cleanly
             bgcolor: (theme) => theme.palette.mode === 'dark' ? '#1A1F2E !important' : '#FFFFFF !important',
             opacity: 1
           }
@@ -772,12 +771,12 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
           display: { xs: 'none', sm: 'block' },
           '& .MuiDrawer-paper': {
             boxSizing: 'border-box',
-            width: collapsed ? COLLAPSED_WIDTH : drawerWidth,
+            width: collapsed ? `${COLLAPSED_WIDTH}px` : `${drawerWidth}px`,
             overflowY: 'auto',
             overflowX: 'hidden',
             position: 'fixed',
             top: 64,
-            height: 'calc(100vh - 64px - 56px)', 
+            height: 'calc(180vh)',
             bgcolor: (theme) => theme.palette.mode === 'dark' ? '#1A1F2E !important' : '#FFFFFF !important',
             borderRight: (theme) => theme.palette.mode === 'dark' 
               ? '1px solid rgba(96, 165, 250, 0.1)' 

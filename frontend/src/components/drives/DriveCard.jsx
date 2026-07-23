@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Badge, Link } from '@mui/material';
 import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { formatDate, formatDateShort } from '../../utils/dateFormatter';
 import { BRANCHES } from '../../utils/constants';
 import { checkEligibility } from '../../utils/eligibilityChecker';
@@ -18,6 +19,8 @@ import autoTable from 'jspdf-autotable';
 import ExcelJS from 'exceljs';
 
 const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'grid', isExpanded = false, onToggle }) => {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [liveViewedCount, setLiveViewedCount] = useState(null);
@@ -113,7 +116,6 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState('pdf');
   const [isExporting, setIsExporting] = useState(false);
-  const queryClient = useQueryClient();
 
   // Fetch student profile once; React Query will cache across cards
   const { data: profile } = useQuery({
@@ -492,21 +494,23 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
   // Application mutation - Fixed to use correct endpoint
   const applyMutation = useMutation({
     mutationFn: ({ driveId, ...applicationData }) => driveService.applyToDrive(driveId, applicationData),
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       toast.success('Application submitted successfully!');
       setApplyModalOpen(false);
 
-      // Invalidate queries first
-      queryClient.invalidateQueries(['myApplications']);
-      queryClient.invalidateQueries(['drives']);
-      queryClient.invalidateQueries(['eligible-students', drive.id]);
+      // Refetch queries immediately to ensure fresh data BEFORE redirect
+      const driveId = data?.driveId || drive?.id;
+      
+      // Use Promise.all to wait for all refetches to complete
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: ['myApplications'] }),
+        queryClient.refetchQueries({ queryKey: ['applicationStats'] }),
+        queryClient.refetchQueries({ queryKey: ['drives'] }),
+      ]);
 
-      // Redirect to application detail page if ID is returned
-      // Redirect to My Applications and auto-open the matching drive card
-      if (data?.driveId || drive?.id) {
-        setTimeout(() => {
-          window.location.href = `/student/applications?openDrive=${data?.driveId || drive.id}`;
-        }, 1000);
+      // Redirect to My Applications with drive param to auto-expand AFTER data is fetched
+      if (driveId) {
+        navigate(`/student/applications?openDrive=${driveId}`, { replace: true });
       }
     },
     onError: (error) => {
@@ -530,7 +534,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
   const handlePreviewResume = async (documentId) => {
     try {
-      const response = await documentService.downloadDocument(documentId);
+      const response = await documentService.downloadDocument(documentId, { raw: true });
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const previewWindow = window.open(url, '_blank', 'noopener,noreferrer');

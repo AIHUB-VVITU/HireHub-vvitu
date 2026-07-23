@@ -259,9 +259,11 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
       aria-describedby="apply-dialog-description"
     >
       <DialogTitle id="apply-dialog-title">
-        <Box>
-          <Typography variant="h6" component="div">Apply to {drive?.company}</Typography>
-          <Typography variant="body2" color="text.secondary">
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+          <Typography variant="h6" component="div" sx={{ fontWeight: 600 }}>
+            Apply to {drive?.company}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.4 }}>
             {roleLabel}
           </Typography>
         </Box>
@@ -284,19 +286,41 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
             return (
               <ListItem 
                 key={`doc-status-${doc.name}`}
-                sx={{ py: 1.5 }}
+                sx={{ 
+                  py: 1.5,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between'
+                }}
                 secondaryAction={
                   <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
-                    <Tooltip title={doc.hasProfileDoc ? 'Use reusable profile document' : 'No profile document found for this type'}>
-                      <Button
-                        variant={source === 'profile' ? 'contained' : 'outlined'}
-                        size="small"
-                        onClick={() => setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'profile' }))}
-                        disabled={!doc.hasProfileDoc}
-                        sx={{ textTransform: 'none' }}
-                      >
-                        Use Profile
-                      </Button>
+                    <Tooltip 
+                      title={doc.hasProfileDoc ? 'Use reusable profile document' : 'No profile document found for this type'}
+                      disableInteractive={!doc.hasProfileDoc}
+                      slotProps={{
+                        popper: {
+                          modifiers: [
+                            {
+                              name: 'offset',
+                              options: {
+                                offset: [0, -8],
+                              },
+                            },
+                          ],
+                        },
+                      }}
+                    >
+                      <span>
+                        <Button
+                          variant={source === 'profile' ? 'contained' : 'outlined'}
+                          size="small"
+                          onClick={() => setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'profile' }))}
+                          disabled={!doc.hasProfileDoc}
+                          sx={{ textTransform: 'none' }}
+                        >
+                          Use Profile
+                        </Button>
+                      </span>
                     </Tooltip>
 
                     <input
@@ -342,6 +366,17 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
                   secondary={source && currentDoc
                     ? `${source === 'profile' ? 'Using profile document' : 'Using drive-specific document'}${isVerified ? ' (Verified)' : ' (Pending Verification)'}`
                     : 'Choose Profile or upload Drive-specific document'}
+                  sx={{
+                    '& .MuiListItemText-primary': {
+                      fontWeight: 500,
+                      color: 'text.primary'
+                    },
+                    '& .MuiListItemText-secondary': {
+                      color: 'text.secondary',
+                      fontSize: '0.875rem',
+                      lineHeight: 1.4
+                    }
+                  }}
                 />
               </ListItem>
             );
@@ -350,14 +385,15 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
 
         <Divider sx={{ my: 2 }} />
 
-        <ListItem sx={{ px: 0 }}>
+        <ListItem sx={{ px: 0, alignItems: 'flex-start' }}>
           <Checkbox
             checked={agreedToTerms}
             onChange={(e) => setAgreedToTerms(e.target.checked)}
+            sx={{ mt: 0.5 }}
           />
           <ListItemText
             primary={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
                 <span>I agree to the </span>
                 <Link
                   component="button"
@@ -373,6 +409,17 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
               </Box>
             }
             secondary="I confirm that all information is correct."
+            sx={{
+              '& .MuiListItemText-primary': {
+                lineHeight: 1.5,
+                display: 'flex',
+                alignItems: 'center'
+              },
+              '& .MuiListItemText-secondary': {
+                mt: 0.5,
+                lineHeight: 1.4
+              }
+            }}
           />
         </ListItem>
       </DialogContent>

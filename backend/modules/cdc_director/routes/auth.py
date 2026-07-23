@@ -184,6 +184,11 @@ def get_current_director(current_user: dict = Depends(require_cdc_director)):
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Director not found"
         )
+
+    team_members_count = users.count_documents({
+        "role": {"$in": ["cdc_member", "cdc_director"]},
+        "department": director.get("department", get_cdc_onboarding_team_name()),
+    })
     
     return DirectorResponse(
         id=str(director["_id"]),
@@ -196,6 +201,7 @@ def get_current_director(current_user: dict = Depends(require_cdc_director)):
         onboardingStatus=director.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
         isOnboardingComplete=bool(director.get("isOnboardingComplete", False)),
         isActive=bool(director.get("isActive", False)),
+        teamMembersCount=team_members_count,
         createdAt=director.get("createdAt", datetime.utcnow())
     )
 
@@ -220,6 +226,11 @@ def get_onboarding_status(current_user: dict = Depends(require_cdc_director)):
     if not director:
         raise HTTPException(status_code=404, detail="Director not found")
 
+    team_members_count = users.count_documents({
+        "role": {"$in": ["cdc_member", "cdc_director"]},
+        "department": director.get("department", get_cdc_onboarding_team_name()),
+    })
+
     return {
         "success": True,
         "email": director.get("email"),
@@ -232,6 +243,7 @@ def get_onboarding_status(current_user: dict = Depends(require_cdc_director)):
         "onboardingStatus": director.get("onboardingStatus", CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"]),
         "isOnboardingComplete": bool(director.get("isOnboardingComplete", False)),
         "isActive": bool(director.get("isActive", False)),
+        "teamMembersCount": team_members_count,
     }
 
 

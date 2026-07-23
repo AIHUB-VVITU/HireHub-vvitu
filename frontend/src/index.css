@@ -184,3 +184,27 @@ body {
 a {
   text-decoration: none;
 }
+
+
+/* =====================================================
+   AUTOMATIC 75% ZOOM EQUIVALENT (TASK #3) - FIXED
+   ===================================================== */
+#root {
+  /* Clean native-level layout scaling */
+  zoom: 0.75; 
+  
+  /* Fallback for browsers that prefer standard transforms */
+  @supports not (zoom: 0.75) {
+    width: 100%;
+    height: 100%;
+    transform: scale(0.75);
+    transform-origin: top left;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100vh;
+}

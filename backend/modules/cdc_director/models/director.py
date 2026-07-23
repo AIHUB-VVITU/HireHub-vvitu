@@ -35,6 +35,7 @@ class DirectorResponse(BaseModel):
     onboardingStatus: Optional[str] = None
     isOnboardingComplete: Optional[bool] = None
     isActive: Optional[bool] = None
+    teamMembersCount: Optional[int] = None
     createdAt: datetime
     
     class Config:

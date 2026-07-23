@@ -20,7 +20,7 @@ const DocumentPreview = ({ open, onClose, document }) => {
 
     const loadFile = async () => {
       try {
-        const res = await documentService.downloadDocument(document.id);
+        const res = await documentService.downloadDocument(document.id, { raw: true });
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         setFileUrl(url);
@@ -45,7 +45,7 @@ const DocumentPreview = ({ open, onClose, document }) => {
   const isPdf = document.type?.includes('pdf');
 
   const handleDownload = async () => {
-    const res = await documentService.downloadDocument(document.id);
+    const res = await documentService.downloadDocument(document.id, { raw: true });
     const blob = await res.blob();
 
     const url = URL.createObjectURL(blob);

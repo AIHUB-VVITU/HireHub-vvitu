@@ -215,7 +215,7 @@ const DocumentLibrary = () => {
 
   const handleDownload = async (document) => {
     try {
-      const res = await documentService.downloadDocument(document.id);
+      const res = await documentService.downloadDocument(document.id, { raw: true });
       const blob = await res.blob();
 
       const url = window.URL.createObjectURL(blob);

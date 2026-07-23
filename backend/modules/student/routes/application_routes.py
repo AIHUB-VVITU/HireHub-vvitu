@@ -416,12 +416,170 @@ async def update_application_resume(
 # GET ROUND-WISE APPLICATION RESULTS
 # Frontend: GET /applications/drive/{drive_id}/round-results
 # -----------------------------------------
+# @router.get("/drive/{drive_id}/round-results")
+# def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
+#     """
+#     Get round-wise application results for a specific drive.
+#     Shows which candidates progressed through each round of selection process.
+#     """
+#     # Validate ObjectId
+#     if not ObjectId.is_valid(drive_id):
+#         raise HTTPException(status_code=400, detail="Invalid drive ID")
+    
+#     # Get drive to fetch selection process
+#     drive = drives.find_one({"_id": ObjectId(drive_id)})
+#     if not drive:
+#         raise HTTPException(status_code=404, detail="Drive not found")
+    
+#     # Get all applications for this drive (all students)
+#     all_apps = list(applications.find({"driveId": drive_id}))
+    
+#     # Get selection process stages from drive
+#     selection_process = drive.get("selectionProcess", [])
+#     if isinstance(selection_process, str):
+#         selection_process = [
+#             stage.strip()
+#             for stage in selection_process.split("→")
+#             if stage.strip()
+#         ]
+#     if not selection_process:
+#         selection_process = ["Online Test", "Technical Interview", "HR Interview"]  # Default
+    
+#     def map_round_result(result: str, app_status: str) -> str:
+#         value = str(result or "").lower()
+#         status_value = normalize_status(app_status)
+
+#         if value == "selected":
+#             return "Selected"
+#         if value == "rejected":
+#             return "Rejected"
+#         if value == "withdrawn":
+#             return "Withdrawn"
+#         if value == "cleared":
+#             return "Cleared"
+#         if value == "appeared":
+#             return "Appeared"
+
+#         if status_value == "selected":
+#             return "Selected"
+#         if status_value == "rejected":
+#             return "Rejected"
+#         if status_value == "withdrawn":
+#             return "Withdrawn"
+#         return "Appeared"
+    
+#     current_student_email = str(payload.get("email", "")).lower()
+#     current_student_app = next(
+#         (app for app in all_apps if str(app.get("email", "")).lower() == current_student_email),
+#         None,
+#     )
+
+#     def get_completed_steps_from_status(status: str, total_rounds: int) -> int:
+#         value = normalize_status(status)
+#         if value in {"withdrawn"}:
+#             return 0
+#         if value in {"applied", "pending"}:
+#             return 1
+#         if value in {"shortlisted"}:
+#             return min(2, total_rounds)
+#         if value in {"interview", "interview_scheduled"}:
+#             return min(3, total_rounds)
+#         if value in {"selected", "rejected"}:
+#             return total_rounds
+#         return 1
+
+#     total_rounds = len(selection_process)
+
+#     # Build candidate lists for each round
+#     rounds_data = []
+#     for round_idx, stage_name in enumerate(selection_process):
+#         round_candidates = []
+#         current_student_info = {
+#             "isListed": False,
+#             "status": None,
+#             "reachedByOverallStatus": False,
+#         }
+
+#         if current_student_app:
+#             completed_steps = get_completed_steps_from_status(current_student_app.get("status"), total_rounds)
+#             current_student_info["reachedByOverallStatus"] = completed_steps > round_idx
+        
+#         for app in all_apps:
+#             app_status = app.get("status", "applied")
+#             round_progress = app.get("roundProgress") or []
+
+#             # Preferred source: explicit round progress written during seeding/status updates
+#             progress_for_round = next(
+#                 (entry for entry in round_progress if entry.get("roundIndex") == round_idx),
+#                 None,
+#             )
+
+#             if progress_for_round:
+#                 is_current_student = str(app.get("email", "")).lower() == current_student_email
+#                 mapped_status = map_round_result(progress_for_round.get("result"), app_status)
+#                 student = {
+#                     "sNo": len(round_candidates) + 1,
+#                     "regdNo": app.get("rollno", "N/A"),
+#                     "name": app.get("studentName", "Unknown"),
+#                     "branch": app.get("branch", "N/A"),
+#                     "status": mapped_status,
+#                     "email": app.get("email"),
+#                     "isCurrentStudent": is_current_student,
+#                 }
+#                 if is_current_student:
+#                     current_student_info["isListed"] = True
+#                     current_student_info["status"] = mapped_status
+#                 round_candidates.append(student)
+#                 continue
+
+#             # Fallback for legacy applications without roundProgress
+#             if round_idx == 0 and app_status not in {"withdrawn"}:
+#                 is_current_student = str(app.get("email", "")).lower() == current_student_email
+#                 mapped_status = map_round_result("appeared", app_status)
+#                 student = {
+#                     "sNo": len(round_candidates) + 1,
+#                     "regdNo": app.get("rollno", "N/A"),
+#                     "name": app.get("studentName", "Unknown"),
+#                     "branch": app.get("branch", "N/A"),
+#                     "status": mapped_status,
+#                     "email": app.get("email"),
+#                     "isCurrentStudent": is_current_student,
+#                 }
+#                 if is_current_student:
+#                     current_student_info["isListed"] = True
+#                     current_student_info["status"] = mapped_status
+#                 round_candidates.append(student)
+        
+#         rounds_data.append({
+#             "roundIndex": round_idx,
+#             "roundName": stage_name,
+#             "totalCandidates": len(round_candidates),
+#             "candidates": round_candidates,
+#             "currentStudent": current_student_info,
+#         })
+    
+#     return {
+#         "driveId": drive_id,
+#         "company": drive.get("company"),
+#         "position": drive.get("role"),
+#         "totalRounds": len(rounds_data),
+#         "rounds": rounds_data
+#     }
+
+# -----------------------------------------
+# GET ROUND-WISE APPLICATION RESULTS
+# Frontend: GET /applications/drive/{drive_id}/round-results
+# -----------------------------------------
 @router.get("/drive/{drive_id}/round-results")
 def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
     """
     Get round-wise application results for a specific drive.
     Shows which candidates progressed through each round of selection process.
     """
+    print("🚀🚀🚀 NEW VERSION IS RUNNING! 🚀🚀🚀")
+    print(f"🔍 DEBUG: get_round_wise_results called for drive: {drive_id}")
+    print(f"🔍 DEBUG: Current user: {payload.get('email')}")
+    
     # Validate ObjectId
     if not ObjectId.is_valid(drive_id):
         raise HTTPException(status_code=400, detail="Invalid drive ID")
@@ -431,8 +589,11 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
     if not drive:
         raise HTTPException(status_code=404, detail="Drive not found")
     
+    print(f"✅ Drive found: {drive.get('company')}")
+    
     # Get all applications for this drive (all students)
     all_apps = list(applications.find({"driveId": drive_id}))
+    print(f"📊 Found {len(all_apps)} applications")
     
     # Get selection process stages from drive
     selection_process = drive.get("selectionProcess", [])
@@ -444,6 +605,8 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
         ]
     if not selection_process:
         selection_process = ["Online Test", "Technical Interview", "HR Interview"]  # Default
+    
+    print(f"📋 Selection process: {selection_process}")
     
     def map_round_result(result: str, app_status: str) -> str:
         value = str(result or "").lower()
@@ -469,6 +632,8 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
         return "Appeared"
     
     current_student_email = str(payload.get("email", "")).lower()
+    print(f"👤 Current student: {current_student_email}")
+    
     current_student_app = next(
         (app for app in all_apps if str(app.get("email", "")).lower() == current_student_email),
         None,
@@ -493,6 +658,8 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
     # Build candidate lists for each round
     rounds_data = []
     for round_idx, stage_name in enumerate(selection_process):
+        print(f"\n🔍 Building round {round_idx + 1}: {stage_name}")
+        
         round_candidates = []
         current_student_info = {
             "isListed": False,
@@ -507,6 +674,19 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
         for app in all_apps:
             app_status = app.get("status", "applied")
             round_progress = app.get("roundProgress") or []
+            app_email = app.get("email")
+            
+            # ✅ FIX: Use application data directly with correct field names
+            regd_no = app.get("rollNo") or app.get("rollno") or "N/A"
+            name = app.get("studentName") or "Unknown"
+            branch = app.get("branch") or "N/A"
+            
+            print(f"  📝 App: {app_email}")
+            print(f"     rollNo: {app.get('rollNo')}")
+            print(f"     rollno: {app.get('rollno')}")
+            print(f"     studentName: {app.get('studentName')}")
+            print(f"     branch: {app.get('branch')}")
+            print(f"     regd_no: {regd_no}")
 
             # Preferred source: explicit round progress written during seeding/status updates
             progress_for_round = next(
@@ -515,17 +695,18 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
             )
 
             if progress_for_round:
-                is_current_student = str(app.get("email", "")).lower() == current_student_email
+                is_current_student = str(app_email or "").lower() == current_student_email
                 mapped_status = map_round_result(progress_for_round.get("result"), app_status)
                 student = {
                     "sNo": len(round_candidates) + 1,
-                    "regdNo": app.get("rollno", "N/A"),
-                    "name": app.get("studentName", "Unknown"),
-                    "branch": app.get("branch", "N/A"),
+                    "regdNo": regd_no,  # ✅ FIXED: Now uses app.get("rollNo")
+                    "name": name,
+                    "branch": branch,
                     "status": mapped_status,
-                    "email": app.get("email"),
+                    "email": app_email,
                     "isCurrentStudent": is_current_student,
                 }
+                print(f"     ✅ Student created: {student}")
                 if is_current_student:
                     current_student_info["isListed"] = True
                     current_student_info["status"] = mapped_status
@@ -534,17 +715,18 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
 
             # Fallback for legacy applications without roundProgress
             if round_idx == 0 and app_status not in {"withdrawn"}:
-                is_current_student = str(app.get("email", "")).lower() == current_student_email
+                is_current_student = str(app_email or "").lower() == current_student_email
                 mapped_status = map_round_result("appeared", app_status)
                 student = {
                     "sNo": len(round_candidates) + 1,
-                    "regdNo": app.get("rollno", "N/A"),
-                    "name": app.get("studentName", "Unknown"),
-                    "branch": app.get("branch", "N/A"),
+                    "regdNo": regd_no,  # ✅ FIXED: Now uses app.get("rollNo")
+                    "name": name,
+                    "branch": branch,
                     "status": mapped_status,
-                    "email": app.get("email"),
+                    "email": app_email,
                     "isCurrentStudent": is_current_student,
                 }
+                print(f"     ⚠️ Student created (fallback): {student}")
                 if is_current_student:
                     current_student_info["isListed"] = True
                     current_student_info["status"] = mapped_status
@@ -558,6 +740,8 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
             "currentStudent": current_student_info,
         })
     
+    print(f"\n✅ Returning {len(rounds_data)} rounds")
+    
     return {
         "driveId": drive_id,
         "company": drive.get("company"),
@@ -565,7 +749,6 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
         "totalRounds": len(rounds_data),
         "rounds": rounds_data
     }
-
 
 # -----------------------------------------
 # GET APPLICATION RESUME HISTORY

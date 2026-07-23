@@ -30,6 +30,9 @@ export const driveService = {
   // Add active drives fetcher for dashboard
   getActiveDrives: () => fetchClient('/api/student/drives/active'),
 
+  // Get drives with student application status
+  getDrivesWithApplicationStatus: () => fetchClient('/api/student/drives/with-applications/status'),
+
   // Get eligible students for a drive
   getEligibleStudents: (driveId) => fetchClient(`/api/student/drives/${driveId}/eligible-students`),
 
