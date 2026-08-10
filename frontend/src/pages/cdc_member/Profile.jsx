@@ -18,8 +18,8 @@ const CDCMemberProfile = () => {
   return (
     <CompactRoleProfile
       roleLabel="cdc_member"
-      roleTitle="CDC Member Profile"
-      roleSubtitle="Your CDC identity, onboarding state, and account details at a glance."
+      roleTitle="My Profile"
+      roleSubtitle="Your CDS identity and placement-team mapping from Google OAuth + passkey onboarding."
       profile={profile}
       user={user}
       error={error?.message}

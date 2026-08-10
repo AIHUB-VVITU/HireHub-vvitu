@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
-  Container,
   Box,
   Paper,
   Typography,
@@ -81,6 +80,7 @@ import {
 import {
   pageContainerStyle,
   pageBackgroundStyle,
+  pageShellSx,
   heroSectionStyle,
   elevatedSurfaceStyle,
   interactiveLiftStyle,
@@ -1458,19 +1458,17 @@ const ViewJobNotifications = () => {
 
   if (isLoading) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth={false} sx={{ maxWidth: '1400px', py: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 6, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
           <CircularProgress size={60} />
-        </Container>
       </Box>
     );
   }
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
       {/* Hero Section */}
       <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
+        <Box sx={{ position: 'relative', zIndex: 1 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <Box
@@ -1544,7 +1542,7 @@ const ViewJobNotifications = () => {
         </Box>
       </Box>
 
-      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, pb: 6 }}>
+      <Box sx={{ pb: 6 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 3 }}>
             {error}

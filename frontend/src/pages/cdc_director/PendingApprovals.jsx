@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
   Box,
-  Container,
   Paper,
   Typography,
   Table,
@@ -40,6 +39,7 @@ import toast from 'react-hot-toast';
 import { getPendingApprovals, getApprovedDrives, getRejectedDrives, approveDrive, rejectDrive } from '../../services/directorDashboardService';
 import {
   pageBackgroundStyle,
+  pageShellSx,
   heroSectionStyle,
   elevatedSurfaceStyle,
 } from '../../theme/designSystem';
@@ -261,20 +261,17 @@ const PendingApprovals = () => {
 
   if (isLoading) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="xl" sx={{ py: 4 }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
           <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '70vh' }}>
             <CircularProgress size={60} />
           </Box>
-        </Container>
       </Box>
     );
   }
 
   if (error) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="xl" sx={{ py: 4 }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
           <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3 }}>
             <Alert severity="error" action={
               <Button color="inherit" size="small" onClick={fetchDriveData}>
@@ -284,20 +281,16 @@ const PendingApprovals = () => {
               {error}
             </Alert>
           </Paper>
-        </Container>
       </Box>
     );
   }
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-    <Container maxWidth="xl" sx={{ py: 4 }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
       {/* Gradient Hero Section */}
       <Box
         sx={{
           ...heroSectionStyle(theme),
-          px: { xs: 2.5, sm: 3 },
-          py: { xs: 2.5, sm: 3 },
           position: 'relative',
           '&::before': {
             ...heroSectionStyle(theme)['&::before'],
@@ -795,7 +788,6 @@ const PendingApprovals = () => {
           <Button onClick={handleDetailsClose}>Close</Button>
         </DialogActions>
       </Dialog>
-    </Container>
     </Box>
   );
 };

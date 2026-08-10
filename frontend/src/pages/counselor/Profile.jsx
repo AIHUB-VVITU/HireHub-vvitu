@@ -18,8 +18,8 @@ const CounselorProfile = () => {
   return (
     <CompactRoleProfile
       roleLabel="counselor"
-      roleTitle="Counselor Profile"
-      roleSubtitle="Your identity, branch assignment, onboarding status, and student-counseling access at a glance."
+      roleTitle="My Profile"
+      roleSubtitle="Your counseling identity and branch mapping from Google OAuth + onboarding."
       profile={profile}
       user={user}
       error={error?.message}

@@ -23,15 +23,24 @@
   --hh-mist: #0b1220;
 }
 
+:global(body.marketing-page) {
+  overflow: hidden;
+  height: 100%;
+}
+
 :global(body.marketing-page #root) {
+  /* Marketing stays at natural size (not app 0.75 zoom) */
   zoom: 1;
+  height: 100%;
+  overflow: hidden;
 }
 
 @supports not (zoom: 1) {
   :global(body.marketing-page #root) {
     transform: none;
     width: 100%;
-    height: auto;
+    height: 100%;
+    overflow: hidden;
   }
 }
 
@@ -39,7 +48,9 @@
   position: relative;
   z-index: 1;
   isolation: isolate;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   display: grid;
   grid-template-columns: 1.15fr 0.85fr;
   font-family: var(--hh-font);
@@ -68,11 +79,13 @@
   z-index: 2;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   /* Transparent — lines must continue under the role panel */
   background: transparent;
   border-left: 1px solid color-mix(in srgb, var(--hh-line) 55%, transparent);
-  padding: 1rem 1.5rem 1.1rem;
+  padding: 0.65rem 1.15rem 0.7rem;
 }
 
 .actionPane > * {
@@ -83,9 +96,10 @@
 .visualPane {
   position: relative;
   z-index: 2;
-  overflow: visible;
-  min-height: 100vh;
-  padding: 2.5rem 2.5rem 2rem;
+  overflow: hidden;
+  height: 100%;
+  min-height: 0;
+  padding: 1.35rem 1.75rem 1.1rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -169,8 +183,8 @@
   max-width: 640px;
   margin-top: auto;
   margin-bottom: 0.5rem;
-  padding: 1rem 1.1rem 1.15rem;
-  border-radius: 18px;
+  padding: 0.7rem 0.85rem 0.8rem;
+  border-radius: 16px;
   background: color-mix(in srgb, var(--hh-paper) 55%, transparent);
   backdrop-filter: blur(6px);
   animation: riseIn 0.9s ease both;
@@ -178,9 +192,9 @@
 
 .heroLogo {
   display: block;
-  width: min(340px, 82vw);
+  width: min(300px, 76vw);
   height: auto;
-  margin-bottom: 1.35rem;
+  margin-bottom: 1rem;
   /* Preserve original brand asset — no recolor / glow / brightness tricks */
   filter: none;
   animation: logoArrive 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -215,8 +229,8 @@
 }
 
 .visualHeadline {
-  margin: 0 0 0.9rem;
-  font-size: clamp(2rem, 3.6vw, 3.1rem);
+  margin: 0 0 0.7rem;
+  font-size: clamp(1.85rem, 3.2vw, 2.75rem);
   line-height: 1.12;
   letter-spacing: -0.02em;
   max-width: 14ch;
@@ -237,17 +251,17 @@
 }
 
 .visualLead {
-  margin: 0 0 1.6rem;
+  margin: 0 0 1rem;
   max-width: 34rem;
-  font-size: 1.02rem;
-  line-height: 1.65;
+  font-size: 1rem;
+  line-height: 1.55;
   color: var(--hh-muted);
 }
 
 .highlightGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 0.55rem;
 }
 
 @media (max-width: 1100px) {
@@ -257,8 +271,8 @@
 }
 
 .highlightCard {
-  padding: 0.95rem 1rem;
-  border-radius: 14px;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(10px);
@@ -304,13 +318,15 @@
   max-width: 460px;
   width: 100%;
   margin: 0 auto;
+  min-height: 0;
+  overflow: hidden;
   animation: paneSlide 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .actionLogo {
-  width: min(240px, 72%);
+  width: min(210px, 64%);
   height: auto;
-  margin: 0 auto 1rem;
+  margin: 0 auto 0.7rem;
   display: block;
   filter: none;
   position: relative;
@@ -320,17 +336,17 @@
 .welcomeCluster {
   position: relative;
   z-index: 1;
-  margin-bottom: 0.25rem;
-  padding: 0.55rem 0.75rem 0.85rem;
-  border-radius: 14px;
+  margin-bottom: 0.15rem;
+  padding: 0.4rem 0.65rem 0.55rem;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--hh-paper) 78%, transparent);
   backdrop-filter: blur(8px);
 }
 
 .welcomeEyebrow {
-  margin: 0 0 0.35rem;
+  margin: 0 0 0.25rem;
   text-align: center;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -338,9 +354,9 @@
 }
 
 .welcomeTitle {
-  margin: 0 0 0.45rem;
+  margin: 0 0 0.35rem;
   text-align: center;
-  font-size: 1.7rem;
+  font-size: 1.6rem;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
@@ -349,22 +365,22 @@
   margin: 0;
   text-align: center;
   color: var(--hh-muted);
-  line-height: 1.55;
-  font-size: 0.95rem;
+  line-height: 1.5;
+  font-size: 0.92rem;
 }
 
 .rolePickGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-  margin-top: 1rem;
+  gap: 0.55rem;
+  margin-top: 0.65rem;
 }
 
 .rolePickCard {
   display: flex;
   flex-direction: column;
-  padding: 0.95rem 0.9rem;
-  border-radius: 14px;
+  padding: 0.7rem 0.7rem;
+  border-radius: 12px;
   border: 1px solid var(--hh-line);
   /* Solid enough to stay readable while lines pass behind the panel */
   background: color-mix(in srgb, var(--hh-paper) 92%, var(--hh-mist));
@@ -475,20 +491,34 @@
 }
 
 @media (max-width: 980px) {
+  :global(body.marketing-page),
+  :global(body.marketing-page #root) {
+    overflow: auto;
+    height: auto;
+  }
+
+  .splitPage {
+    height: auto;
+    min-height: 100dvh;
+    overflow: auto;
+    grid-template-columns: 1fr;
+  }
+
   .visualPane,
   .actionPane {
+    height: auto;
     min-height: auto;
+    overflow: visible;
   }
 
   .visualPane {
-    padding: 2rem 1.25rem 1.5rem;
-    min-height: 70vh;
+    padding: 1.35rem 1.15rem 1.1rem;
   }
 
   .actionPane {
     border-left: 0;
     border-top: 1px solid var(--hh-line);
-    padding: 1rem 1.15rem 1.4rem;
+    padding: 0.85rem 1.15rem 1.1rem;
   }
 
   .rolePickGrid {

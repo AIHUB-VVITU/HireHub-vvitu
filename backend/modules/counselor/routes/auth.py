@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from jose import jwt
 from bson import ObjectId
 
-from shared.core.database import users
+from shared.core.database import users, profiles
 from shared.core.config import settings
 from shared.middleware.auth import require_counselor
 from shared.core.onboarding_contract import (
@@ -341,6 +341,74 @@ async def get_counselor_profile(current_user: dict = Depends(require_counselor))
             detail="Counselor not found"
         )
 
+    # Counselee metrics: year of study, academic batch, branch
+    assigned_emails = counselor.get("assignedStudents") or []
+    assigned_emails = [str(e).strip().lower() for e in assigned_emails if str(e).strip()]
+    year_breakdown = {"1": 0, "2": 0, "3": 0, "4": 0, "unknown": 0}
+    branch_breakdown = {}
+    batch_breakdown = {}
+
+    if assigned_emails:
+        for profile in profiles.find({"email": {"$in": assigned_emails}}):
+            meta = profile.get("studentEmailMeta") if isinstance(profile.get("studentEmailMeta"), dict) else {}
+            admission = profile.get("admissionYear") or meta.get("admissionYear")
+            try:
+                admission = int(admission) if admission not in (None, "") else None
+            except Exception:
+                admission = None
+
+            year_label = str(profile.get("year") or profile.get("currentYear") or "")
+            year_number = None
+            lowered = year_label.lower()
+            if "first" in lowered or lowered.startswith("1"):
+                year_number = 1
+            elif "second" in lowered or lowered.startswith("2"):
+                year_number = 2
+            elif "third" in lowered or lowered.startswith("3"):
+                year_number = 3
+            elif "final" in lowered or "fourth" in lowered or lowered.startswith("4"):
+                year_number = 4
+            elif admission:
+                now = datetime.utcnow()
+                anchor = now.year if now.month >= 7 else now.year - 1
+                year_number = max(1, min(4, anchor - admission + 1))
+
+            if year_number in (1, 2, 3, 4):
+                year_breakdown[str(year_number)] += 1
+            else:
+                year_breakdown["unknown"] += 1
+
+            branch_key = (
+                profile.get("programCode")
+                or meta.get("programCode")
+                or profile.get("branchName")
+                or profile.get("branch")
+                or "Unknown"
+            )
+            branch_key = str(branch_key).strip() or "Unknown"
+            branch_breakdown[branch_key] = branch_breakdown.get(branch_key, 0) + 1
+
+            # Academic batch like "2023-2027" (admission → graduation for 4-year program)
+            batch_raw = str(profile.get("batch") or meta.get("batch") or "").strip()
+            batch_key = None
+            if admission:
+                batch_key = f"{admission}-{admission + 4}"
+            elif batch_raw:
+                # Accept "2023-2027", "2023–2027", or a single start year
+                cleaned = batch_raw.replace("–", "-").replace("—", "-")
+                if "-" in cleaned:
+                    parts = [p.strip() for p in cleaned.split("-") if p.strip()]
+                    if len(parts) >= 2 and parts[0].isdigit():
+                        start = int(parts[0])
+                        end = int(parts[1]) if parts[1].isdigit() else start + 4
+                        batch_key = f"{start}-{end}"
+                elif cleaned.isdigit():
+                    start = int(cleaned)
+                    batch_key = f"{start}-{start + 4}"
+            if not batch_key:
+                batch_key = "Unknown"
+            batch_breakdown[batch_key] = batch_breakdown.get(batch_key, 0) + 1
+
     return {
         "success": True,
         "id": str(counselor.get("_id")),
@@ -357,6 +425,9 @@ async def get_counselor_profile(current_user: dict = Depends(require_counselor))
         "collegeEmail": counselor.get("collegeEmail"),
         "profilePicture": counselor.get("profilePicture"),
         "assignedStudentsCount": len(counselor.get("assignedStudents", [])),
+        "yearBreakdown": year_breakdown,
+        "branchBreakdown": branch_breakdown,
+        "batchBreakdown": batch_breakdown,
         "onboardingStatus": counselor.get("onboardingStatus"),
         "isOnboardingComplete": counselor.get("isOnboardingComplete", False),
         "isActive": counselor.get("isActive", False),

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Container, Typography, Box, Chip, useTheme } from '@mui/material';
+import { Typography, Box, Chip, useTheme } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { BusinessCenter as BusinessCenterIcon } from '@mui/icons-material';
@@ -12,6 +12,7 @@ import DriveFilters from '../../../components/drives/DriveFilters';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
+  pageShellSx,
 } from '../../../theme/designSystem';
 
 const ActiveDrives = () => {
@@ -257,10 +258,10 @@ const ActiveDrives = () => {
   }, [allDrives, filters.showExpired]);
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
       {/* Gradient Hero Section */}
       <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3 }}>
+        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
           <Box
             sx={{
               width: 80,
@@ -281,7 +282,7 @@ const ActiveDrives = () => {
           >
             <BusinessCenterIcon sx={{ fontSize: 40, color: '#fff' }} />
           </Box>
-          <Box sx={{ flex: 1 }}>
+          <Box sx={{ flex: 1, minWidth: 200 }}>
             <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 1 }}>
               Placement Drives
             </Typography>
@@ -298,28 +299,30 @@ const ActiveDrives = () => {
         </Box>
       </Box>
 
-      {/* Filters */}
-      <DriveFilters 
-        filters={filters} 
-        onFilterChange={setFilters}
-        onClearFilters={handleClearFilters}
-        locations={locationsFromDrives}
-        showFilters={showFilters}
-      />
+      <Box sx={{ width: '100%' }}>
+        {/* Filters */}
+        <DriveFilters 
+          filters={filters} 
+          onFilterChange={setFilters}
+          onClearFilters={handleClearFilters}
+          locations={locationsFromDrives}
+          showFilters={showFilters}
+        />
 
-      {/* Drive List - Show all filtered drives */}
-      <DriveList 
-        drives={filteredDrives} 
-        appliedDrives={appliedDriveIds}
-        applications={applications}
-        isLoading={drivesLoading}
-        filters={filters}
-        onFilterChange={setFilters}
-        searchTerm={filters.search}
-        initialExpandedDriveId={initialExpandedDrive}
-        showFilters={showFilters}
-        onToggleFilters={() => setShowFilters((prev) => !prev)}
-      />
+        {/* Drive List - Show all filtered drives */}
+        <DriveList 
+          drives={filteredDrives} 
+          appliedDrives={appliedDriveIds}
+          applications={applications}
+          isLoading={drivesLoading}
+          filters={filters}
+          onFilterChange={setFilters}
+          searchTerm={filters.search}
+          initialExpandedDriveId={initialExpandedDrive}
+          showFilters={showFilters}
+          onToggleFilters={() => setShowFilters((prev) => !prev)}
+        />
+      </Box>
     </Box>
   );
 };

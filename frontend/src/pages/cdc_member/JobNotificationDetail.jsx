@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  Container,
   Box,
   Paper,
   Typography,
@@ -86,7 +85,7 @@ import {
   updateApplicantStatus,
   changeNotificationStatus
 } from '../../services/jobNotificationService';
-import { pageBackgroundStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
+import { pageBackgroundStyle, pageShellSx, elevatedSurfaceStyle } from '../../theme/designSystem';
 
 const JobNotificationDetail = () => {
   const { id } = useParams();
@@ -226,15 +225,13 @@ const JobNotificationDetail = () => {
   // Show loading state
   if (isLoading) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="lg" sx={{ py: 4, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
           <Box sx={{ textAlign: 'center' }}>
             <CircularProgress size={60} />
             <Typography variant="h6" sx={{ mt: 2 }}>
               Loading notification details...
             </Typography>
           </Box>
-        </Container>
       </Box>
     );
   }
@@ -242,8 +239,7 @@ const JobNotificationDetail = () => {
   // Show error state
   if (error || !notification) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
           <Paper sx={{ p: 4, textAlign: 'center', ...elevatedSurfaceStyle(theme) }}>
             <Typography variant="h5" color="error">
               {error || 'Job Notification Not Found'}
@@ -256,7 +252,6 @@ const JobNotificationDetail = () => {
               Back to Notifications
             </Button>
           </Paper>
-        </Container>
       </Box>
     );
   }
@@ -412,7 +407,7 @@ const JobNotificationDetail = () => {
   };
 
   return (
-    <Container maxWidth="xl" sx={{ py: 4 }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
       {/* Rejection Reason Banner */}
       {notification.status === 'Rejected' && notification.rejectionReason && (
         <Alert 
@@ -1433,7 +1428,7 @@ const JobNotificationDetail = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Container>
+    </Box>
   );
 };
 

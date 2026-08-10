@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
-  Container,
   Typography,
   CircularProgress,
   Alert,
@@ -24,7 +23,7 @@ import {
   ExpandLess as ExpandLessIcon,
 } from '@mui/icons-material';
 import { driveService } from '../../services/driveService';
-import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
+import { pageBackgroundStyle, pageShellSx, heroSectionStyle, elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 
 const AllDrives = () => {
   const theme = useTheme();
@@ -73,10 +72,9 @@ const AllDrives = () => {
   };
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 } }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: { xs: 2, md: 3 } }}>
         {/* Hero Section */}
-        <Box sx={{ ...heroSectionStyle(theme), mb: 3 }}>
+        <Box sx={{ ...heroSectionStyle(theme) }}>
           <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
             <Box sx={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.16)', backdropFilter: 'blur(8px)' }}>
               <BusinessCenterIcon sx={{ fontSize: 40, color: '#fff' }} />
@@ -301,7 +299,6 @@ const AllDrives = () => {
             })}
           </Grid>
         )}
-      </Container>
     </Box>
   );
 };

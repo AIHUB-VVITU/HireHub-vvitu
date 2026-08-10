@@ -7,7 +7,6 @@ import {
   Chip,
   CircularProgress,
   Divider,
-  Container,
   Stack,
   Tab,
   Tabs,
@@ -31,7 +30,7 @@ import {
 } from '@mui/icons-material';
 import { counselorApprovalsService } from '../../services/counselorApprovalsService';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, TextField, MenuItem } from '@mui/material';
-import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
+import { pageBackgroundStyle, pageShellSx, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
 
 const humanizeKey = (key = '') => String(key)
   .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -963,9 +962,8 @@ const Approvals = () => {
   };
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 } }}>
-        <Box sx={{ ...heroSectionStyle(theme), mb: 2.5 }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: { xs: 2, md: 3 } }}>
+        <Box sx={{ ...heroSectionStyle(theme) }}>
           <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
             <Box sx={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.16)' }}>
               <AssignmentTurnedInIcon sx={{ fontSize: 38, color: '#fff' }} />
@@ -1062,7 +1060,6 @@ const Approvals = () => {
             ))}
           </Box>
         )}
-      </Container>
 
       {summaryDialogOpen && selectedRecord && (
         <Box

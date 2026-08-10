@@ -26,7 +26,10 @@ const EmptyState = ({
       sx={{
         p: 6,
         textAlign: 'center',
-        bgcolor: 'background.paper'
+        bgcolor: 'background.paper',
+        width: '100%',
+        boxSizing: 'border-box',
+        borderRadius: 3,
       }}
     >
       <Box

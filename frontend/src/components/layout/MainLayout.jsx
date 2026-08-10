@@ -4,6 +4,9 @@ import Navbar from './Navbar';
 import Sidebar, { COLLAPSED_WIDTH } from './Sidebar';
 import { useEffect, useState } from 'react';
 import KeyboardShortcutsDialog from '../common/KeyboardShortcutsDialog';
+import { PAGE_CONTENT_MAX_WIDTH } from '../../theme/designSystem';
+import PageTransition from './PageTransition';
+
 import { useUIPreferences } from '../../context/UIPreferencesContext';
 import { useThemeContext } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -174,7 +177,7 @@ const MainLayout = () => {
         <Box
           sx={{
             flexGrow: 1,
-            p: { xs: 2, sm: 3, md: 4 },
+            p: { xs: 2, sm: 2.5, md: 3 },
             pt: { xs: '80px', sm: '80px', md: '80px' }, // Extra top padding for fixed navbar
             pb: { xs: '80px', sm: '80px', md: '80px' }, // Extra bottom padding for fixed footer
             bgcolor: 'background.default',
@@ -186,8 +189,17 @@ const MainLayout = () => {
             minHeight: '100vh'
           }}
         >
-          <Box sx={{ maxWidth: '1600px', margin: '0 auto', width: '100%' }}>
-            <Outlet />
+          <Box
+            sx={{
+              maxWidth: PAGE_CONTENT_MAX_WIDTH,
+              margin: '0 auto',
+              width: '100%',
+              boxSizing: 'border-box',
+            }}
+          >
+            <PageTransition>
+              <Outlet />
+            </PageTransition>
           </Box>
         </Box>
 

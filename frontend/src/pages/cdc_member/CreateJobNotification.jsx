@@ -3,8 +3,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
-import {  Container,
-  Box,
+import {  Box,
   Paper,
   Typography,
   Accordion,
@@ -62,7 +61,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getPlacementTeamMembers } from '../../services/cdcService';
 import { getBranches } from '../../services/metaService';
 import { BRANCHES } from '../../utils/constants';
-import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
+import { pageBackgroundStyle, pageShellSx, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
 
 const DRIVE_CATEGORY_OPTIONS = ['On-Campus', 'Off-Campus'];
 const GENDER_ELIGIBILITY_OPTIONS = ['Male', 'Female', 'Transgender', 'Other'];
@@ -1118,22 +1117,19 @@ const CreateJobNotification = () => {
   // Show loading state while fetching notification in edit mode
   if (isLoadingNotification) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="lg" sx={{ py: 4, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
           <Box sx={{ textAlign: 'center' }}>
             <CircularProgress size={60} />
             <Typography variant="h6" sx={{ mt: 2 }}>
               Loading notification...
             </Typography>
           </Box>
-        </Container>
       </Box>
     );
   }
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-    <Container maxWidth="lg" sx={{ py: 4 }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
       {/* Gradient Hero Section */}
       <Box
         sx={{
@@ -2461,7 +2457,6 @@ const CreateJobNotification = () => {
           </Button>
         </DialogActions>
       </Dialog>
-    </Container>
     </Box>
   );
 };

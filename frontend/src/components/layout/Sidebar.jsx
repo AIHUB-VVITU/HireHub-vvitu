@@ -43,7 +43,7 @@ import { useQuery } from '@tanstack/react-query';
 import { notificationService } from '../../services/notificationService';
 import { meetingService, getPendingMeetings } from '../../services/meetingService';
 import { getPendingApprovals } from '../../services/directorDashboardService';
-import { getAssignedStudents, getCounselorDashboard } from '../../services/counselorService';
+import { getCounselorDashboard } from '../../services/counselorService';
 import { fetchClient } from '../../services/apiClient';
 
 // Student Navigation Items
@@ -272,7 +272,6 @@ const COUNSELOR_NAVIGATION_ITEMS = [
     path: '/counselor/students',
     icon: <PeopleIcon />,
     section: 'main',
-    badge: true
   },
   {
     title: 'Student Applications',
@@ -475,16 +474,8 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
       }
 
       if (user.role === 'counselor') {
-        // Sidebar should reflect the same counts shown on the 'My Counselees' page
-        const [assignedStudentsResponse, dashboard] = await Promise.all([
-          getAssignedStudents(),
-          getCounselorDashboard(),
-        ]);
-        const assigned = Array.isArray(assignedStudentsResponse?.students)
-          ? assignedStudentsResponse.students.length
-          : (assignedStudentsResponse?.total || 0);
+        const dashboard = await getCounselorDashboard();
         return {
-          '/counselor/students': assigned || 0,
           '/counselor/approvals': dashboard?.stats?.activeApplications || 0,
         };
       }
