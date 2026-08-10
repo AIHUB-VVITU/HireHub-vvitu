@@ -1,0 +1,378 @@
+/* Role login / signup shell — distinct from MetaQL homepage split */
+
+:global(body.auth-page #root) {
+  zoom: 1;
+}
+
+@supports not (zoom: 1) {
+  :global(body.auth-page #root) {
+    transform: none;
+    width: 100%;
+    height: auto;
+  }
+}
+
+.shell {
+  --auth-accent: #0d7377;
+  --auth-ink: #1a2332;
+  --auth-muted: #5b6777;
+  --auth-line: rgba(26, 35, 50, 0.1);
+  --auth-paper: #ffffff;
+  --auth-font: "Sora", "Inter", "Segoe UI", sans-serif;
+
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem 1rem 2rem;
+  font-family: var(--auth-font);
+  color: var(--auth-ink);
+  background:
+    radial-gradient(ellipse 90% 70% at 12% 18%, color-mix(in srgb, var(--auth-accent) 18%, transparent), transparent 55%),
+    radial-gradient(ellipse 70% 55% at 88% 82%, rgba(196, 163, 90, 0.14), transparent 50%),
+    linear-gradient(165deg, #f4f8fb 0%, #eaf2f6 48%, #e4eef3 100%);
+  overflow: hidden;
+}
+
+:global(html[data-theme="dark"]) .shell {
+  --auth-ink: #eef3f8;
+  --auth-muted: #a8b3c2;
+  --auth-line: rgba(255, 255, 255, 0.12);
+  --auth-paper: #121a27;
+  background:
+    radial-gradient(ellipse 80% 60% at 10% 20%, color-mix(in srgb, var(--auth-accent) 22%, transparent), transparent 55%),
+    linear-gradient(165deg, #0b1220 0%, #101826 55%, #0e1724 100%);
+}
+
+.mesh {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.45;
+  background-image:
+    linear-gradient(rgba(13, 115, 119, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(13, 115, 119, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 50% 40%, black 20%, transparent 75%);
+}
+
+.stage {
+  position: relative;
+  z-index: 2;
+  width: min(440px, 100%);
+  animation: authRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--auth-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.35rem 0.2rem;
+  transition: color 0.15s ease;
+}
+
+.backBtn:hover {
+  color: var(--auth-accent);
+}
+
+.panel {
+  position: relative;
+  background: color-mix(in srgb, var(--auth-paper) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--auth-line);
+  border-radius: 18px;
+  padding: 1.65rem 1.5rem 1.4rem;
+  box-shadow:
+    0 18px 40px rgba(16, 36, 64, 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.55) inset;
+  overflow: hidden;
+}
+
+.panel::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: linear-gradient(180deg, var(--auth-accent), color-mix(in srgb, var(--auth-accent) 55%, #c4a35a));
+}
+
+.brandRow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 1.25rem;
+}
+
+.logo {
+  width: min(210px, 70%);
+  height: auto;
+  margin-bottom: 0.9rem;
+  filter: none;
+}
+
+.roleBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--auth-accent);
+  background: color-mix(in srgb, var(--auth-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--auth-accent) 22%, transparent);
+  margin-bottom: 0.75rem;
+}
+
+.title {
+  margin: 0 0 0.35rem;
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--auth-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  max-width: 32ch;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--auth-muted);
+}
+
+.inputWrap {
+  position: relative;
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--auth-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--auth-paper) 88%, #f3f8fb);
+  color: var(--auth-ink);
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 0.78rem 0.9rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input:focus {
+  border-color: color-mix(in srgb, var(--auth-accent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--auth-accent) 18%, transparent);
+}
+
+.inputWithToggle {
+  padding-right: 2.75rem;
+}
+
+.eyeBtn {
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--auth-muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 8px;
+}
+
+.eyeBtn:hover {
+  color: var(--auth-accent);
+  background: color-mix(in srgb, var(--auth-accent) 8%, transparent);
+}
+
+.error {
+  margin: 0 0 0.25rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  color: #9f1239;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+}
+
+:global(html[data-theme="dark"]) .error {
+  color: #fecdd3;
+  background: rgba(159, 18, 57, 0.22);
+  border-color: rgba(254, 205, 211, 0.25);
+}
+
+.submit {
+  margin-top: 0.25rem;
+  width: 100%;
+  border: 0;
+  border-radius: 11px;
+  padding: 0.85rem 1rem;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, var(--auth-accent), color-mix(in srgb, var(--auth-accent) 70%, #08565a));
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--auth-accent) 28%, transparent);
+  transition: transform 0.15s ease, filter 0.15s ease, opacity 0.15s ease;
+}
+
+.submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+.submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.divider {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0.35rem 0;
+  color: var(--auth-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  height: 1px;
+  background: var(--auth-line);
+}
+
+.switchLine {
+  margin: 0.35rem 0 0;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--auth-muted);
+}
+
+.switchLine a {
+  color: var(--auth-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.switchLine a:hover {
+  text-decoration: underline;
+}
+
+.demo {
+  margin-top: 1rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--auth-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--auth-accent) 6%, transparent);
+}
+
+.demoTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.demoLabel {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--auth-accent);
+}
+
+.demoFill {
+  border: 1px solid color-mix(in srgb, var(--auth-accent) 40%, transparent);
+  background: var(--auth-paper);
+  color: var(--auth-accent);
+  border-radius: 8px;
+  padding: 0.28rem 0.65rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.demoFill:hover {
+  background: color-mix(in srgb, var(--auth-accent) 10%, transparent);
+}
+
+.demoCreds {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--auth-muted);
+  line-height: 1.45;
+}
+
+.foot {
+  margin-top: 1rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--auth-muted);
+}
+
+@keyframes authRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 480px) {
+  .panel {
+    padding: 1.35rem 1.1rem 1.2rem;
+    border-radius: 14px;
+  }
+
+  .title {
+    font-size: 1.28rem;
+  }
+}

@@ -1,25 +1,13 @@
 import { useState } from 'react';
-import { useNavigate, Link as RouterLink } from 'react-router-dom';
-import {
-  Box,
-  Card,
-  TextField,
-  Button,
-  Typography,
-  Link,
-  Alert,
-  InputAdornment,
-  IconButton,
-  Chip
-} from '@mui/material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
   AdminPanelSettings as AdminIcon,
-  ArrowBack as ArrowBackIcon
 } from '@mui/icons-material';
 import { useAuth } from '../../context/AuthContext';
 import OAuthProviderButtons from '../../components/auth/OAuthProviderButtons';
+import RoleAuthShell, { roleAuthStyles as styles } from '../../components/auth/RoleAuthShell';
 import { getRoleRedirectPath } from '../../utils/authRedirects';
 import toast from 'react-hot-toast';
 
@@ -46,11 +34,14 @@ const DirectorLogin = () => {
 
     try {
       const res = await login(email, password, 'cdc_director');
-
       if (res.success) {
         const onboardingStatus = String(res.user?.onboardingStatus || '').toLowerCase();
-        if (onboardingStatus === 'pending_passkey_confirmation' || !res.user?.isOnboardingComplete || !res.user?.isActive) {
-          toast.success('Please confirm your CDC account first.');
+        if (
+          onboardingStatus === 'pending_passkey_confirmation' ||
+          !res.user?.isOnboardingComplete ||
+          !res.user?.isActive
+        ) {
+          toast.success('Please confirm your CDS account first.');
           navigate('/cdc/onboarding', { replace: true });
           return;
         }
@@ -66,159 +57,78 @@ const DirectorLogin = () => {
   };
 
   return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        bgcolor: 'background.default',
-        p: 2
-      }}
+    <RoleAuthShell
+      accent="#c4a35a"
+      badge="CDS Director"
+      BadgeIcon={AdminIcon}
+      title="Director sign in"
+      subtitle="Approve drives and meetings across the placement pipeline."
+      backTo="/"
+      backLabel="Back to Home"
     >
-      <Card
-        sx={{
-          p: 4,
-          maxWidth: 440,
-          width: '100%',
-          boxShadow: 3
-        }}
-      >
-        {/* Back Button */}
-        <Box sx={{ mb: 2 }}>
-          <Button
-            startIcon={<ArrowBackIcon />}
-            onClick={() => navigate('/select-role')}
-            size="small"
-            sx={{ color: 'text.secondary' }}
-          >
-            Back to Role Selection
-          </Button>
-        </Box>
+      {error ? <p className={styles.error} role="alert">{error}</p> : null}
 
-        {/* Logo and Header */}
-        <Box sx={{ textAlign: 'center', mb: 4 }}>
-          <Box
-            component="img"
-            src="/logo.png"
-            alt="Hire Hub"
-            loading="lazy"
-            sx={{ height: 70, mb: 2 }}
-          />
-          <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
-            CDS Director Login
-          </Typography>
-          <Chip
-            icon={<AdminIcon />}
-            label="Director Portal"
-            color="error"
-            size="small"
-          />
-        </Box>
-
-        {/* Error Alert */}
-        {error && (
-          <Alert severity="error" sx={{ mb: 3 }}>
-            {error}
-          </Alert>
-        )}
-
-        {/* Login Form */}
-        <form onSubmit={handleSubmit}>
-          <TextField
-            fullWidth
-            label="Email Address"
+      <form className={styles.form} onSubmit={handleSubmit}>
+        <div className={styles.field}>
+          <label htmlFor="director-email">Email address</label>
+          <input
+            id="director-email"
+            className={styles.input}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
             autoComplete="email"
             placeholder="director@vvit.net"
-            sx={{ mb: 2 }}
           />
+        </div>
 
-          <TextField
-            fullWidth
-            label="Password"
-            type={showPassword ? 'text' : 'password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            autoComplete="current-password"
-            sx={{ mb: 3 }}
-            InputProps={{
-              endAdornment: (
-                <InputAdornment position="end">
-                  <IconButton
-                    onClick={() => setShowPassword(!showPassword)}
-                    edge="end"
-                  >
-                    {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                  </IconButton>
-                </InputAdornment>
-              )
-            }}
-          />
-
-          <Button
-            fullWidth
-            type="submit"
-            variant="contained"
-            size="large"
-            disabled={loading}
-            color="error"
-            sx={{ mb: 2 }}
-          >
-            {loading ? 'Logging in...' : 'Login as Director'}
-          </Button>
-
-          <OAuthProviderButtons role="cdc_director" mode="login" />
-
-          <Box sx={{ textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
-              Don't have an account?{' '}
-              <Link
-                component={RouterLink}
-                to="/director/signup"
-                sx={{ fontWeight: 600, textDecoration: 'none' }}
-              >
-                Sign up here
-              </Link>
-            </Typography>
-          </Box>
-        </form>
-
-        {/* Demo Credentials Info */}
-        <Box sx={{ mt: 3, p: 2, bgcolor: 'error.light', borderRadius: 2 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-            <Typography variant="caption" sx={{ fontWeight: 600, color: 'error.dark' }}>
-              💡 Demo Credentials
-            </Typography>
-            <Button
-              size="small"
-              variant="outlined"
-              color="error"
-              onClick={handleAutofillDemo}
-              sx={{ 
-                fontSize: '0.7rem', 
-                py: 0.5, 
-                px: 1.5,
-                borderRadius: 1,
-                textTransform: 'none'
-              }}
+        <div className={styles.field}>
+          <label htmlFor="director-password">Password</label>
+          <div className={styles.inputWrap}>
+            <input
+              id="director-password"
+              className={`${styles.input} ${styles.inputWithToggle}`}
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+            />
+            <button
+              type="button"
+              className={styles.eyeBtn}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPassword((v) => !v)}
             >
-              Autofill
-            </Button>
-          </Box>
-          <Typography variant="caption" display="block" sx={{ color: 'error.dark' }}>
-            Email: director@vvit.net
-          </Typography>
-          <Typography variant="caption" display="block" sx={{ color: 'error.dark' }}>
-            Password: director123
-          </Typography>
-        </Box>
-      </Card>
-    </Box>
+              {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" className={styles.submit} disabled={loading}>
+          {loading ? 'Signing in…' : 'Sign in as Director'}
+        </button>
+
+        <div className={styles.divider}>or</div>
+        <OAuthProviderButtons role="cdc_director" mode="login" />
+
+        <p className={styles.switchLine}>
+          Don&apos;t have an account?{' '}
+          <RouterLink to="/director/signup">Create director account</RouterLink>
+        </p>
+      </form>
+
+      <div className={styles.demo}>
+        <div className={styles.demoTop}>
+          <span className={styles.demoLabel}>Demo credentials</span>
+          <button type="button" className={styles.demoFill} onClick={handleAutofillDemo}>
+            Autofill
+          </button>
+        </div>
+        <p className={styles.demoCreds}>director@vvit.net · director123</p>
+      </div>
+    </RoleAuthShell>
   );
 };
 

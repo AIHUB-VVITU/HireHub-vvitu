@@ -1,304 +1,135 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Box,
-  Container,
-  Typography,
-  Button,
-  useTheme,
-  alpha,
-  Stack,
-  Avatar,
-  Grid,
-  Paper,
-  Card,
-  CardContent
-} from '@mui/material';
 import {
   School as SchoolIcon,
   BusinessCenter as BusinessCenterIcon,
   AdminPanelSettings as AdminIcon,
-  SupervisorAccount as SupervisorAccountIcon,
   Psychology as PsychologyIcon,
-  FamilyRestroom as FamilyRestroomIcon,
-  Campaign as CampaignIcon,
-  ArrowForward as ArrowForwardIcon,
-  PersonAdd as PersonAddIcon
+  Brightness4 as DarkModeIcon,
+  Brightness7 as LightModeIcon,
 } from '@mui/icons-material';
-import Navbar from '../../components/layout/Navbar';
-import Footer from '../../components/common/Footer';
+import { IconButton, Tooltip } from '@mui/material';
+import { useThemeContext } from '../../context/ThemeContext';
+import styles from '../students/landing/HomePage.module.css';
+
+const roles = [
+  {
+    id: 'student',
+    title: 'Student',
+    Icon: SchoolIcon,
+    description: 'Access placement opportunities and track your applications.',
+    loginPath: '/student/login',
+    signupPath: '/student/signup',
+    accent: '#0D7377',
+  },
+  {
+    id: 'cds',
+    title: 'CDS Member',
+    Icon: BusinessCenterIcon,
+    description: 'Manage drives, review applications, and coordinate recruitment.',
+    loginPath: '/cdc/login',
+    signupPath: '/cdc/signup',
+    accent: '#2E86AB',
+  },
+  {
+    id: 'director',
+    title: 'CDS Director',
+    Icon: AdminIcon,
+    description: 'Oversee drives and approve placement and meeting submissions.',
+    loginPath: '/director/login',
+    signupPath: '/director/signup',
+    accent: '#C4A35A',
+  },
+  {
+    id: 'counselor',
+    title: 'Counselor',
+    Icon: PsychologyIcon,
+    description: 'Verify students and support placement readiness for counselees.',
+    loginPath: '/counselor/login',
+    signupPath: '/counselor/signup',
+    accent: '#E07A5F',
+  },
+];
 
 const SelectRolePage = () => {
   const navigate = useNavigate();
-  const theme = useTheme();
+  const { mode, toggleTheme } = useThemeContext();
 
-  const roles = [
-    {
-      id: 'student',
-      title: 'Student',
-      icon: SchoolIcon,
-      shortDescription: 'Access placement opportunities and track your applications',
-      loginPath: '/student/login',
-      signupPath: '/student/signup',
-      color: theme.palette.primary.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`
-    },
-    {
-      id: 'cds',
-      title: 'CDS Member',
-      icon: BusinessCenterIcon,
-      shortDescription: 'Manage drives, review applications, and coordinate recruitment',
-      loginPath: '/cdc/login',
-      signupPath: '/cdc/signup',
-      color: theme.palette.primary.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.primary.light} 0%, ${theme.palette.primary.main} 100%)`
-    },
-    {
-      id: 'director',
-      title: 'CDS Director',
-      icon: AdminIcon,
-      shortDescription: 'Oversee operations, analyze performance, and manage strategy',
-      loginPath: '/director/login',
-      signupPath: '/director/signup',
-      color: theme.palette.error.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.error.light} 0%, ${theme.palette.error.dark} 100%)`
-    },
-    {
-      id: 'counselor',
-      title: 'Counselor',
-      icon: PsychologyIcon,
-      shortDescription: 'Track assigned students, counseling sessions, and placement readiness',
-      loginPath: '/counselor/login',
-      signupPath: '/counselor/signup',
-      color: theme.palette.secondary.main,
-      gradient: `linear-gradient(135deg, ${theme.palette.secondary.light} 0%, ${theme.palette.secondary.dark} 100%)`
-    }
-  ];
-
-  const RoleCard = ({ role }) => {
-    const Icon = role.icon;
-
-    return (
-      <Card
-        sx={{
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          background: theme.palette.mode === 'dark'
-            ? 'rgba(30, 41, 59, 0.8)'
-            : '#fff',
-          border: `2px solid ${alpha(role.color, 0.2)}`,
-          transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-          cursor: 'pointer',
-          position: 'relative',
-          overflow: 'hidden',
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: '3px',
-            background: role.gradient,
-            transform: 'scaleX(0)',
-            transformOrigin: 'left',
-            transition: 'transform 0.3s ease'
-          },
-          '&:hover': {
-            transform: 'translateY(-6px)',
-            boxShadow: `0 10px 28px ${alpha(role.color, 0.25)}`,
-            border: `2px solid ${role.color}`,
-            '&::before': {
-              transform: 'scaleX(1)'
-            }
-          }
-        }}
-      >
-        <CardContent
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            textAlign: 'center',
-            flex: 1,
-            py: 1.5,
-            px: 1.5,
-            '&:last-child': {
-              pb: 1
-            }
-          }}
-        >
-          {/* Icon - Larger and More Prominent */}
-          <Avatar
-            sx={{
-              width: 60,
-              height: 60,
-              background: role.gradient,
-              border: `2px solid ${alpha(role.color, 0.3)}`,
-              boxShadow: `0 3px 12px ${alpha(role.color, 0.2)}`,
-              mb: 1,
-              transition: 'all 0.3s'
-            }}
-          >
-            <Icon
-              sx={{
-                fontSize: 32,
-                color: 'white',
-                filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.2))'
-              }}
-            />
-          </Avatar>
-
-          {/* Role Title - Compact */}
-          <Typography
-            variant="subtitle2"
-            sx={{
-              fontWeight: 700,
-              color: role.color,
-              mb: 1,
-              fontSize: '0.9rem',
-              lineHeight: 1.3
-            }}
-          >
-            {role.title}
-          </Typography>
-        </CardContent>
-
-        {/* Quick Action Buttons - Side by side */}
-        <Stack direction="row" spacing={0.5} sx={{ px: 1, pb: 1, width: '100%' }}>
-          <Button
-            fullWidth
-            variant="contained"
-            size="small"
-            onClick={() => navigate(role.loginPath)}
-            sx={{
-              background: role.gradient,
-              py: 0.5,
-              fontWeight: 600,
-              fontSize: '0.7rem',
-              '&:hover': {
-                background: role.gradient,
-                transform: 'scale(1.05)',
-                boxShadow: 1
-              }
-            }}
-          >
-            Login
-          </Button>
-
-          <Button
-            fullWidth
-            variant="outlined"
-            size="small"
-            onClick={() => navigate(role.signupPath)}
-            sx={{
-              borderColor: role.color,
-              color: role.color,
-              py: 0.5,
-              fontWeight: 600,
-              fontSize: '0.7rem',
-              '&:hover': {
-                borderColor: role.color,
-                bgcolor: alpha(role.color, 0.08),
-                transform: 'scale(1.05)'
-              }
-            }}
-          >
-            Sign Up
-          </Button>
-        </Stack>
-      </Card>
-    );
-  };
-
-  const handleRoleClick = (role) => {
-    navigate(role.loginPath);
-  };
+  useEffect(() => {
+    document.body.classList.add('marketing-page');
+    return () => document.body.classList.remove('marketing-page');
+  }, []);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      {/* Navbar */}
-      <Navbar onDrawerToggle={() => {}} />
+    <div className={styles.splitPage} style={{ gridTemplateColumns: '1fr' }}>
+      <section className={styles.actionPane} style={{ borderLeft: 0, maxWidth: 920, margin: '0 auto', width: '100%' }}>
+        <div className={styles.actionTop}>
+          <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+            <IconButton onClick={toggleTheme} size="small" aria-label="Toggle theme">
+              {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+            </IconButton>
+          </Tooltip>
+        </div>
 
-      {/* Main Content - Scrollable between fixed header and footer */}
-      <Box
-        sx={{
-          flex: 1,
-          pt: 8,
-          pb: 8,
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: theme.palette.mode === 'dark'
-            ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)'
-            : 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)',
-          py: { xs: 2, md: 3 },
-          px: 1
-        }}
-      >
-        <Container maxWidth="xl">
-          {/* Compact Header with Logo */}
-          <Box sx={{ textAlign: 'center', mb: { xs: 2.5, md: 3 } }}>
-            {/* Logo */}
-            <Box
-              component="img"
-              src="/logo.png"
-              alt="Hire Hub Logo"
-              loading="lazy"
-              sx={{
-                height: { xs: 60, md: 70 },
-                mb: 1.5,
-                filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.15))'
-              }}
-            />
+        <div className={styles.actionBody} style={{ maxWidth: 720 }}>
+          <img src="/hirehub-logo.png" alt="VVIT HireHub" className={styles.actionLogo} />
+          <p className={styles.welcomeEyebrow}>VVIT Placement Portal</p>
+          <h1 className={styles.welcomeTitle}>Select your role</h1>
+          <p className={styles.welcomeText}>
+            Continue into the HireHub workspace that matches how you support campus placements.
+          </p>
 
-            <Typography
-              variant="body2"
-              color="text.secondary"
-              sx={{
-                fontSize: { xs: '0.9rem', md: '1rem' },
-                fontWeight: 500
-              }}
-            >
-              VVIT Placement Portal
-            </Typography>
+          <div className={styles.rolePickGrid}>
+            {roles.map((role, index) => {
+              const Icon = role.Icon;
+              return (
+                <article
+                  key={role.id}
+                  className={styles.rolePickCard}
+                  style={{
+                    '--role-accent': role.accent,
+                    animationDelay: `${0.15 + index * 0.08}s`,
+                  }}
+                >
+                  <div className={styles.rolePickIcon}>
+                    <Icon sx={{ fontSize: 22 }} />
+                  </div>
+                  <h3>{role.title}</h3>
+                  <p>{role.description}</p>
+                  <div className={styles.rolePickActions}>
+                    <button
+                      type="button"
+                      className={styles.roleLogin}
+                      onClick={() => navigate(role.loginPath)}
+                    >
+                      Login
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.roleSignup}
+                      onClick={() => navigate(role.signupPath)}
+                    >
+                      Sign up
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
 
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{
-                fontSize: { xs: '0.75rem', md: '0.85rem' },
-                display: 'block',
-                mt: 0.5
-              }}
-            >
-              Select your role to continue
-            </Typography>
-          </Box>
+          <p className={styles.actionFootnote}>
+            <button type="button" className={styles.textLink} onClick={() => navigate('/')}>
+              Back to homepage
+            </button>
+          </p>
+        </div>
 
-          {/* Role Cards - Optimized for Single Screen Display */}
-          <Grid
-            container
-            spacing={{ xs: 1.5, sm: 2, md: 2 }}
-            sx={{
-              maxWidth: 1400,
-              mx: 'auto',
-              mb: 2,
-              justifyContent: 'center'
-            }}
-          >
-            {roles.map((role) => (
-              <Grid size={{ xs: 6, sm: 4, md: 3, lg: 3 }} key={role.id} sx={{ minWidth: { lg: 'calc(25% - 16px)' } }}>
-                <RoleCard role={role} />
-              </Grid>
-            ))}
-          </Grid>
-        </Container>
-      </Box>
-
-      {/* Footer - Fixed at bottom */}
-      <Footer />
-    </Box>
+        <footer className={styles.actionFooter}>
+          <span>© {new Date().getFullYear()} HireHub | VVIT</span>
+          <span>Precision in Placement. Excellence in Careers.</span>
+        </footer>
+      </section>
+    </div>
   );
 };
 
