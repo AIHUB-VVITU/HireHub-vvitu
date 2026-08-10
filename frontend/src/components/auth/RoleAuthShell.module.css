@@ -65,6 +65,10 @@
   animation: authRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.stageWide {
+  width: min(720px, 100%);
+}
+
 .topBar {
   display: flex;
   align-items: center;
@@ -160,6 +164,10 @@
   font-size: 0.9rem;
   line-height: 1.45;
   max-width: 32ch;
+}
+
+.stageWide .subtitle {
+  max-width: 48ch;
 }
 
 .form {

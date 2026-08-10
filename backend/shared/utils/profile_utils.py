@@ -42,7 +42,46 @@ def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[st
         }
         for definition in FIELD_DEFINITIONS
     }
-    
+
+    # O-10: pre-seed academic identity from OAuth / email formula when profile lags
+    meta = {}
+    if isinstance(user_data.get("studentEmailMeta"), dict):
+        meta = user_data.get("studentEmailMeta") or {}
+    elif isinstance(profile_data.get("studentEmailMeta"), dict):
+        meta = profile_data.get("studentEmailMeta") or {}
+
+    branch_value = (
+        fields_to_check["branch"]["value"]
+        or profile_data.get("branch")
+        or user_data.get("branch")
+        or user_data.get("programCode")
+        or profile_data.get("programCode")
+        or meta.get("programCode")
+    )
+    fields_to_check["branch"]["value"] = branch_value
+
+    if not fields_to_check["rollNumber"]["value"]:
+        fields_to_check["rollNumber"]["value"] = (
+            user_data.get("rollNumber")
+            or profile_data.get("rollNumber")
+            or profile_data.get("rollno")
+        )
+
+    # Prefer explicit year; otherwise derive from admission year (email formula)
+    if not fields_to_check["year"]["value"]:
+        admission = profile_data.get("admissionYear") or user_data.get("admissionYear") or meta.get("admissionYear")
+        if admission:
+            try:
+                from datetime import datetime
+                joining = int(admission)
+                now = datetime.utcnow()
+                anchor = now.year if now.month >= 7 else now.year - 1
+                year_number = max(1, min(4, anchor - joining + 1))
+                labels = {1: "First Year", 2: "Second Year", 3: "Third Year", 4: "Final Year"}
+                fields_to_check["year"]["value"] = labels.get(year_number, "Final Year")
+            except Exception:
+                fields_to_check["year"]["value"] = admission
+
     total_weight = 100
     achieved_weight = 0
     missing_fields = []

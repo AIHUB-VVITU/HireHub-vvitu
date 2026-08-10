@@ -48,6 +48,7 @@ import { useAuth } from '../../../context/AuthContext';
 
 // Import components
 import ProfileEdit from '../../../components/profile/ProfileEdit';
+import { deriveAcademicProgress } from '../../../utils/academicYear';
 import ResumeUpload from '../../../components/profile/ResumeUpload';
 import SkillsManager from '../../../components/profile/SkillsManager';
 import ProfilePhotoUpload from '../../../components/profile/ProfilePhotoUpload';
@@ -612,8 +613,53 @@ const ProfileView = () => {
     (student.parentDetails.name || student.parentDetails.email || student.parentDetails.phone || student.parentDetails.relation || student.parentDetails.relationship || student.parentDetails.department || student.parentDetails.guardianName || student.parentDetails.guardianEmail)
   );
 
+  const counselorReviewChecklist = [
+    { key: 'phone', label: 'Phone', ok: Boolean(student?.phone) },
+    { key: 'section', label: 'Section', ok: Boolean(student?.section) },
+    { key: 'branch', label: 'Branch', ok: Boolean(student?.branch || student?.programCode) },
+    { key: 'cgpa', label: 'CGPA', ok: student?.cgpa !== null && student?.cgpa !== undefined && student?.cgpa !== '' },
+    { key: 'resume', label: 'Resume', ok: Boolean(student?.resume || student?.resumeUrl) },
+    { key: 'education', label: 'Education', ok: Boolean(student?.education && Object.keys(student.education || {}).length > 0) },
+    { key: 'skills', label: 'Skills', ok: Array.isArray(student?.skills) && student.skills.length > 0 },
+    {
+      key: 'parent',
+      label: 'Parent contact',
+      ok: Boolean(student?.parentDetails?.email || student?.parentDetails?.phone),
+    },
+  ];
+  const counselorReviewMissing = counselorReviewChecklist.filter((item) => !item.ok);
+  const academicProgress = deriveAcademicProgress(
+    student?.admissionYear || student?.studentEmailMeta?.admissionYear
+  );
+  const displayYearOfStudy = student?.year || academicProgress.yearLabel || 'Year';
+  const displayBranch =
+    student?.branchName
+      ? `${student.branchName}${student.programCode || student.branch ? ` (${student.programCode || student.branch})` : ''}`
+      : (student?.branch || student?.programCode || 'Branch');
+
   return (
     <Box sx={pageBackgroundStyle(theme)}>
+      {(student?.lastPersonalDataRejection?.rejectionReason || student?.lastLoginRejection?.rejectionReason) && (
+        <Alert
+          severity="error"
+          sx={{
+            borderRadius: 0,
+            position: 'sticky',
+            top: 0,
+            zIndex: 20,
+            px: { xs: 2, md: 4 },
+          }}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+            Counselor rejection — please fix and resubmit
+          </Typography>
+          <Typography variant="body2">
+            {student?.lastPersonalDataRejection?.rejectionReason ||
+              student?.lastLoginRejection?.rejectionReason}
+          </Typography>
+        </Alert>
+      )}
+
       {/* Hero Header with Gradient */}
       <Box 
         sx={{ 
@@ -667,7 +713,7 @@ const ProfileView = () => {
                   {student?.firstName} {student?.lastName}
                 </Typography>
                 <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)', mb: 1 }}>
-                  {student?.branch || 'Branch'} • {student?.section || 'Section'} • {student?.year || 'Year'}
+                  {displayBranch} • {student?.section || 'Section'} • {displayYearOfStudy}
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                   <Chip label={`CGPA: ${student?.cgpa || 'N/A'}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
@@ -717,7 +763,7 @@ const ProfileView = () => {
                   }
                 }}
               >
-                Edit Profile
+                {isProfileReadyForSubmission ? 'Edit Profile' : 'Complete Profile'}
               </Button>
 
               <Tooltip
@@ -791,6 +837,43 @@ const ProfileView = () => {
               >
                 Your details have been sent for counselor verification. You can wait here until the counselor reviews them, and they will appear in My Approvals under Personal Data Verification.
               </Alert>
+            )}
+
+            {!isVerificationPending && (
+              <Paper
+                elevation={0}
+                sx={{
+                  mt: 2,
+                  p: 1.5,
+                  borderRadius: 2,
+                  bgcolor: 'rgba(255,255,255,0.12)',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                }}
+              >
+                <Typography variant="subtitle2" sx={{ color: '#fff', fontWeight: 800, mb: 1 }}>
+                  What your counselor checks before approving
+                </Typography>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  {counselorReviewChecklist.map((item) => (
+                    <Chip
+                      key={item.key}
+                      size="small"
+                      color={item.ok ? 'success' : 'warning'}
+                      variant={item.ok ? 'filled' : 'outlined'}
+                      label={`${item.ok ? '✓' : '!'} ${item.label}`}
+                      sx={{
+                        color: item.ok ? undefined : '#fff',
+                        borderColor: 'rgba(255,255,255,0.35)',
+                      }}
+                    />
+                  ))}
+                </Stack>
+                {counselorReviewMissing.length > 0 && (
+                  <Typography variant="caption" sx={{ display: 'block', mt: 1, color: 'rgba(255,255,255,0.85)' }}>
+                    Still missing for counselor review: {counselorReviewMissing.map((i) => i.label).join(', ')}
+                  </Typography>
+                )}
+              </Paper>
             )}
           </Box>
         </Box>
@@ -1160,6 +1243,7 @@ const ProfileView = () => {
         profile={student}
         onSave={handleProfileSave}
         isLoading={updateMutation.isPending || submitForVerificationMutation.isPending}
+        completionMode={!isProfileReadyForSubmission}
       />
 
       <ResumeUpload

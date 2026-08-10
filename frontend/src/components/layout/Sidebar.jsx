@@ -305,6 +305,24 @@ const COUNSELOR_ONBOARDING_NAVIGATION_ITEMS = [
   }
 ];
 
+const CDC_ONBOARDING_NAVIGATION_ITEMS = [
+  {
+    title: 'CDS Onboarding',
+    path: '/cdc/onboarding',
+    icon: <VerifiedUserIcon />,
+    section: 'main'
+  }
+];
+
+const CDC_DIRECTOR_ONBOARDING_NAVIGATION_ITEMS = [
+  {
+    title: 'Director Onboarding',
+    path: '/director/onboarding',
+    icon: <VerifiedUserIcon />,
+    section: 'main'
+  }
+];
+
 // Parent Navigation Items
 const PARENT_NAVIGATION_ITEMS = [
   {
@@ -479,12 +497,18 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
   const studentOnboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
   const studentIsFullyVerified = user?.role === 'student' && ['verified', 'active'].includes(studentOnboardingStatus) && user?.isOnboardingComplete;
   const studentRestrictedNav = user?.role === 'student' && !studentIsFullyVerified;
+  const cdcStatus = String(user?.onboardingStatus || '').toLowerCase();
+  const cdcOnboardingIncomplete =
+    ['cdc_member', 'cdc_director'].includes(user?.role) &&
+    (cdcStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive);
 
   // Determine which navigation items to use based on user role
   const NAVIGATION_ITEMS = 
-    user?.role === 'cdc_member' ? CDC_NAVIGATION_ITEMS :
-    user?.role === 'cdc_director' ? CDC_DIRECTOR_NAVIGATION_ITEMS :
-    user?.role === 'hod' ? HOD_NAVIGATION_ITEMS :
+    user?.role === 'cdc_member'
+      ? (cdcOnboardingIncomplete ? CDC_ONBOARDING_NAVIGATION_ITEMS : CDC_NAVIGATION_ITEMS)
+    : user?.role === 'cdc_director'
+      ? (cdcOnboardingIncomplete ? CDC_DIRECTOR_ONBOARDING_NAVIGATION_ITEMS : CDC_DIRECTOR_NAVIGATION_ITEMS)
+    : user?.role === 'hod' ? HOD_NAVIGATION_ITEMS :
     user?.role === 'counselor' ? (counselorIsActive ? COUNSELOR_NAVIGATION_ITEMS : COUNSELOR_ONBOARDING_NAVIGATION_ITEMS) :
     user?.role === 'parent' ? PARENT_NAVIGATION_ITEMS :
     user?.role === 'alumni' ? ALUMNI_NAVIGATION_ITEMS :

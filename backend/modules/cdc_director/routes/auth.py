@@ -3,7 +3,12 @@ from ..models.director import DirectorLogin, DirectorCreate, DirectorResponse, T
 from shared.middleware.auth import require_cdc_director
 from shared.core.database import users
 from shared.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
-from shared.core.onboarding_contract import CDC_ONBOARDING_STATUS, get_cdc_onboarding_passkey, get_cdc_onboarding_team_name
+from shared.core.onboarding_contract import (
+    CDC_ONBOARDING_STATUS,
+    ONBOARDING_AUTH_POLICY,
+    get_cdc_onboarding_passkey,
+    get_cdc_onboarding_team_name,
+)
 from bson import ObjectId
 from datetime import datetime, timedelta
 from jose import jwt
@@ -55,6 +60,12 @@ def login(credentials: DirectorLogin):
     
     Returns JWT token with director profile
     """
+    if ONBOARDING_AUTH_POLICY.get("cdcRequireGoogleOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CDS Director login must use Google OAuth. Password login is disabled.",
+        )
+
     # Find director by email in users collection
     user = users.find_one({"email": credentials.email, "role": "cdc_director"})
     
@@ -107,6 +118,12 @@ def signup(director_data: DirectorCreate):
 
     Creates new director account and returns JWT token
     """
+    if ONBOARDING_AUTH_POLICY.get("cdcRequireGoogleOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CDS Director onboarding must use Google OAuth. Manual signup is disabled.",
+        )
+
     # Check if director already exists
     existing_user = users.find_one({"email": director_data.email})
     if existing_user:
@@ -133,7 +150,9 @@ def signup(director_data: DirectorCreate):
         "phone": director_data.phone,
         "createdAt": datetime.utcnow(),
         "updatedAt": datetime.utcnow(),
-        "isActive": True
+        "onboardingStatus": CDC_ONBOARDING_STATUS["PENDING_PASSKEY_CONFIRMATION"],
+        "isOnboardingComplete": False,
+        "isActive": False,
     }
 
     # Insert into users collection

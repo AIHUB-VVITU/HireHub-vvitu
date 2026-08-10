@@ -10,7 +10,7 @@ import { useThemeContext } from '../../context/ThemeContext';
 import styles from './RoleAuthShell.module.css';
 
 /**
- * Focused auth stage for role login/signup — intentionally different from
+ * Focused auth stage for role login/signup/onboarding — intentionally different from
  * the MetaQL split homepage (centered panel + role accent rail, no convergence art).
  */
 const RoleAuthShell = ({
@@ -21,6 +21,9 @@ const RoleAuthShell = ({
   subtitle,
   backTo = '/',
   backLabel = 'Back to Home',
+  showBack = true,
+  wide = false,
+  topRight,
   children,
 }) => {
   const navigate = useNavigate();
@@ -35,17 +38,24 @@ const RoleAuthShell = ({
     <div className={styles.shell} style={{ '--auth-accent': accent }}>
       <div className={styles.mesh} aria-hidden="true" />
 
-      <div className={styles.stage}>
+      <div className={`${styles.stage}${wide ? ` ${styles.stageWide}` : ''}`}>
         <div className={styles.topBar}>
-          <button type="button" className={styles.backBtn} onClick={() => navigate(backTo)}>
-            <ArrowBackIcon sx={{ fontSize: 18 }} />
-            {backLabel}
-          </button>
-          <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
-            <IconButton onClick={toggleTheme} size="small" aria-label="Toggle theme">
-              {mode === 'dark' ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
-            </IconButton>
-          </Tooltip>
+          {showBack ? (
+            <button type="button" className={styles.backBtn} onClick={() => navigate(backTo)}>
+              <ArrowBackIcon sx={{ fontSize: 18 }} />
+              {backLabel}
+            </button>
+          ) : (
+            <span />
+          )}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+            {topRight}
+            <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+              <IconButton onClick={toggleTheme} size="small" aria-label="Toggle theme">
+                {mode === 'dark' ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
+          </div>
         </div>
 
         <div className={styles.panel}>

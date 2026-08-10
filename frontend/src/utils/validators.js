@@ -96,12 +96,36 @@ export const profileUpdateSchema = z.object({
 
   socialLinks: z
     .object({
-      linkedin: z.string().url('Invalid LinkedIn URL. Example: https://linkedin.com/in/yourname').optional().or(z.literal('')),
-      github: z.string().url('Invalid GitHub URL. Example: https://github.com/username').optional().or(z.literal('')),
-      portfolio: z.string().url('Invalid Portfolio URL. Example: https://yourportfolio.com').optional().or(z.literal('')),
-      twitter: z.string().url('Invalid Twitter URL. Example: https://twitter.com/username').optional().or(z.literal('')),
-      leetcode: z.string().url('Invalid LeetCode URL. Example: https://leetcode.com/username').optional().or(z.literal('')),
-      youtube: z.string().url('Invalid YouTube URL. Example: https://youtube.com/@channelname').optional().or(z.literal(''))
+      linkedin: z
+        .string()
+        .regex(/^[A-Za-z0-9._-]{0,100}$/, 'Use LinkedIn username only (no full URL)')
+        .optional()
+        .or(z.literal('')),
+      github: z
+        .string()
+        .regex(/^[A-Za-z0-9._-]{0,100}$/, 'Use GitHub username only (no full URL)')
+        .optional()
+        .or(z.literal('')),
+      portfolio: z
+        .string()
+        .max(200, 'Portfolio site is too long')
+        .optional()
+        .or(z.literal('')),
+      twitter: z
+        .string()
+        .regex(/^[A-Za-z0-9._-]{0,100}$/, 'Use X/Twitter username only (no full URL)')
+        .optional()
+        .or(z.literal('')),
+      leetcode: z
+        .string()
+        .regex(/^[A-Za-z0-9._-]{0,100}$/, 'Use LeetCode username only (no full URL)')
+        .optional()
+        .or(z.literal('')),
+      youtube: z
+        .string()
+        .regex(/^[A-Za-z0-9._@-]{0,100}$/, 'Use YouTube @handle only (no full URL)')
+        .optional()
+        .or(z.literal('')),
     })
     .optional()
 

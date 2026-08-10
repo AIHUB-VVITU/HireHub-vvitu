@@ -3,7 +3,12 @@ from ..models.cdc_member import CDCMemberLogin, CDCMemberCreate, CDCMemberRespon
 from shared.middleware.auth import require_cdc_member
 from shared.core.database import users, cdc_members
 from shared.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
-from shared.core.onboarding_contract import CDC_ONBOARDING_STATUS, get_cdc_onboarding_passkey, get_cdc_onboarding_team_name
+from shared.core.onboarding_contract import (
+    CDC_ONBOARDING_STATUS,
+    ONBOARDING_AUTH_POLICY,
+    get_cdc_onboarding_passkey,
+    get_cdc_onboarding_team_name,
+)
 from bson import ObjectId
 from datetime import datetime, timedelta
 from jose import jwt
@@ -51,6 +56,12 @@ def login(credentials: CDCMemberLogin):
     ✅ UNIFIED LOGIN - CDC Members
     Matches student auth format for consistency
     """
+    if ONBOARDING_AUTH_POLICY.get("cdcRequireGoogleOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CDS Member login must use Google OAuth. Password login is disabled.",
+        )
+
     # Find CDC member in unified users collection
     user = users.find_one({
         "email": credentials.email,
@@ -101,6 +112,12 @@ def register(user_data: CDCMemberCreate):
     Register new CDC member
     ✅ Stores in unified users collection with role="cdc_member"
     """
+    if ONBOARDING_AUTH_POLICY.get("cdcRequireGoogleOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CDS Member onboarding must use Google OAuth. Manual signup is disabled.",
+        )
+
     # Check if email already exists
     existing_user = users.find_one({"email": user_data.email})
     if existing_user:
