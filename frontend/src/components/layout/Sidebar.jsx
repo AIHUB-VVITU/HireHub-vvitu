@@ -468,7 +468,12 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
           notificationService.getUnreadCount(),
         ]);
         return {
-          '/director/pending-approvals': (pendingDrives?.data || []).length,
+          '/director/pending-approvals': (
+            pendingDrives?.data?.pendingApprovals
+            || pendingDrives?.data?.approvals
+            || (Array.isArray(pendingDrives?.data) ? pendingDrives.data : [])
+            || []
+          ).length,
           '/director/meeting-approvals': unreadNotifications?.count || (pendingMeetings?.data || []).length,
         };
       }

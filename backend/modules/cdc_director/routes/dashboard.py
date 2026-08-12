@@ -84,8 +84,17 @@ def get_dashboard_stats(current_user: dict = Depends(require_cdc_director)):
     # STUDENT STATISTICS
     # ========================
     total_students = users.count_documents({"role": "student"})
-    placed_student_ids = applications.distinct("studentId", {"status": {"$regex": "^selected$", "$options": "i"}})
-    placed_students = len([sid for sid in placed_student_ids if sid])
+    placed_student_emails = applications.distinct(
+        "email",
+        {"status": {"$regex": "^selected$", "$options": "i"}, "email": {"$exists": True, "$ne": ""}},
+    )
+    placed_students = len([email for email in placed_student_emails if email])
+    # Prefer profile placementStatus when available (O1/O2)
+    placed_from_profiles = profiles.count_documents({
+        "placementStatus": {"$regex": "^(placed|selected)$", "$options": "i"}
+    })
+    if placed_from_profiles > placed_students:
+        placed_students = placed_from_profiles
     active_students = users.count_documents({"role": "student", "isActive": True})
     
     # ========================
@@ -543,9 +552,17 @@ def get_director_analytics_overview(current_user: dict = Depends(require_cdc_dir
         rejection_rate = round((rejected_decisions / total_decisions * 100.0), 2) if total_decisions else 0.0
         avg_approval_hours = round(sum(approval_durations) / len(approval_durations), 2) if approval_durations else 0.0
 
-        unique_placed_ids = applications.distinct("studentId", {"status": {"$regex": "^selected$", "$options": "i"}})
+        unique_placed_emails = applications.distinct(
+            "email",
+            {"status": {"$regex": "^selected$", "$options": "i"}, "email": {"$exists": True, "$ne": ""}},
+        )
         total_students = users.count_documents({"role": "student"})
-        unique_placed_count = len([sid for sid in unique_placed_ids if sid])
+        unique_placed_count = len([email for email in unique_placed_emails if email])
+        placed_from_profiles = profiles.count_documents({
+            "placementStatus": {"$regex": "^(placed|selected)$", "$options": "i"}
+        })
+        if placed_from_profiles > unique_placed_count:
+            unique_placed_count = placed_from_profiles
         placement_rate = round((unique_placed_count / total_students * 100.0), 2) if total_students else 0.0
 
         return {
@@ -599,16 +616,25 @@ def get_all_students(current_user: dict = Depends(require_cdc_director)):
             {"userId": str(student_id)}
         ]})
         
-        # Get student's applications to determine placement status
-        student_applications = list(applications.find({"$or": [
+        # Get student's applications to determine placement status (O2: join by email)
+        student_email = (student.get("email") or (profile or {}).get("email") or "").strip()
+        app_query = {"$or": [
             {"studentId": student_id},
-            {"studentId": str(student_id)}
-        ]}))
+            {"studentId": str(student_id)},
+        ]}
+        if student_email:
+            app_query["$or"].extend([
+                {"email": student_email},
+                {"studentEmail": student_email},
+                {"email": {"$regex": f"^{student_email}$", "$options": "i"}},
+            ])
+        student_applications = list(applications.find(app_query))
         
-        # Determine placement status
-        placement_status = "active"
-        company = None
-        package = None
+        # Prefer profile placementStatus when set (O1/O3)
+        profile_placement = str((profile or {}).get("placementStatus") or "").strip().lower()
+        placement_status = "placed" if profile_placement in {"placed", "selected"} else "active"
+        company = (profile or {}).get("placedCompany")
+        package = (profile or {}).get("placedPackage")
         
         for app in student_applications:
             if str(app.get("status", "")).lower() == "selected":

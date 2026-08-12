@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional, List, Literal, Union, Dict, Any
 from datetime import datetime
 
@@ -7,10 +7,16 @@ class EligibilityCriteria(BaseModel):
     """Structured eligibility criteria for job notifications"""
     branches: Optional[List[str]] = []           # Eligible branches like ["CSE", "ECE", "IT"]
     minCgpa: Optional[float] = None              # Minimum CGPA required
+    minCGPA: Optional[float] = None              # Alias used by FE/BE
     maxCgpa: Optional[float] = None              # Maximum CGPA (if any cap)
-    allowedYears: Optional[List[int]] = []       # Eligible years like [3, 4]
+    allowedYears: Optional[List[Union[int, str]]] = []  # Eligible years (canonical)
+    year: Optional[List[Union[int, str]]] = []   # Alias of allowedYears
     maxBacklogs: Optional[int] = None            # Maximum active backlogs allowed
-    genderEligibility: Optional[List[str]] = []  # List of allowed genders: ["Male","Female","Transgender","Other"], empty means all
+    maxActiveBacklogs: Optional[int] = None
+    genderEligibility: Optional[List[str]] = []  # List of allowed genders; empty means all
+
+    class Config:
+        extra = "ignore"
 
 
 class UpdateItem(BaseModel):
@@ -33,12 +39,12 @@ class JobNotificationBase(BaseModel):
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
-    eligibilityCriteria: Optional[Union[EligibilityCriteria, Dict[str, Any]]] = None
+    eligibilityCriteria: Optional[Union[Dict[str, Any], EligibilityCriteria]] = None
     requiredDocuments: Optional[Union[str, List[str]]] = None
-    selectionProcess: Optional[str] = None
-    salaryRange: Optional[str] = None
+    selectionProcess: Optional[Union[str, List[str]]] = None
+    salaryRange: Optional[Union[str, Dict[str, Any]]] = None
     applicationDeadline: Optional[datetime] = None
-    location: Optional[str] = None
+    location: Optional[Union[str, List[str]]] = None
     contactDetails: Optional[str] = None
     contactName: Optional[str] = None
     contactDesignation: Optional[str] = None
@@ -46,7 +52,7 @@ class JobNotificationBase(BaseModel):
     contactPhone: Optional[str] = None
     contactOfficeHours: Optional[str] = None
     status: Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"] = "Active"
-    pendingAction: Optional[Literal["update", "close"]] = None
+    pendingAction: Optional[Literal["create", "update", "close"]] = None
     
     @field_validator('applicationDeadline')
     @classmethod
@@ -58,22 +64,22 @@ class JobNotificationBase(BaseModel):
 
 
 class JobNotificationCreate(BaseModel):
-    """Model for creating job notification (cdcMember populated from auth)"""
-    company: str = Field(..., min_length=1, max_length=200)
-    jobRole: str = Field(..., min_length=1, max_length=200)
-    jobDescription: str = Field(..., min_length=10)
+    """Model for creating a drive (legacy name: job notification). Draft allows incomplete fields."""
+    company: Optional[str] = Field(default="", max_length=200)
+    jobRole: Optional[str] = Field(default="", max_length=200)
+    jobDescription: Optional[str] = Field(default="")
     # Frontend may send `driveType` with hyphenated values; accept both and normalize
     driveCategory: Optional[Literal["On Campus", "Off Campus", "On-Campus", "Off-Campus"]] = None
     driveType: Optional[Literal["On-Campus", "Off-Campus"]] = None
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
-    eligibilityCriteria: Optional[Union[EligibilityCriteria, Dict[str, Any]]] = None
+    eligibilityCriteria: Optional[Union[Dict[str, Any], EligibilityCriteria]] = None
     requiredDocuments: Optional[Union[str, List[str]]] = None  # Accept both string and array
-    selectionProcess: Optional[str] = None
-    salaryRange: Optional[str] = None
+    selectionProcess: Optional[Union[str, List[str]]] = None
+    salaryRange: Optional[Union[str, Dict[str, Any]]] = None
     applicationDeadline: Optional[datetime] = None
-    location: Optional[str] = None
+    location: Optional[Union[str, List[str]]] = None
     contactDetails: Optional[str] = None
     contactName: Optional[str] = None
     contactDesignation: Optional[str] = None
@@ -81,7 +87,7 @@ class JobNotificationCreate(BaseModel):
     contactPhone: Optional[str] = None
     contactOfficeHours: Optional[str] = None
     status: Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"] = "Active"
-    pendingAction: Optional[Literal["update", "close"]] = None
+    pendingAction: Optional[Literal["create", "update", "close"]] = None
     
     # These fields are sent by frontend but not used (optional to accept and ignore)
     cdcMember: Optional[str] = None  # We override this with authenticated user
@@ -89,6 +95,21 @@ class JobNotificationCreate(BaseModel):
     
     class Config:
         extra = "ignore"  # Ignore any extra fields not defined
+
+    @model_validator(mode="after")
+    def require_core_fields_unless_draft(self):
+        if self.status == "Draft":
+            object.__setattr__(self, "company", (self.company or "").strip() or "Untitled Drive")
+            object.__setattr__(self, "jobRole", (self.jobRole or "").strip() or "Position TBD")
+            object.__setattr__(self, "jobDescription", (self.jobDescription or "").strip() or "Draft — details pending.")
+            return self
+        if not (self.company or "").strip():
+            raise ValueError("company is required")
+        if not (self.jobRole or "").strip():
+            raise ValueError("jobRole is required")
+        if len((self.jobDescription or "").strip()) < 10:
+            raise ValueError("jobDescription must be at least 10 characters")
+        return self
     
     @field_validator('applicationDeadline', mode='before')
     @classmethod
@@ -168,16 +189,18 @@ class JobNotificationUpdate(BaseModel):
     company: Optional[str] = None
     jobRole: Optional[str] = None
     jobDescription: Optional[str] = None
-    driveCategory: Optional[Literal["On Campus", "Off Campus"]] = None
+    # Accept hyphenated FE values and legacy spaced values (normalize below)
+    driveCategory: Optional[Literal["On Campus", "Off Campus", "On-Campus", "Off-Campus"]] = None
+    driveType: Optional[Literal["On-Campus", "Off-Campus"]] = None
     jobType: Optional[str] = None
     requiredSkills: Optional[List[str]] = None
     benefits: Optional[List[str]] = None
-    eligibilityCriteria: Optional[Union[EligibilityCriteria, Dict[str, Any]]] = None
+    eligibilityCriteria: Optional[Union[Dict[str, Any], EligibilityCriteria]] = None
     requiredDocuments: Optional[Union[str, List[str]]] = None  # Accept both string and array
-    selectionProcess: Optional[str] = None
-    salaryRange: Optional[str] = None
+    selectionProcess: Optional[Union[str, List[str]]] = None
+    salaryRange: Optional[Union[str, Dict[str, Any]]] = None
     applicationDeadline: Optional[datetime] = None
-    location: Optional[str] = None
+    location: Optional[Union[str, List[str]]] = None
     contactDetails: Optional[str] = None
     contactName: Optional[str] = None
     contactDesignation: Optional[str] = None
@@ -186,7 +209,7 @@ class JobNotificationUpdate(BaseModel):
     contactOfficeHours: Optional[str] = None
     cdcMember: Optional[str] = None
     status: Optional[Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"]] = None
-    pendingAction: Optional[Literal["update", "close"]] = None
+    pendingAction: Optional[Literal["create", "update", "close"]] = None
     
     class Config:
         extra = "ignore"  # Ignore extra fields like dateCreated
@@ -230,6 +253,18 @@ class JobNotificationUpdate(BaseModel):
             return ', '.join(v) if v else None
         return v
 
+    @field_validator('driveCategory', mode='before')
+    @classmethod
+    def normalize_drive_category(cls, v):
+        if not v:
+            return v
+        normalized = str(v).strip()
+        if normalized in ('On-Campus', 'On Campus', 'on-campus', 'on campus'):
+            return 'On Campus'
+        if normalized in ('Off-Campus', 'Off Campus', 'off-campus', 'off campus'):
+            return 'Off Campus'
+        return v
+
 
 class JobNotificationResponse(BaseModel):
     """Model for job notification response"""
@@ -241,7 +276,7 @@ class JobNotificationResponse(BaseModel):
     jobType: str = "Full-time"
     requiredSkills: List[str] = []
     benefits: List[str] = []
-    eligibilityCriteria: Optional[Union[EligibilityCriteria, Dict[str, Any]]] = None
+    eligibilityCriteria: Optional[Union[Dict[str, Any], EligibilityCriteria]] = None
     requiredDocuments: Optional[str] = None
     selectionProcess: Optional[str] = None
     salaryRange: Optional[str] = None

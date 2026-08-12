@@ -27,11 +27,18 @@ const STATUS_CONFIG = {
     description: 'Waiting for review'
   },
   under_review: {
-    label: 'Under Review',
-    color: '#9c27b0',
-    bgColor: '#f3e5f5',
-    icon: ReviewIcon,
-    description: 'Application is being reviewed'
+    label: 'Applied',
+    color: '#2196f3',
+    bgColor: '#e3f2fd',
+    icon: CheckIcon,
+    description: 'Application submitted (legacy under_review mapped to applied)'
+  },
+  review: {
+    label: 'Applied',
+    color: '#2196f3',
+    bgColor: '#e3f2fd',
+    icon: CheckIcon,
+    description: 'Application submitted'
   },
   shortlisted: {
     label: 'Shortlisted',

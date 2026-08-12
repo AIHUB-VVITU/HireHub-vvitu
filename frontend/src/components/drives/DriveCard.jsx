@@ -125,12 +125,18 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
   const isApplied = appliedDrives?.some(id => id === drive.id);
 
-  // Check eligibility
+  // Check eligibility with full profile fields (gender/years/backlogs)
   const student = {
     branch: profile?.branch,
     cgpa: profile?.cgpa,
-    backlogs: profile?.backlogs,
-    year: profile?.year
+    backlogs: profile?.backlogs ?? profile?.totalBacklogs ?? 0,
+    activeBacklogs: profile?.activeBacklogs ?? 0,
+    year: profile?.currentYear || profile?.year,
+    currentYear: profile?.currentYear || profile?.year,
+    gender: profile?.gender || profile?.sex,
+    sex: profile?.sex || profile?.gender,
+    rollNumber: profile?.rollNo || profile?.rollNumber || profile?.rollno,
+    rollNo: profile?.rollNo || profile?.rollNumber || profile?.rollno,
   };
 
   const eligibility = checkEligibility(student, drive.eligibilityCriteria);
@@ -198,13 +204,20 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
   const criteriaBranches = useMemo(() => {
     const rawBranches = drive.eligibilityCriteria?.branches;
+    let list = [];
     if (Array.isArray(rawBranches)) {
-      return rawBranches.map((branch) => String(branch || '').trim()).filter(Boolean);
+      list = rawBranches.map((branch) => String(branch || '').trim()).filter(Boolean);
+    } else if (typeof rawBranches === 'string') {
+      list = rawBranches.split(',').map((branch) => branch.trim()).filter(Boolean);
     }
-    if (typeof rawBranches === 'string') {
-      return rawBranches.split(',').map((branch) => branch.trim()).filter(Boolean);
-    }
-    return [];
+    // Dedupe (e.g. CSM appearing twice after legacy AIML aliasing)
+    const seen = new Set();
+    return list.filter((branch) => {
+      const key = branch.toUpperCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }, [drive.eligibilityCriteria?.branches]);
 
   const criteriaBranchSet = useMemo(() => {
@@ -923,7 +936,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           borderBottom: expanded ? 0 : 1,
           borderColor: 'divider',
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '1.05fr 1.35fr 2.15fr auto' },
+          gridTemplateColumns: { xs: '1fr', lg: '1fr 1.1fr 1.35fr auto' },
           minHeight: { xs: 'auto', lg: 92 }
         })}
       >
@@ -1241,34 +1254,49 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
             <Box
               sx={{
-                px: 1,
-                pb: 1,
+                px: 1.5,
+                pb: 1.5,
+                pt: 1.2,
                 borderTop: 1,
                 borderColor: 'divider',
                 bgcolor: 'background.default',
-                height: { xs: 'auto', lg: 530 },
-                maxHeight: { xs: 'none', lg: 530 },
+                // Match CDC/director expanded drive panel sizing at app zoom
+                maxHeight: { xs: 'none', lg: 560 },
                 overflow: 'hidden'
               }}
             >
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 0.8fr 1.2fr' }, gap: 1, height: { xs: 'auto', lg: '100%' }, pt: 1 }}>
-                <Paper variant="outlined" sx={(theme) => ({
-                  display: 'flex',
-                  flexDirection: 'column',
-                  minHeight: 0,
-                  height: { xs: 380, lg: '100%' },
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(19,27,38,0.72)' : 'rgba(247,251,255,0.9)',
-                  borderRadius: 1.5
-                })}>
-                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider' }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', lg: '1.46fr 0.72fr 0.82fr' },
+                  gap: 1.2,
+                  alignItems: 'stretch',
+                  height: { xs: 'auto', lg: 540 },
+                  minHeight: { xs: 'auto', lg: 540 }
+                }}
+              >
+                <Paper
+                  variant="outlined"
+                  sx={(theme) => ({
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minHeight: 0,
+                    minWidth: 0,
+                    height: { xs: 400, lg: '100%' },
+                    bgcolor: theme.palette.mode === 'dark' ? 'rgba(19,27,38,0.72)' : 'rgba(247,251,255,0.9)',
+                    borderRadius: 1.5,
+                    overflow: 'hidden'
+                  })}
+                >
+                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Eligible Students</Typography>
                   </Box>
 
-                  <Box sx={{ px: 1, py: 0.8, borderBottom: 1, borderColor: 'divider', display: 'flex', gap: 0.8, alignItems: 'center', flexWrap: 'nowrap', overflowX: 'auto' }}>
+                  <Box sx={{ px: 1, py: 0.8, borderBottom: 1, borderColor: 'divider', display: 'flex', gap: 0.8, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                     <TextField
                       size="small"
                       placeholder="Search name or roll number"
-                      sx={{ minWidth: 220, flex: 1 }}
+                      sx={{ minWidth: 160, flex: '1 1 160px' }}
                       value={studentSearch}
                       onChange={(event) => {
                         setStudentSearch(event.target.value);
@@ -1283,7 +1311,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                       }}
                     />
 
-                    <FormControl size="small" sx={{ minWidth: 124, flexShrink: 0 }}>
+                    <FormControl size="small" sx={{ minWidth: 110, flex: '0 1 auto' }}>
                       <Select
                         value={studentFilter}
                         onChange={(event) => {
@@ -1298,7 +1326,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                       </Select>
                     </FormControl>
 
-                    <FormControl size="small" sx={{ minWidth: 124, flexShrink: 0 }}>
+                    <FormControl size="small" sx={{ minWidth: 110, flex: '0 1 auto' }}>
                       <Select
                         value={studentSort}
                         onChange={(event) => {
@@ -1422,11 +1450,13 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   display: 'flex',
                   flexDirection: 'column',
                   minHeight: 0,
-                  height: { xs: 300, lg: '100%' },
+                  minWidth: 0,
+                  height: { xs: 320, lg: '100%' },
                   bgcolor: theme.palette.mode === 'dark' ? 'rgba(22,31,44,0.72)' : 'rgba(250,252,255,0.95)',
-                  borderRadius: 1.5
+                  borderRadius: 1.5,
+                  overflow: 'hidden'
                 })}>
-                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider' }}>
+                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Date Selection</Typography>
                   </Box>
 
@@ -1507,15 +1537,17 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   display: 'flex',
                   flexDirection: 'column',
                   minHeight: 0,
-                  height: { xs: 360, lg: '100%' },
+                  minWidth: 0,
+                  height: { xs: 400, lg: '100%' },
                   bgcolor: theme.palette.mode === 'dark' ? 'rgba(21,29,41,0.82)' : 'rgba(255,255,255,0.98)',
-                  borderRadius: 1.5
+                  borderRadius: 1.5,
+                  overflow: 'hidden'
                 })}>
-                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider' }}>
+                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Drive Details / Updates</Typography>
                   </Box>
 
-                  <Box sx={{ p: 1.25, overflowY: 'auto', flex: 1, borderBottom: 1, borderColor: 'divider' }}>
+                  <Box sx={{ p: 1.25, overflowY: 'auto', flex: 1, minHeight: 0 }}>
                     <Box
                       key={selectedTimelineItem?.id || 'default-details'}
                       sx={{
@@ -1527,105 +1559,142 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         animation: 'detailsMorphIn 280ms cubic-bezier(0.22, 1, 0.36, 1)'
                       }}
                     >
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          whiteSpace: 'pre-wrap',
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word',
+                          lineHeight: 1.55
+                        }}
+                      >
                         {renderDetailsWithLinks(detailsContent)}
                       </Typography>
                     </Box>
+
+                    <Box sx={{ mt: 1.5 }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.4 }}>
+                        Eligibility Status
+                      </Typography>
+                      <Chip
+                        size="small"
+                        label={eligibility.isEligible ? 'Eligible' : 'Not Eligible'}
+                        color={eligibility.isEligible ? 'success' : 'error'}
+                      />
+                      {!eligibility.isEligible && eligibility.reasons?.length > 0 && (
+                        <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.5 }}>
+                          {eligibility.reasons[0]}
+                        </Typography>
+                      )}
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.9 }}>
+                        <Chip
+                          label={`Drive Type: ${driveTypeLabel}`}
+                          size="small"
+                          variant="outlined"
+                          sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                        />
+                        <Chip
+                          label={`Gender: ${genderLabel}`}
+                          size="small"
+                          variant="outlined"
+                          sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                        />
+                      </Box>
+                    </Box>
+
+                    <Box sx={{ mt: 1.5 }}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
+                        Contact Information
+                      </Typography>
+                      <Stack spacing={0.35} sx={{ minWidth: 0 }}>
+                        {contactRole ? (
+                          <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                            Role: {contactRole}
+                          </Typography>
+                        ) : null}
+                        <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          HR: {contactName}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          Email: {contactEmail}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          Phone: {contactPhone}
+                        </Typography>
+                      </Stack>
+                    </Box>
                   </Box>
 
-                  <Box sx={{ p: 1.25 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.9 }}>
-                      <Box>
-                        <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.4 }}>
-                          Eligibility Status
-                        </Typography>
-                        <Chip
-                          size="small"
-                          label={eligibility.isEligible ? 'Eligible' : 'Not Eligible'}
-                          color={eligibility.isEligible ? 'success' : 'error'}
-                        />
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.9 }}>
-                          <Chip
-                            label={`Drive Type: ${driveTypeLabel}`}
-                            size="small"
-                            variant="outlined"
-                            sx={{ fontWeight: 700, fontSize: '0.72rem' }}
-                          />
-                          <Chip
-                            label={`Gender: ${genderLabel}`}
-                            size="small"
-                            variant="outlined"
-                            sx={{ fontWeight: 700, fontSize: '0.72rem' }}
-                          />
-                        </Box>
-                      </Box>
+                  <Box
+                    sx={{
+                      p: 1.25,
+                      borderTop: 1,
+                      borderColor: 'divider',
+                      flexShrink: 0,
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 1
+                    }}
+                  >
+                    {!drive.isExpired && eligibility.isEligible && !isApplied && (
+                      <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
+                        Apply Now
+                      </Button>
+                    )}
 
-                      {!drive.isExpired && eligibility.isEligible && !isApplied && (
-                        <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
-                          Apply Now
-                        </Button>
-                      )}
+                    {isApplied && !drive.isExpired && (
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => {
+                          const application = applications?.find(app => app.driveId === drive.id);
+                          window.location.href = application
+                            ? `/student/applications?openApplication=${application.id}&openDrive=${drive.id}`
+                            : `/student/applications?openDrive=${drive.id}`;
+                        }}
+                      >
+                        View Application
+                      </Button>
+                    )}
 
-                      {isApplied && !drive.isExpired && (
+                    <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
+                      <Badge
+                        color="error"
+                        variant="dot"
+                        invisible={!hasNewReply}
+                        sx={{
+                          ml: 'auto',
+                          '& .MuiBadge-badge': {
+                            top: 2,
+                            right: 2,
+                            height: 10,
+                            minWidth: 10,
+                            borderRadius: '50%'
+                          }
+                        }}
+                      >
                         <Button
                           variant="outlined"
                           size="small"
-                          onClick={() => {
-                            const application = applications?.find(app => app.driveId === drive.id);
-                            window.location.href = application
-                              ? `/student/applications?openApplication=${application.id}&openDrive=${drive.id}`
-                              : `/student/applications?openDrive=${drive.id}`;
+                          color="primary"
+                          startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setChatOpen(true);
+                          }}
+                          sx={{
+                            borderRadius: '12px',
+                            textTransform: 'none',
+                            fontSize: '0.75rem',
+                            height: '28px'
                           }}
                         >
-                          View Application
+                          Ask a Query
                         </Button>
-                      )}
-                    </Box>
-
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
-                      Contact Information
-                    </Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Typography variant="body2" sx={{ fontSize: '0.8rem', lineHeight: 1.5, flex: 1 }} noWrap>
-                        {contactRole ? `Role: ${contactRole} | ` : ''}HR: {contactName} | Email: {contactEmail} | Phone: {contactPhone}
-                      </Typography>
-                      <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
-                        <Badge
-                          color="error"
-                          variant="dot"
-                          invisible={!hasNewReply}
-                          sx={{ 
-                            ml: 2,
-                            '& .MuiBadge-badge': {
-                              top: 2,
-                              right: 2,
-                              height: 10,
-                              minWidth: 10,
-                              borderRadius: '50%'
-                            }
-                          }}
-                        >
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            color="primary"
-                            startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setChatOpen(true);
-                            }}
-                            sx={{ 
-                              borderRadius: '12px', 
-                              textTransform: 'none', 
-                              fontSize: '0.75rem',
-                              height: '28px'
-                            }}
-                          >
-                            Ask a Query
-                          </Button>
-                        </Badge>
-                      </Tooltip>
-                    </Box>
+                      </Badge>
+                    </Tooltip>
                   </Box>
                 </Paper>
               </Box>

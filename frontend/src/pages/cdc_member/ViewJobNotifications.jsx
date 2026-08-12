@@ -37,6 +37,7 @@ import {
   MenuItem,
   Popover,
   Checkbox,
+  FormControlLabel,
   Badge,
   Avatar
 } from '@mui/material';
@@ -184,6 +185,45 @@ const ViewJobNotifications = () => {
     return statusMap[status] || status;
   };
 
+  const getDriveStatusPresentation = (notification) => {
+    const status = normalizeStatus(notification?.status);
+    if (status === 'Rejected' || (notification?.rejectionReason && status !== 'Pending Approval')) {
+      // Edit/close rejects stay Active but still need a clear CDC attention signal
+      if (status === 'Rejected') {
+        return {
+          label: 'Rejected — Needs Resubmit',
+          color: 'error',
+          helper: notification?.rejectionReason || 'Director rejected this drive',
+        };
+      }
+      if (notification?.rejectionReason && status === 'Active') {
+        return {
+          label: 'Active — Edit Rejected',
+          color: 'error',
+          helper: notification.rejectionReason,
+        };
+      }
+    }
+    if (status === 'Pending Approval') {
+      return {
+        label: 'Pending for Approval',
+        color: 'warning',
+        helper: notification?.pendingAction === 'update'
+          ? 'Edit awaiting director approval'
+          : notification?.pendingAction === 'close'
+            ? 'Close request awaiting director approval'
+            : 'Awaiting director approval',
+      };
+    }
+    if (status === 'Draft') {
+      return { label: 'Draft', color: 'default', helper: 'Not submitted yet' };
+    }
+    if (status === 'Closed') {
+      return { label: 'Closed', color: 'default', helper: '' };
+    }
+    return { label: status || 'Active', color: 'success', helper: '' };
+  };
+
   const formatShortDate = (value) => {
     if (!value) return '-';
     const parsedDate = new Date(value);
@@ -195,8 +235,9 @@ const ViewJobNotifications = () => {
     setIsLoading(true);
     setError(null);
     try {
-      // Default to approved/visible drives only so pending approvals remain hidden until director review.
-      const response = await getAllNotifications({ status: 'Active', limit: 1000 });
+      // CDC members need the full lifecycle view (Pending / Rejected / Draft / Active / Closed).
+      // Students only see Active drives via the student drives API.
+      const response = await getAllNotifications({ limit: 1000 });
       const notificationsList = response?.data?.notifications || [];
       const normalizedNotifications = Array.isArray(notificationsList)
         ? notificationsList.map(n => ({
@@ -337,7 +378,17 @@ const ViewJobNotifications = () => {
         notification.jobRole?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         notification.location?.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const matchesStatus = statusFilter === 'All' || notification.status === statusFilter;
+      const matchesStatus = (() => {
+        if (statusFilter === 'All') return true;
+        if (statusFilter === 'Rejected') {
+          return notification.status === 'Rejected' || Boolean(notification.rejectionReason);
+        }
+        if (statusFilter === 'Active') {
+          // Keep Active filter clean: exclude drives currently flagged with a rejection reason
+          return notification.status === 'Active' && !notification.rejectionReason;
+        }
+        return notification.status === statusFilter;
+      })();
       const matchesJobType = jobTypeFilter === 'All' || notification.jobType === jobTypeFilter;
 
       return matchesSearch && matchesStatus && matchesJobType;
@@ -610,6 +661,7 @@ const ViewJobNotifications = () => {
     const [applicantPage, setApplicantPage] = useState(1);
     const [selectedApplicantIds, setSelectedApplicantIds] = useState([]);
     const [isBulkSaving, setIsBulkSaving] = useState(false);
+    const [rejectOthersInRound, setRejectOthersInRound] = useState(false);
     const selectionRoundOptions = useMemo(
       () => normalizeSelectionRounds(notification.selectionProcess),
       [notification.selectionProcess]
@@ -641,7 +693,16 @@ const ViewJobNotifications = () => {
       if (raw.length === 0 || raw.includes('__ALL__') || raw.includes('All')) {
         displayBranches = Object.values(BRANCHES).join(', ');
       } else {
-        displayBranches = raw.join(', ');
+        const seen = new Set();
+        displayBranches = raw
+          .map((b) => String(b || '').trim())
+          .filter((b) => {
+            const key = b.toUpperCase();
+            if (!b || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .join(', ');
       }
     } else {
       displayBranches = Object.values(BRANCHES).join(', ');
@@ -904,7 +965,8 @@ const ViewJobNotifications = () => {
         await bulkUpdateApplicants(notification.id, {
           applicantIds: selectedApplicantIds,
           currentRound: progressRound,
-          status: nextStatus
+          status: nextStatus,
+          rejectOthersInRound,
         });
 
         const selectedSet = new Set(selectedApplicantIds);
@@ -987,6 +1049,31 @@ const ViewJobNotifications = () => {
             <Box sx={{ px: 1.5, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box></Typography>
+              {(() => {
+                const statusUi = getDriveStatusPresentation(notification);
+                return (
+                  <Box sx={{ mb: 0.75 }}>
+                    <Chip
+                      size="small"
+                      color={statusUi.color}
+                      label={statusUi.label}
+                      sx={{ fontWeight: 700 }}
+                    />
+                    {statusUi.helper ? (
+                      <Tooltip title={statusUi.helper} arrow>
+                        <Typography
+                          variant="caption"
+                          color={statusUi.color === 'error' ? 'error.main' : 'text.secondary'}
+                          sx={{ display: 'block', mt: 0.5, fontWeight: 600, maxWidth: 280 }}
+                          noWrap
+                        >
+                          {statusUi.helper}
+                        </Typography>
+                      </Tooltip>
+                    ) : null}
+                  </Box>
+                );
+              })()}
               <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>
                   Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | {displayBranches}</Box>
@@ -1227,6 +1314,17 @@ const ViewJobNotifications = () => {
                         {hasUnsavedSelectionChanges ? ' | Unsaved changes' : ''}
                       </Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              size="small"
+                              checked={rejectOthersInRound}
+                              onChange={(e) => setRejectOthersInRound(e.target.checked)}
+                            />
+                          }
+                          label="Reject others in this round"
+                          sx={{ mr: 1, '& .MuiFormControlLabel-label': { fontSize: 12 } }}
+                        />
                         <Pagination
                           size="small"
                           color="primary"
@@ -1427,9 +1525,21 @@ const ViewJobNotifications = () => {
               <TableCell>{formatDate(notification.applicationDeadline)}</TableCell>
               <TableCell>{notification.location || 'N/A'}</TableCell>
               <TableCell>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {notification.status}
-                </Typography>
+                {(() => {
+                  const statusUi = getDriveStatusPresentation(notification);
+                  return (
+                    <Tooltip title={statusUi.helper || statusUi.label} arrow>
+                      <Box>
+                        <Chip size="small" color={statusUi.color} label={statusUi.label} sx={{ fontWeight: 700 }} />
+                        {statusUi.helper ? (
+                          <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.5, maxWidth: 200 }} noWrap>
+                            {statusUi.helper}
+                          </Typography>
+                        ) : null}
+                      </Box>
+                    </Tooltip>
+                  );
+                })()}
               </TableCell>
               <TableCell align="right">
                 <Tooltip title="View Details">
@@ -1611,7 +1721,7 @@ const ViewJobNotifications = () => {
                 Status
               </Typography>
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                {['All', 'Active', 'Pending Approval', 'Draft', 'Closed'].map(status => (
+                {['All', 'Active', 'Pending Approval', 'Draft', 'Rejected', 'Closed'].map(status => (
                   <Chip
                     key={status}
                     label={status}

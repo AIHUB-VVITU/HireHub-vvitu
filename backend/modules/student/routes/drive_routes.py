@@ -6,6 +6,12 @@ import uuid
 from shared.core.database import drives, applications, profiles, db
 from auth.auth_middleware import student_auth, admin_auth
 from shared.middleware.auth import get_current_user, require_onboarding_complete
+from shared.utils.eligibility import (
+    check_eligibility,
+    is_eligible as shared_is_eligible,
+    is_drive_open_for_applications,
+)
+from shared.utils.application_status import initial_round_progress_on_apply
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/drives", tags=["Drives"])
@@ -167,57 +173,11 @@ def get_valid_student_profiles():
 
 
 # ----------------------------------
-# HELPER: CHECK ELIGIBILITY
+# HELPER: CHECK ELIGIBILITY (shared with FE eligibilityChecker.js)
 # ----------------------------------
 def is_eligible(profile, criteria):
-    """Check if a profile meets eligibility criteria"""
-    if not criteria:
-        return True
-    
-    # Handle if criteria is a string instead of dict (malformed data)
-    if isinstance(criteria, str):
-        print(f"[WARNING] Criteria is a string, skipping eligibility check")
-        return True  # Assume eligible if criteria is malformed
-    
-    # Check if profile has essential fields (profile completion check)
-    # Student must have these basic fields to be considered for any drive
-    essential_fields = ["rollno", "branch"]
-    for field in essential_fields:
-        value = profile.get(field)
-        if not value or (isinstance(value, str) and value.strip() == ""):
-            return False
-    
-    # Check year separately (must exist and not be empty)
-    profile_year = profile.get("year") or profile.get("currentYear")
-    if not profile_year or (isinstance(profile_year, str) and profile_year.strip() == ""):
-        return False
-    
-    # Check if CGPA exists (can be 0 but must be present)
-    if profile.get("cgpa") is None:
-        return False
-    
-    # Check branch
-    branches = criteria.get("branches", [])
-    if branches and profile.get("branch") not in branches:
-        return False
-    
-    # Check CGPA
-    min_cgpa = criteria.get("minCGPA", 0)
-    if profile.get("cgpa", 0) < min_cgpa:
-        return False
-    
-    # Check backlogs
-    max_backlogs = criteria.get("maxBacklogs", 999)
-    backlogs = profile.get("backlogs", 0) or profile.get("activeBacklogs", 0)
-    if backlogs > max_backlogs:
-        return False
-    
-    # Check year
-    allowed_years = criteria.get("year", [])
-    if allowed_years and profile_year not in allowed_years:
-        return False
-    
-    return True
+    """Check if a profile meets eligibility criteria (SSOT: shared.utils.eligibility)."""
+    return shared_is_eligible(profile, criteria)
 
 
 # ----------------------------------
@@ -604,28 +564,25 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_co
     if applications.find_one({"email": email, "driveId": drive_db_id}):
         raise HTTPException(status_code=400, detail="Already applied")
 
+    # Drive must be open (Active) and within deadline
+    open_ok, open_error = is_drive_open_for_applications(drive)
+    if not open_ok:
+        raise HTTPException(status_code=400, detail=open_error)
+
+    if not student_profile:
+        raise HTTPException(status_code=403, detail="Complete your profile before applying")
+
+    # Full eligibility enforcement (aligned with frontend eligibilityChecker.js)
+    eligibility = check_eligibility(student_profile, drive.get("eligibilityCriteria") or {})
+    if not eligibility.get("isEligible"):
+        reasons = eligibility.get("reasons") or ["Not eligible for this drive"]
+        raise HTTPException(
+            status_code=403,
+            detail="; ".join(reasons),
+        )
+
     # Use education data from student profile if frontend didn't provide it
     education_snapshot = data.get("educationSnapshot") or (student_profile.get("education") if student_profile else {}) or {}
-
-    # --- Gender eligibility check ---
-    try:
-        criteria = drive.get("eligibilityCriteria", {}) or {}
-        allowed_genders = criteria.get("genderEligibility") or []
-        # Normalize to list of lowercase strings
-        if isinstance(allowed_genders, str):
-            allowed_genders = [allowed_genders]
-        allowed_norm = {g.strip().lower() for g in (allowed_genders or []) if g}
-        student_gender = (student_profile.get("gender") or "").strip().lower() if student_profile else ""
-        if allowed_norm and student_gender:
-            if student_gender not in allowed_norm:
-                raise HTTPException(status_code=403, detail="Not eligible by gender for this drive")
-        elif allowed_norm and not student_gender:
-            # If drive restricts by gender but student's profile lacks gender, block apply
-            raise HTTPException(status_code=403, detail="Complete your profile gender to verify eligibility")
-    except HTTPException:
-        raise
-    except Exception as e:
-        print(f"[WARN] Could not evaluate gender eligibility: {e}")
 
     # --- Auto-fill section and academic years ---
     section_value = None
@@ -682,7 +639,14 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_co
         "documents": data.get("documents", []),
         "agreedToTerms": bool(data.get("agreedToTerms", False)),
         "selectedDocumentSources": data.get("selectedDocumentSources", {}),
-        "applicationSource": "student_portal"
+        "applicationSource": "student_portal",
+        # R6 — seed round board + O2 email join key
+        "roundProgress": initial_round_progress_on_apply(
+            drive.get("selectionProcess"),
+            updated_by=email,
+        ),
+        "studentEmail": email,
+        "profileId": str(student_profile.get("_id")) if student_profile and student_profile.get("_id") else None,
     }
 
     # Ensure educationSnapshot.graduation has startYear and expectedGraduation when possible

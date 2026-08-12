@@ -1663,48 +1663,79 @@ const ApplicationDetail = () => {
     [appStatus]
   );
 
-  const timeline = useMemo(() => [
-    { 
-      title: 'Application Submitted', 
-      description: 'Your application was successfully received',
-      status: 'completed', 
-      date: application?.appliedAt,
-      icon: <CheckCircle />
-    },
-    { 
-      title: 'Document Verification', 
-      description: 'Documents are being verified by placement team',
-      status: documents.length > 0 ? 'completed' : 'current',
-      icon: <Description />
-    },
-    { 
-      title: 'Under Review', 
-      description: 'Application is being reviewed by the company',
-      status: appStatus !== 'Applied' ? 'completed' : 'current',
-      icon: <Visibility />
-    },
-    { 
-      title: 'Shortlisting', 
-      description: 'Eligibility check and initial screening',
-      status: ['Shortlisted', 'Interview', 'Selected'].includes(appStatus) ? 'completed' : 
-              appStatus === 'Rejected' ? 'rejected' : 'pending',
-      icon: <FilterList />
-    },
-    { 
-      title: 'Interview Round', 
-      description: 'Technical/HR interview process',
-      status: appStatus === 'Interview' ? 'current' : 
-              appStatus === 'Selected' ? 'completed' : 'pending',
-      icon: <Event />
-    },
-    { 
-      title: 'Final Result', 
-      description: 'Final selection decision',
-      status: appStatus === 'Selected' ? 'completed' : 
-              appStatus === 'Rejected' ? 'rejected' : 'pending',
-      icon: <AssignmentTurnedIn />
+  const timeline = useMemo(() => {
+    const statusRaw = String(appStatus || application?.status || 'applied').toLowerCase();
+    const rounds = (() => {
+      const sp = driveDetails?.selectionProcess;
+      if (Array.isArray(sp)) {
+        return sp.map((item, idx) => {
+          if (typeof item === 'string') return item.trim();
+          if (item && typeof item === 'object') {
+            return String(item.round || item.name || item.title || `Round ${idx + 1}`).trim();
+          }
+          return '';
+        }).filter(Boolean);
+      }
+      if (typeof sp === 'string' && sp.trim()) {
+        return sp.split(/\s*(?:→|->)\s*/).map((s) => s.trim()).filter(Boolean);
+      }
+      return [];
+    })();
+
+    const progress = Array.isArray(application?.roundProgress) ? application.roundProgress : [];
+    const currentRoundName = String(application?.currentRound || '').trim().toLowerCase();
+
+    const resultForRound = (roundIndex) => {
+      const entry = progress.find((p) => Number(p.roundIndex) === roundIndex);
+      return String(entry?.result || '').toLowerCase();
+    };
+
+    const steps = [
+      {
+        title: 'Application Submitted',
+        description: 'Your application was successfully received',
+        status: 'completed',
+        date: application?.appliedAt,
+        icon: <CheckCircle />
+      },
+    ];
+
+    if (rounds.length > 0) {
+      rounds.forEach((roundName, idx) => {
+        const result = resultForRound(idx);
+        let stepStatus = 'pending';
+        if (result === 'cleared' || result === 'selected') stepStatus = 'completed';
+        else if (result === 'failed' || result === 'rejected') stepStatus = 'rejected';
+        else if (result === 'appeared' || currentRoundName === roundName.toLowerCase()) stepStatus = 'current';
+        else if (statusRaw === 'selected') stepStatus = 'completed';
+        else if (statusRaw === 'rejected' && currentRoundName === roundName.toLowerCase()) stepStatus = 'rejected';
+
+        steps.push({
+          title: roundName,
+          description: `Selection round: ${roundName}`,
+          status: stepStatus,
+          icon: <Event />
+        });
+      });
+    } else {
+      steps.push({
+        title: 'In Process',
+        description: 'Application is with the placement team',
+        status: ['applied', 'pending'].includes(statusRaw) ? 'current' : 'completed',
+        icon: <Visibility />
+      });
     }
-  ], [appStatus, application?.appliedAt, documents.length]);
+
+    steps.push({
+      title: 'Final Result',
+      description: 'Final selection decision',
+      status: statusRaw === 'selected' ? 'completed' :
+              statusRaw === 'rejected' || statusRaw === 'withdrawn' ? 'rejected' : 'pending',
+      icon: <AssignmentTurnedIn />
+    });
+
+    return steps;
+  }, [appStatus, application?.appliedAt, application?.roundProgress, application?.currentRound, application?.status, driveDetails?.selectionProcess]);
 
   // Calculate progress
   const progressPercentage = useMemo(() => {

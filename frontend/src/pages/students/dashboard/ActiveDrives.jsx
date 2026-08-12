@@ -83,13 +83,22 @@ const ActiveDrives = () => {
 
   const appliedDriveIds = applications.map(app => app.driveId);
 
-  // Student info for eligibility (source of truth: profile data)
-  const student = {
-    branch: profile?.branch,
-    cgpa: profile?.cgpa,
-    backlogs: profile?.backlogs,
-    year: profile?.year
-  };
+  // Student info for eligibility (S2: pass full profile incl. gender/years/backlogs)
+  const student = useMemo(() => {
+    const p = profile || {};
+    return {
+      branch: p.branch,
+      cgpa: p.cgpa,
+      backlogs: p.backlogs ?? p.totalBacklogs ?? 0,
+      activeBacklogs: p.activeBacklogs ?? 0,
+      year: p.currentYear || p.year,
+      currentYear: p.currentYear || p.year,
+      gender: p.gender || p.sex,
+      sex: p.sex || p.gender,
+      rollNumber: p.rollNo || p.rollNumber || p.rollno,
+      rollNo: p.rollNo || p.rollNumber || p.rollno,
+    };
+  }, [profile]);
 
   // Filter and categorize drives
   const filteredDrives = useMemo(() => {

@@ -10,12 +10,13 @@ import re
 
 from shared.middleware.auth import require_counselor
 from shared.core.database import users, profiles, applications, db
+from shared.utils.application_status import normalize_application_status
 
 router = APIRouter(prefix="/api/counselor/analytics")
 
 
 def normalize_status(status: str) -> str:
-    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return normalize_application_status(status)
 
 
 def build_email_match_query(email: str):

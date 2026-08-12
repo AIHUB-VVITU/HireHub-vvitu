@@ -207,6 +207,8 @@ async def get_branch_master():
 
     if 'AIML' not in seen:
         branches.append({"code": 'AIML', "name": 'Artificial Intelligence & Machine Learning'})
+    if 'CSM' not in seen:
+        branches.append({"code": 'CSM', "name": 'CSE (Artificial Intelligence & Machine Learning)'})
 
     return {"branches": branches}
 

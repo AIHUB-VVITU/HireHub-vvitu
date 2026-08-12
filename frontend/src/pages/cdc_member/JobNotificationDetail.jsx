@@ -242,7 +242,7 @@ const JobNotificationDetail = () => {
       <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
           <Paper sx={{ p: 4, textAlign: 'center', ...elevatedSurfaceStyle(theme) }}>
             <Typography variant="h5" color="error">
-              {error || 'Job Notification Not Found'}
+              {error || 'Drive Not Found'}
             </Typography>
             <Button
               startIcon={<ArrowBackIcon />}
@@ -409,20 +409,28 @@ const JobNotificationDetail = () => {
   return (
     <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
       {/* Rejection Reason Banner */}
-      {notification.status === 'Rejected' && notification.rejectionReason && (
+      {notification.rejectionReason && (
         <Alert 
           severity="error" 
           icon={<WarningIcon />}
           sx={{ mb: 3 }}
         >
           <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
-            Drive Rejected by CDC Director
+            {notification.status === 'Rejected'
+              ? 'Drive Rejected by CDC Director'
+              : 'Director rejected your latest request'}
           </Typography>
           <Typography variant="body2" sx={{ mb: 1 }}>
             <strong>Reason:</strong> {notification.rejectionReason}
           </Typography>
+          {notification.rejectionContext && notification.rejectionContext !== 'create' && (
+            <Typography variant="body2" sx={{ mb: 1 }} color="text.secondary">
+              Context: {notification.rejectionContext === 'update' ? 'Edit request' : notification.rejectionContext === 'close' ? 'Close request' : notification.rejectionContext}
+              {notification.status === 'Active' ? ' — published drive remains Active.' : ''}
+            </Typography>
+          )}
           <Typography variant="body2">
-            Please edit the drive details based on the feedback above and resubmit for approval.
+            Please edit the drive based on this feedback and resubmit for approval.
           </Typography>
         </Alert>
       )}
@@ -745,23 +753,40 @@ const JobNotificationDetail = () => {
                 <Divider sx={{ mb: 2 }} />
                 {typeof notification.eligibilityCriteria === 'object' && notification.eligibilityCriteria !== null ? (
                   <Box sx={{ lineHeight: 1.7 }}>
-                    {notification.eligibilityCriteria.branches && (
-                      <Typography variant="body1" sx={{ mb: 1 }}>
-                        <strong>Branches:</strong> {Array.isArray(notification.eligibilityCriteria.branches) 
-                          ? notification.eligibilityCriteria.branches.join(', ') 
-                          : notification.eligibilityCriteria.branches}
-                      </Typography>
-                    )}
-                    {(notification.eligibilityCriteria.minCGPA !== undefined || notification.eligibilityCriteria.minCgpa !== undefined) && (
+                    <Typography variant="body1" sx={{ mb: 1 }}>
+                      <strong>Branches:</strong>{' '}
+                      {Array.isArray(notification.eligibilityCriteria.branches)
+                        ? (notification.eligibilityCriteria.branches.length > 0
+                            ? notification.eligibilityCriteria.branches.join(', ')
+                            : 'All Branches')
+                        : (notification.eligibilityCriteria.branches || 'All Branches')}
+                    </Typography>
+                    {(notification.eligibilityCriteria.minCGPA != null || notification.eligibilityCriteria.minCgpa != null) && (
                       <Typography variant="body1" sx={{ mb: 1 }}>
                         <strong>Minimum CGPA:</strong> {notification.eligibilityCriteria.minCGPA ?? notification.eligibilityCriteria.minCgpa}
                       </Typography>
                     )}
-                    {notification.eligibilityCriteria.maxBacklogs !== undefined && (
+                    {notification.eligibilityCriteria.maxBacklogs != null && notification.eligibilityCriteria.maxBacklogs !== '' && (
                       <Typography variant="body1" sx={{ mb: 1 }}>
                         <strong>Maximum Backlogs:</strong> {notification.eligibilityCriteria.maxBacklogs}
                       </Typography>
                     )}
+                    <Typography variant="body1" sx={{ mb: 1 }}>
+                      <strong>Gender Eligibility:</strong>{' '}
+                      {Array.isArray(notification.eligibilityCriteria.genderEligibility)
+                        ? (notification.eligibilityCriteria.genderEligibility.length > 0
+                            ? notification.eligibilityCriteria.genderEligibility.join(', ')
+                            : 'All Genders')
+                        : (notification.eligibilityCriteria.genderEligibility || 'All Genders')}
+                    </Typography>
+                    <Typography variant="body1" sx={{ mb: 1 }}>
+                      <strong>Eligible Years:</strong>{' '}
+                      {Array.isArray(notification.eligibilityCriteria.allowedYears || notification.eligibilityCriteria.year)
+                        ? ((notification.eligibilityCriteria.allowedYears || notification.eligibilityCriteria.year || []).length > 0
+                            ? (notification.eligibilityCriteria.allowedYears || notification.eligibilityCriteria.year).join(', ')
+                            : 'All Years')
+                        : 'All Years'}
+                    </Typography>
                   </Box>
                 ) : (
                   <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>

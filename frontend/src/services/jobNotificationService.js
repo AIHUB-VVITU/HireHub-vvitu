@@ -1,7 +1,8 @@
 /**
- * Job Notification Service
- * 
- * Handles all API calls related to job notifications/placement drives
+ * Drive / Job Notification Service
+ *
+ * SSOT product term: **Drive**. API path remains `/api/cdc/notifications` (legacy alias).
+ * Handles create/list/update/applicant APIs for placement drives.
  */
 
 import { fetchClient } from './apiClient';

@@ -5,6 +5,11 @@ from datetime import datetime
 from auth.auth_middleware import student_auth
 from shared.middleware.auth import require_cdc_member, require_onboarding_complete
 from shared.core.database import applications, drives, db
+from shared.utils.application_status import (
+    normalize_application_status,
+    apply_applicant_pipeline_update,
+    normalize_selection_process,
+)
 from .notification_routes import create_notification
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
@@ -17,19 +22,7 @@ placement_contacts = db.placement_contacts
 # INTERNAL HELPERS
 # -----------------------------------------
 def normalize_status(status: str) -> str:
-    raw = str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
-    mapping = {
-        "pending": "applied",
-        "in_review": "applied",
-        "applied": "applied",
-        "shortlisted": "shortlisted",
-        "interview_scheduled": "interview",
-        "interview": "interview",
-        "selected": "selected",
-        "rejected": "rejected",
-        "withdrawn": "withdrawn"
-    }
-    return mapping.get(raw, raw)
+    return normalize_application_status(status)
 
 
 def serialize_application(app, drive=None):
@@ -224,52 +217,38 @@ def withdraw_application(
 # -----------------------------------------
 @router.post("/{application_id}/status")
 def update_application_status(application_id: str, data: dict, cdc_member=Depends(require_cdc_member)):
-    """CDC Member updates application status and sends notification"""
+    """CDC Member updates application status (roundProgress + notify) — shared pipeline."""
+    if not ObjectId.is_valid(application_id):
+        raise HTTPException(status_code=400, detail="Invalid application ID")
+
     app = applications.find_one({"_id": ObjectId(application_id)})
-    
     if not app:
         raise HTTPException(status_code=404, detail="Application not found")
-    
-    new_status = data.get("status")
-    next_step = data.get("nextStep", "")
-    
-    # Update application
-    applications.update_one(
-        {"_id": ObjectId(application_id)},
-        {
-            "$set": {
-                "status": new_status,
-                "nextStep": next_step,
-                "statusUpdatedAt": datetime.utcnow()
-            }
-        }
+
+    drive = None
+    drive_id = app.get("driveId")
+    if drive_id and ObjectId.is_valid(str(drive_id)):
+        drive = drives.find_one({"_id": ObjectId(str(drive_id))})
+    if not drive and app.get("driveCode"):
+        drive = drives.find_one({"driveCode": app.get("driveCode")})
+    if not drive:
+        drive = {"company": "Company", "selectionProcess": []}
+
+    updated = apply_applicant_pipeline_update(
+        applicant=app,
+        drive=drive,
+        status=data.get("status"),
+        current_round=data.get("currentRound") or data.get("nextStep"),
+        remarks=data.get("remarks"),
+        updated_by=cdc_member.get("email"),
+        notify=True,
     )
-    
-    # Get drive info for notification
-    drive = drives.find_one({"_id": ObjectId(app["driveId"])})
-    company = drive.get("company", "Company") if drive else "Company"
-    
-    # Create notification based on status
-    notification_messages = {
-        "shortlisted": f"🎉 You've been shortlisted for {company}!",
-        "interview": f"📅 Interview scheduled for {company}. {next_step}",
-        "selected": f"🌟 Congratulations! You've been selected at {company}!",
-        "rejected": f"Your application for {company} was not successful. Keep improving!"
+
+    return {
+        "message": "Application status updated and notification sent",
+        "status": normalize_status((updated or {}).get("status")),
+        "applicationId": application_id,
     }
-    
-    if new_status in notification_messages:
-        notification_type = "success" if new_status in ["shortlisted", "selected"] else "info" if new_status == "interview" else "warning"
-        create_notification(
-            email=app["email"],
-            title=f"Application Status Update - {company}",
-            message=notification_messages[new_status],
-            notification_type=notification_type,
-            category="application",
-            related_id=str(app["_id"]),
-            action_url=f"/student/applications/{app['_id']}"
-        )
-    
-    return {"message": "Application status updated and notification sent"}
 
 
 # -----------------------------------------
@@ -595,14 +574,8 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
     all_apps = list(applications.find({"driveId": drive_id}))
     print(f"📊 Found {len(all_apps)} applications")
     
-    # Get selection process stages from drive
-    selection_process = drive.get("selectionProcess", [])
-    if isinstance(selection_process, str):
-        selection_process = [
-            stage.strip()
-            for stage in selection_process.split("→")
-            if stage.strip()
-        ]
+    # Get selection process stages from drive (always list)
+    selection_process = normalize_selection_process(drive.get("selectionProcess"))
     if not selection_process:
         selection_process = ["Online Test", "Technical Interview", "HR Interview"]  # Default
     
@@ -614,7 +587,7 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
 
         if value == "selected":
             return "Selected"
-        if value == "rejected":
+        if value in {"rejected", "failed"}:
             return "Rejected"
         if value == "withdrawn":
             return "Withdrawn"

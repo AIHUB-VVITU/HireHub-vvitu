@@ -103,6 +103,7 @@ export const BRANCHES = {
   EEE: 'EEE',
   MECH: 'MECH',
   CIVIL: 'CIVIL',
+  CSM: 'CSM',
   AIML: 'AIML',
 };
 

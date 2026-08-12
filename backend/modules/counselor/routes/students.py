@@ -13,12 +13,14 @@ import os
 from shared.middleware.auth import require_counselor
 from shared.core.database import users, profiles, applications, drives, documents
 from shared.core.onboarding_contract import STUDENT_ONBOARDING_STATUS
+from shared.utils.application_status import normalize_application_status
 
 router = APIRouter(prefix="/api/counselor/students")
 
 
 def normalize_status(status: str) -> str:
-    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
+    """O4 — shared application status normalizer (unknown values stay lowercased)."""
+    return normalize_application_status(status)
 
 
 def build_application_match_query(email: str):
@@ -585,7 +587,7 @@ async def get_student_round_results_for_counselor(
 
         if value == "selected":
             return "Selected"
-        if value == "rejected":
+        if value in {"rejected", "failed"}:
             return "Rejected"
         if value == "withdrawn":
             return "Withdrawn"

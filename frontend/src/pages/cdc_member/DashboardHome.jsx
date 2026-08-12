@@ -254,7 +254,7 @@ const DashboardHome = () => {
                     </Avatar>
                     <Box sx={{ flex: 1 }}>
                       <Typography variant="subtitle1" sx={{ ...TYPOGRAPHY_SCALE.subtitle1, fontWeight: 600 }}>
-                        Create Job Notification
+                        Create Drive
                       </Typography>
                       <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
                         Post a new placement drive for students
@@ -267,7 +267,7 @@ const DashboardHome = () => {
                     size="small"
                     endIcon={<ArrowForwardIcon />}
                     onClick={() => navigate('/cdc/create-job')}
-                    aria-label="Create new job notification"
+                    aria-label="Create new placement drive"
                   >
                     Create Now
                   </Button>
@@ -282,10 +282,10 @@ const DashboardHome = () => {
                     </Avatar>
                     <Box sx={{ flex: 1 }}>
                       <Typography variant="subtitle1" sx={{ ...TYPOGRAPHY_SCALE.subtitle1, fontWeight: 600 }}>
-                        View All Notifications
+                        View All Drives
                       </Typography>
                       <Typography variant="body2" color="text.secondary" sx={TYPOGRAPHY_SCALE.body2}>
-                        Manage and track all job notifications
+                        Manage and track all placement drives
                       </Typography>
                     </Box>
                   </Stack>
@@ -295,7 +295,7 @@ const DashboardHome = () => {
                     size="small"
                     endIcon={<ArrowForwardIcon />}
                     onClick={() => navigate('/cdc/jobs')}
-                    aria-label="View all notifications"
+                    aria-label="View all placement drives"
                   >
                     View All
                   </Button>
@@ -366,13 +366,13 @@ const DashboardHome = () => {
           <Paper elevation={0} sx={sectionSurfaceSx}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
               <Typography variant="h6" sx={{ ...TYPOGRAPHY_SCALE.h6, fontWeight: 600 }}>
-                Recent Job Notifications
+                Recent Drives
               </Typography>
               <Button
                 size="small"
                 endIcon={<ArrowForwardIcon />}
                 onClick={() => navigate('/cdc/jobs')}
-                aria-label="View all job notifications"
+                aria-label="View all placement drives"
               >
                 View All
               </Button>
