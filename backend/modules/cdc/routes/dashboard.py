@@ -369,10 +369,11 @@ def get_analytics_overview(current_user: dict = Depends(require_cdc_member)):
 
         for drive in drives_list:
             status = normalize_drive_status(drive.get("status"))
+            has_rejection_reason = bool(str(drive.get("rejectionReason") or "").strip())
             drive_status_counts[status] += 1
-            if status == "Pending Approval":
+            if status == "Pending Approval" and not has_rejection_reason:
                 pending_approval_count += 1
-            if status == "Rejected":
+            if status == "Rejected" or has_rejection_reason:
                 rejected_decisions += 1
 
             created_at = drive.get("createdAt") or drive.get("postedDate")

@@ -1,6 +1,7 @@
 import { fetchClient } from './apiClient';
+import { getApiBaseUrl } from '../config/apiBase';
 
-const BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+const BASE_URL = getApiBaseUrl();
 
 export const authService = {
   login: (email, password, role = 'student') => {
@@ -120,5 +121,12 @@ export const authService = {
 
   startOAuthFlow: (provider, role, mode = 'login', returnTo = '/') => {
     window.location.assign(authService.buildOAuthStartUrl(provider, role, mode, returnTo));
-  }
+  },
+
+  /** Silent JWT replace (Google/Microsoft/password). Uses shared /auth/refresh. */
+  refreshToken: () =>
+    fetchClient('/auth/refresh', {
+      method: 'POST',
+      skipAuthRedirect: true,
+    }),
 };

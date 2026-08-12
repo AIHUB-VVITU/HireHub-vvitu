@@ -10,7 +10,7 @@ services:
       # Core
       SECRET_KEY: ${SECRET_KEY:?set-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
-      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
       DEBUG: ${DEBUG:-false}
 
       # External MongoDB (do not run Mongo in this compose file)
@@ -45,8 +45,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        # Empty = same-origin /api/... calls (nginx proxies to backend).
-        # Do NOT set this to "/api" — endpoints already include "/api".
+        # Empty string = same-origin calls (/api, /auth, /queries via nginx → backend).
+        # Do NOT set this to "/api" — endpoints already include their full paths.
+        # Local Vite (non-Docker) leaves this unset so code defaults to http://localhost:8000.
         VITE_API_URL: ${VITE_API_URL:-}
     ports:
       - "${FRONTEND_HOST_PORT:-9080}:80"

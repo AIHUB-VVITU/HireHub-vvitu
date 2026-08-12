@@ -8,7 +8,7 @@ from jose import jwt
 from bson import ObjectId
 
 from shared.core.database import users, profiles
-from shared.core.config import settings
+from shared.core.config import settings, ACCESS_TOKEN_EXPIRE_MINUTES
 from shared.middleware.auth import require_counselor
 from shared.core.onboarding_contract import (
     COUNSELOR_ONBOARDING_STATUS,
@@ -29,10 +29,9 @@ router = APIRouter(prefix="/api/counselor/auth")
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# JWT settings
+# JWT settings (same 8h lifetime + FE silent refresh as other roles)
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 
 
 def verify_password(plain_password, hashed_password):

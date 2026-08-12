@@ -1,4 +1,5 @@
 import { fetchClient } from './apiClient';
+import { getApiBaseUrl } from '../config/apiBase';
 
 export const documentService = {
   getMyDocuments: () =>
@@ -53,7 +54,7 @@ export const documentService = {
       return { success: false, error: "Authentication required" };
     }
 
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+    const baseUrl = getApiBaseUrl();
     const endpoint = `${baseUrl}/api/student/documents/${docId}/download`;
 
     if (raw) {

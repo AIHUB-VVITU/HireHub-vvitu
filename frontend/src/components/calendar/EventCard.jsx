@@ -32,8 +32,9 @@ import DeadlineProgressBar from '../common/DeadlineProgressBar';
 import StatusChip from '../common/StatusChip';
 import toast from 'react-hot-toast';
 import EventDetailModal from './EventDetailModal';
+import { getApiBaseUrl } from '../../config/apiBase';
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+const API_BASE_URL = getApiBaseUrl();
 
 const EventCard = ({ event, onRSVP }) => {
   const theme = useTheme();

@@ -1,4 +1,4 @@
-import { Box, Typography, Button, Chip, useTheme } from '@mui/material';
+import { Box, Typography, Button, useTheme } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -35,11 +35,6 @@ const MyApplications = () => {
   const { data: applications = [], isLoading } = useQuery({
     queryKey: ['myApplications'],
     queryFn: applicationService.getMyApplications,
-  });
-
-  const { data: stats } = useQuery({
-    queryKey: ['applicationStats'],
-    queryFn: applicationService.getApplicationStats,
   });
 
   const handleExportWorkbook = async () => {
@@ -104,50 +99,6 @@ const MyApplications = () => {
             >
               Track all your application statuses and next steps
             </Typography>
-
-            {stats && (
-              <Box
-                sx={{
-                  mt: 1.5,
-                  display: 'flex',
-                  gap: 1,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <Chip
-                  label={`Total: ${stats.total || 0}`}
-                  size="small"
-                  sx={{
-                    bgcolor: 'rgba(255,255,255,0.18)',
-                    color: '#fff',
-                  }}
-                />
-                <Chip
-                  label={`Shortlisted: ${stats.shortlisted || 0}`}
-                  size="small"
-                  sx={{
-                    bgcolor: 'rgba(255,255,255,0.18)',
-                    color: '#fff',
-                  }}
-                />
-                <Chip
-                  label={`Interviews: ${stats.interview || 0}`}
-                  size="small"
-                  sx={{
-                    bgcolor: 'rgba(255,255,255,0.18)',
-                    color: '#fff',
-                  }}
-                />
-                <Chip
-                  label={`Selected: ${stats.selected || 0}`}
-                  size="small"
-                  sx={{
-                    bgcolor: 'rgba(255,255,255,0.18)',
-                    color: '#fff',
-                  }}
-                />
-              </Box>
-            )}
           </Box>
 
           <Button

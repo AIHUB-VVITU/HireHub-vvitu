@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     # ========================================
     SECRET_KEY: str = "SUPER_SECRET_KEY_CHANGE_ME"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # 8 hours (silent refresh before expiry)
     
     # ========================================
     # SERVER CONFIGURATION

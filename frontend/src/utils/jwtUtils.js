@@ -3,6 +3,9 @@
  * Decode JWT tokens to extract user information
  */
 
+/** Refresh when ≤ 1 minute remains on an 8h token (silent replace). */
+export const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
+
 /**
  * Decode JWT token without verification (client-side only)
  * @param {string} token - JWT token string
@@ -28,20 +31,33 @@ export const decodeJWT = (token) => {
 };
 
 /**
+ * Milliseconds until token `exp` (negative if already expired).
+ */
+export const getTokenRemainingMs = (token) => {
+  try {
+    const decoded = decodeJWT(token);
+    if (!decoded?.exp) return -1;
+    return decoded.exp * 1000 - Date.now();
+  } catch {
+    return -1;
+  }
+};
+
+/**
  * Check if JWT token is expired
  * @param {string} token - JWT token string
  * @returns {boolean} True if expired, false otherwise
  */
 export const isTokenExpired = (token) => {
-  try {
-    const decoded = decodeJWT(token);
-    if (!decoded || !decoded.exp) return true;
-    
-    // exp is in seconds, Date.now() is in milliseconds
-    return decoded.exp * 1000 < Date.now();
-  } catch {
-    return true;
-  }
+  return getTokenRemainingMs(token) <= 0;
+};
+
+/**
+ * True when token is still valid but within the silent-refresh window.
+ */
+export const shouldRefreshToken = (token, bufferMs = TOKEN_REFRESH_BUFFER_MS) => {
+  const remaining = getTokenRemainingMs(token);
+  return remaining > 0 && remaining <= bufferMs;
 };
 
 /**

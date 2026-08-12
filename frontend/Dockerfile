@@ -7,7 +7,7 @@ RUN npm ci
 
 COPY . .
 
-# Leave empty for same-origin API calls through nginx (/api/...).
+# Leave empty for same-origin API calls through nginx (/api, /auth, /queries → backend).
 ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 

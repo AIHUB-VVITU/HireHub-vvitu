@@ -333,6 +333,116 @@ def build_approval_request_payload(
     }
 
 
+def log_drive_submission_activity(
+    *,
+    drive_id: str,
+    drive: dict,
+    request_type: str,
+    performed_by: str,
+    approval_request: Optional[dict] = None,
+):
+    """Cumulative history entry whenever CDC submits/resubmits for director approval."""
+    req = approval_request if isinstance(approval_request, dict) else {}
+    notifications.insert_one({
+        "type": "drive_submission",
+        "action": "submit",
+        "driveId": str(drive_id),
+        "driveName": f"{drive.get('company')} - {drive.get('role')}",
+        "requestType": request_type,
+        "performedBy": performed_by,
+        "timestamp": datetime.now(),
+        "beforeSnapshot": req.get("beforeSnapshot"),
+        "afterSnapshot": req.get("afterSnapshot"),
+        "changedFields": req.get("changedFields") or [],
+    })
+
+
+def build_approval_history_entry(
+    *,
+    drive: dict,
+    approval_request: dict,
+    action: str,
+    pending_action: str,
+    decided_by: str,
+    reason: Optional[str],
+    resulting_status: str,
+) -> dict:
+    """Immutable director decision record (every approve/reject version)."""
+    request = approval_request if isinstance(approval_request, dict) else {}
+    before_snapshot = request.get("beforeSnapshot")
+    after_snapshot = request.get("afterSnapshot")
+    if not after_snapshot:
+        after_snapshot = build_approval_snapshot(drive)
+    changed_fields = request.get("changedFields")
+    if not isinstance(changed_fields, list):
+        changed_fields = build_changed_fields(before_snapshot, after_snapshot)
+
+    return {
+        "id": str(ObjectId()),
+        "driveId": str(drive.get("_id")),
+        "action": action,
+        "requestType": pending_action or request.get("requestType") or "create",
+        "reason": reason,
+        "decidedBy": decided_by,
+        "decidedAt": datetime.now(),
+        "resultingStatus": resulting_status,
+        "company": drive.get("company") or (after_snapshot or {}).get("company") or "",
+        "jobRole": drive.get("role") or (after_snapshot or {}).get("jobRole") or "",
+        "cdcMember": drive.get("announcedBy") or drive.get("createdBy") or "",
+        "applicationDeadline": drive.get("deadline") or (after_snapshot or {}).get("applicationDeadline"),
+        "submittedBy": request.get("submittedBy") or drive.get("announcedBy") or drive.get("createdBy"),
+        "submittedAt": request.get("submittedAt") or drive.get("updatedAt") or drive.get("createdAt"),
+        "beforeSnapshot": before_snapshot,
+        "afterSnapshot": after_snapshot,
+        "changedFields": changed_fields,
+        "changedFieldCount": len(changed_fields) if isinstance(changed_fields, list) else 0,
+    }
+
+
+def serialize_approval_decision(entry: dict) -> dict:
+    """Shape a stored approvalHistory entry for director Approved/Rejected tabs."""
+    decided_at = entry.get("decidedAt")
+    submitted_at = entry.get("submittedAt")
+    if hasattr(decided_at, "isoformat"):
+        decided_at = decided_at.isoformat()
+    if hasattr(submitted_at, "isoformat"):
+        submitted_at = submitted_at.isoformat()
+    deadline = entry.get("applicationDeadline")
+    if hasattr(deadline, "isoformat"):
+        deadline = deadline.isoformat()
+
+    return {
+        "id": entry.get("id") or str(ObjectId()),
+        "driveId": entry.get("driveId"),
+        "company": entry.get("company") or "",
+        "jobRole": entry.get("jobRole") or "",
+        "cdcMember": entry.get("cdcMember") or entry.get("submittedBy") or "",
+        "createdAt": submitted_at,
+        "updatedAt": decided_at,
+        "applicationDeadline": deadline,
+        "status": (
+            "Rejected" if entry.get("action") == "reject"
+            else "Pending Approval" if entry.get("action") == "submit"
+            else "Active"
+        ),
+        "decisionAction": entry.get("action"),
+        "decisionReason": entry.get("reason"),
+        "decidedBy": entry.get("decidedBy"),
+        "decidedAt": decided_at,
+        "resultingStatus": entry.get("resultingStatus"),
+        "rejectionReason": entry.get("reason") if entry.get("action") == "reject" else None,
+        "approvalRequest": {
+            "requestType": entry.get("requestType"),
+            "submittedBy": entry.get("submittedBy"),
+            "submittedAt": submitted_at,
+            "beforeSnapshot": entry.get("beforeSnapshot"),
+            "afterSnapshot": entry.get("afterSnapshot"),
+            "changedFields": entry.get("changedFields") or [],
+            "changedFieldCount": entry.get("changedFieldCount") or 0,
+        },
+    }
+
+
 def drive_to_notification_response(drive: dict) -> dict:
     """Convert drives document to notification response format for backward compatibility"""
     # Transform updates array: rename _id to id for frontend consistency
@@ -410,6 +520,10 @@ def drive_to_notification_response(drive: dict) -> dict:
         "rejectedBy": drive.get("rejectedBy"),
         "rejectedAt": drive.get("rejectedAt"),
         "rejectionContext": drive.get("rejectionContext"),
+        "needsResubmit": bool(
+            str(drive.get("status") or "").strip().lower() == "rejected"
+            or str(drive.get("rejectionReason") or "").strip()
+        ),
         "approvedBy": drive.get("approvedBy"),
         "approvedAt": drive.get("approvedAt"),
         "approvalRequest": drive.get("approvalRequest")
@@ -525,18 +639,41 @@ def get_all_notifications(
     """
     # Build query for drives collection
     query = {}
+    status_clause = None
     if status:
         normalized_status = status.strip()
-        query["status"] = {
-            "$regex": f"^{re.escape(normalized_status)}$",
-            "$options": "i"
-        }
+        # Edit/close rejects keep status=Active but set rejectionReason — include those
+        # when callers ask for Rejected (director Rejected tab / counts).
+        if normalized_status.lower() == "rejected":
+            status_clause = {
+                "$or": [
+                    {"status": {"$regex": "^Rejected$", "$options": "i"}},
+                    {"rejectionReason": {"$type": "string", "$ne": ""}},
+                ]
+            }
+        else:
+            status_clause = {
+                "status": {
+                    "$regex": f"^{re.escape(normalized_status)}$",
+                    "$options": "i",
+                }
+            }
+
+    search_clause = None
     if search:
-        query["$or"] = [
-            {"company": {"$regex": search, "$options": "i"}},
-            {"role": {"$regex": search, "$options": "i"}},
-            {"location": {"$regex": search, "$options": "i"}}
-        ]
+        search_clause = {
+            "$or": [
+                {"company": {"$regex": search, "$options": "i"}},
+                {"role": {"$regex": search, "$options": "i"}},
+                {"location": {"$regex": search, "$options": "i"}},
+            ]
+        }
+
+    clauses = [c for c in (status_clause, search_clause) if c]
+    if len(clauses) == 1:
+        query = clauses[0]
+    elif len(clauses) > 1:
+        query = {"$and": clauses}
     
     # DEBUG: Log the query being used
     print(f"[DEBUG CDC GET_ALL_NOTIFICATIONS] Query: {query}")
@@ -642,6 +779,8 @@ def process_drive_approval(
     }
     
     pending_action = str(drive.get("pendingAction") or "").strip().lower()
+    if not pending_action:
+        pending_action = str((drive.get("approvalRequest") or {}).get("requestType") or "").strip().lower()
     approval_request = drive.get("approvalRequest") or {}
 
     if approval_data.action == "approve":
@@ -729,7 +868,9 @@ def process_drive_approval(
         update_data["approvalRequest"] = None
 
         if pending_action == "update":
-            # Content was never mutated live; return to Active as published
+            # Content was never mutated live; return to Active as published,
+            # but keep rejectionReason so CDC sees red "needs correction" state
+            # and director Rejected counts include this decision.
             update_data["status"] = "Active"
             update_data["isExpired"] = False
             new_status = "Active"
@@ -740,12 +881,30 @@ def process_drive_approval(
             new_status = "Active"
             message = "Close request rejected; drive remains Active"
         else:
+            # Create / resubmit rejection — not visible to students
             update_data["status"] = "Rejected"
             new_status = "Rejected"
             message = "Drive rejected successfully"
-    
-    # Update the drive
-    drives.update_one({"_id": obj_id}, {"$set": update_data})
+
+    # Preserve every director decision version (before clearing approvalRequest)
+    history_entry = build_approval_history_entry(
+        drive=drive,
+        approval_request=approval_request,
+        action=approval_data.action,
+        pending_action=pending_action or "create",
+        decided_by=current_user["email"],
+        reason=approval_data.reason if approval_data.action == "reject" else None,
+        resulting_status=new_status,
+    )
+
+    # Update the drive + append immutable history
+    drives.update_one(
+        {"_id": obj_id},
+        {
+            "$set": update_data,
+            "$push": {"approvalHistory": history_entry},
+        },
+    )
     
     # Get updated drive
     updated_drive = drives.find_one({"_id": obj_id})
@@ -758,6 +917,7 @@ def process_drive_approval(
         "driveName": f"{drive.get('company')} - {drive.get('role')}",
         "performedBy": current_user["email"],
         "reason": approval_data.reason if approval_data.action == "reject" else None,
+        "decisionId": history_entry.get("id"),
         "timestamp": datetime.now()
     }
     notifications.insert_one(activity_log)
@@ -801,6 +961,243 @@ def process_drive_approval(
 
 
 # ==================== STANDARD CRUD ENDPOINTS ====================
+
+@router.get("/approval-decisions", response_model=dict)
+def get_approval_decisions(
+    action: Optional[str] = Query(None, description="approve | reject | submit"),
+    current_user: dict = Depends(require_cdc_director),
+):
+    """
+    Cumulative director history — counts only grow.
+    Sources: drive.approvalHistory (snapshots) + notifications activity log (all past actions).
+    """
+    wanted = str(action or "").strip().lower()
+    if wanted in {"approved", "approve", "active"}:
+        wanted = "approve"
+    elif wanted in {"rejected", "reject"}:
+        wanted = "reject"
+    elif wanted in {"submit", "submitted", "pending", "submission"}:
+        wanted = "submit"
+    elif wanted:
+        raise HTTPException(status_code=400, detail="action must be approve, reject, or submit")
+
+    decisions_by_key = {}
+
+    def upsert(entry: dict):
+        serialized = serialize_approval_decision(entry) if "decisionAction" not in entry else entry
+        # Prefer richer snapshot payloads when merging duplicates
+        key = (
+            serialized.get("id")
+            or f"{serialized.get('driveId')}|{serialized.get('decisionAction')}|{serialized.get('decidedAt')}"
+        )
+        existing = decisions_by_key.get(key)
+        if not existing:
+            decisions_by_key[key] = serialized
+            return
+        existing_req = existing.get("approvalRequest") or {}
+        new_req = serialized.get("approvalRequest") or {}
+        if (new_req.get("beforeSnapshot") or new_req.get("afterSnapshot")) and not (
+            existing_req.get("beforeSnapshot") or existing_req.get("afterSnapshot")
+        ):
+            decisions_by_key[key] = serialized
+
+    # 1) Immutable per-drive approvalHistory (has before/after when available)
+    for drive in drives.find({"approvalHistory.0": {"$exists": True}}, {
+        "approvalHistory": 1, "company": 1, "role": 1, "announcedBy": 1, "createdBy": 1, "deadline": 1,
+    }):
+        for entry in (drive.get("approvalHistory") or []):
+            if not isinstance(entry, dict):
+                continue
+            entry_action = str(entry.get("action") or "").strip().lower()
+            if wanted and entry_action != wanted:
+                continue
+            upsert({
+                **entry,
+                "driveId": entry.get("driveId") or str(drive.get("_id")),
+                "company": entry.get("company") or drive.get("company") or "",
+                "jobRole": entry.get("jobRole") or drive.get("role") or "",
+                "cdcMember": entry.get("cdcMember") or drive.get("announcedBy") or drive.get("createdBy") or "",
+                "applicationDeadline": entry.get("applicationDeadline") or drive.get("deadline"),
+            })
+
+    # 2) Activity log — every approve/reject/submit ever recorded (cumulative)
+    activity_types = ["drive_approval", "drive_submission"]
+    for doc in notifications.find({"type": {"$in": activity_types}}).sort("timestamp", -1):
+        doc_type = str(doc.get("type") or "")
+        entry_action = str(doc.get("action") or "").strip().lower()
+        if doc_type == "drive_submission":
+            entry_action = "submit"
+        if entry_action not in {"approve", "reject", "submit"}:
+            continue
+
+        drive_id = str(doc.get("driveId") or "")
+        drive = None
+        if drive_id and ObjectId.is_valid(drive_id):
+            drive = drives.find_one({"_id": ObjectId(drive_id)})
+
+        # Attach snapshots from matching approvalHistory when possible
+        before_snapshot = doc.get("beforeSnapshot")
+        after_snapshot = doc.get("afterSnapshot")
+        changed_fields = doc.get("changedFields") or []
+        request_type = doc.get("requestType") or "create"
+        if drive and isinstance(drive.get("approvalHistory"), list):
+            decision_id = doc.get("decisionId")
+            for hist in drive.get("approvalHistory") or []:
+                if decision_id and hist.get("id") == decision_id:
+                    before_snapshot = hist.get("beforeSnapshot") or before_snapshot
+                    after_snapshot = hist.get("afterSnapshot") or after_snapshot
+                    changed_fields = hist.get("changedFields") or changed_fields
+                    request_type = hist.get("requestType") or request_type
+                    break
+
+        if not after_snapshot and drive:
+            after_snapshot = build_approval_snapshot(drive)
+
+        name_parts = str(doc.get("driveName") or "").split(" - ", 1)
+        company = (drive or {}).get("company") or (name_parts[0] if name_parts else "")
+        job_role = (drive or {}).get("role") or (name_parts[1] if len(name_parts) > 1 else "")
+        decided_at = doc.get("timestamp") or doc.get("createdAt")
+
+        # Backfill implied submissions for older approve/reject (before filtering by wanted)
+        if entry_action in {"approve", "reject"} and wanted in {"", "submit"}:
+            upsert(serialize_approval_decision({
+                "id": f"submit-implied-{doc.get('decisionId') or doc.get('_id')}",
+                "driveId": drive_id,
+                "action": "submit",
+                "requestType": request_type,
+                "reason": None,
+                "decidedBy": doc.get("performedBy"),
+                "decidedAt": decided_at,
+                "resultingStatus": "Pending Approval",
+                "company": company,
+                "jobRole": job_role,
+                "cdcMember": (drive or {}).get("announcedBy") or (drive or {}).get("createdBy") or doc.get("performedBy"),
+                "applicationDeadline": (drive or {}).get("deadline"),
+                "submittedBy": (drive or {}).get("announcedBy") or (drive or {}).get("createdBy") or doc.get("performedBy"),
+                "submittedAt": decided_at,
+                "beforeSnapshot": before_snapshot,
+                "afterSnapshot": after_snapshot,
+                "changedFields": changed_fields,
+                "changedFieldCount": len(changed_fields) if isinstance(changed_fields, list) else 0,
+            }))
+
+        if wanted and entry_action != wanted:
+            continue
+
+        upsert(serialize_approval_decision({
+            "id": doc.get("decisionId") or str(doc.get("_id")),
+            "driveId": drive_id,
+            "action": entry_action if entry_action != "submit" else "submit",
+            "requestType": request_type,
+            "reason": doc.get("reason"),
+            "decidedBy": doc.get("performedBy"),
+            "decidedAt": decided_at,
+            "resultingStatus": {
+                "approve": "Active",
+                "reject": "Rejected",
+                "submit": "Pending Approval",
+            }.get(entry_action, ""),
+            "company": company,
+            "jobRole": job_role,
+            "cdcMember": (drive or {}).get("announcedBy") or (drive or {}).get("createdBy") or doc.get("performedBy"),
+            "applicationDeadline": (drive or {}).get("deadline"),
+            "submittedBy": doc.get("performedBy"),
+            "submittedAt": decided_at,
+            "beforeSnapshot": before_snapshot,
+            "afterSnapshot": after_snapshot,
+            "changedFields": changed_fields,
+            "changedFieldCount": len(changed_fields) if isinstance(changed_fields, list) else 0,
+        }))
+
+    # 3) Director-created auto-approvals (never went through Pending) — backfill Approved list
+    if wanted in {"", "approve"}:
+        approved_drive_ids = {
+            str(d.get("driveId") or "")
+            for d in decisions_by_key.values()
+            if str(d.get("decisionAction") or "").lower() == "approve"
+        }
+        for drive in drives.find(
+            {
+                "approvedBy": {"$exists": True, "$nin": [None, ""]},
+                "status": {"$in": ["Active", "Closed"]},
+            },
+            {
+                "company": 1,
+                "role": 1,
+                "announcedBy": 1,
+                "createdBy": 1,
+                "deadline": 1,
+                "approvedBy": 1,
+                "approvedAt": 1,
+                "createdAt": 1,
+                "eligibilityCriteria": 1,
+                "jobDescription": 1,
+                "location": 1,
+                "package": 1,
+                "selectionProcess": 1,
+                "status": 1,
+                "approvalHistory": 1,
+            },
+        ):
+            drive_id = str(drive.get("_id"))
+            if not drive_id or drive_id in approved_drive_ids:
+                continue
+
+            after_snapshot = build_approval_snapshot(drive)
+            decided_at = drive.get("approvedAt") or drive.get("createdAt") or datetime.now()
+            creator = drive.get("announcedBy") or drive.get("createdBy") or drive.get("approvedBy")
+            is_director_self_approve = (
+                str(creator or "").strip().lower()
+                == str(drive.get("approvedBy") or "").strip().lower()
+            )
+            upsert(serialize_approval_decision({
+                "id": f"director-create-{drive_id}",
+                "driveId": drive_id,
+                "action": "approve",
+                "requestType": "director_create" if is_director_self_approve else "create",
+                "reason": None,
+                "decidedBy": drive.get("approvedBy") or creator,
+                "decidedAt": decided_at,
+                "resultingStatus": "Active",
+                "company": drive.get("company") or "",
+                "jobRole": drive.get("role") or "",
+                "cdcMember": creator,
+                "applicationDeadline": drive.get("deadline"),
+                "submittedBy": creator,
+                "submittedAt": drive.get("createdAt") or decided_at,
+                "beforeSnapshot": None,
+                "afterSnapshot": after_snapshot,
+                "changedFields": [],
+                "changedFieldCount": 0,
+            }))
+
+    # Fix serialize for submit action — status chip
+    decisions = list(decisions_by_key.values())
+    for item in decisions:
+        if str(item.get("decisionAction") or "").lower() == "submit":
+            item["status"] = "Pending Approval"
+
+    if wanted:
+        decisions = [
+            d for d in decisions
+            if str(d.get("decisionAction") or "").lower() == wanted
+        ]
+
+    decisions.sort(key=lambda item: str(item.get("decidedAt") or item.get("updatedAt") or ""), reverse=True)
+
+    return {
+        "success": True,
+        "data": {
+            "notifications": decisions,
+            "pagination": {
+                "total": len(decisions),
+                "page": 1,
+                "limit": len(decisions) or 1,
+                "pages": 1,
+            },
+        },
+    }
+
 
 @router.get("/{notification_id}", response_model=dict)
 def get_notification_by_id(
@@ -858,19 +1255,52 @@ def create_notification(
         result = drives.insert_one(drive_doc)
 
         if is_director and drive_doc.get("status") != "Draft":
+            provisional = drives.find_one({"_id": result.inserted_id}) or drive_doc
+            decided_at = datetime.now()
+            after_snapshot = build_approval_snapshot({**provisional, "status": "Active"})
+            history_entry = build_approval_history_entry(
+                drive={**provisional, "_id": result.inserted_id, "status": "Active"},
+                approval_request={
+                    "requestType": "director_create",
+                    "submittedBy": current_user["email"],
+                    "submittedAt": provisional.get("createdAt") or decided_at,
+                    "beforeSnapshot": None,
+                    "afterSnapshot": after_snapshot,
+                    "changedFields": [],
+                },
+                action="approve",
+                pending_action="director_create",
+                decided_by=current_user["email"],
+                reason=None,
+                resulting_status="Active",
+            )
             drives.update_one(
                 {"_id": result.inserted_id},
                 {
                     "$set": {
                         "status": "Active",
                         "approvedBy": current_user["email"],
-                        "approvedAt": datetime.now(),
+                        "approvedAt": decided_at,
                         "approvalRequest": None,
                         "pendingAction": None,
-                        "updatedAt": datetime.now(),
-                    }
+                        "updatedAt": decided_at,
+                    },
+                    "$push": {"approvalHistory": history_entry},
                 },
             )
+            notifications.insert_one({
+                "type": "drive_approval",
+                "action": "approve",
+                "driveId": str(result.inserted_id),
+                "driveName": f"{provisional.get('company')} - {provisional.get('role')}",
+                "performedBy": current_user["email"],
+                "reason": None,
+                "decisionId": history_entry.get("id"),
+                "requestType": "director_create",
+                "timestamp": decided_at,
+                "afterSnapshot": after_snapshot,
+                "changedFields": [],
+            })
         
         # Get created drive
         created_drive = drives.find_one({"_id": result.inserted_id})
@@ -891,6 +1321,13 @@ def create_notification(
                 {"$set": {"approvalRequest": approval_request, "pendingAction": "create", "updatedAt": datetime.now()}}
             )
             created_drive = drives.find_one({"_id": result.inserted_id})
+            log_drive_submission_activity(
+                drive_id=str(result.inserted_id),
+                drive=created_drive or drive_doc,
+                request_type="create",
+                performed_by=current_user["email"],
+                approval_request=approval_request,
+            )
         
         # Create calendar events for eligible students (only if not pending approval)
         if created_drive.get("status") != "Pending Approval":
@@ -1057,6 +1494,44 @@ def update_notification(
         )
         drive_update["pendingAction"] = "create"
         drive_update["approvalRequest"] = approval_request
+        drive_update["rejectionReason"] = None
+        drive_update["rejectedBy"] = None
+        drive_update["rejectedAt"] = None
+        drive_update["rejectionContext"] = None
+
+    # Rejected drive resubmit → Pending Approval (create-style request)
+    elif (
+        existing.get("status") == "Rejected"
+        and str(drive_update.get("status") or "").strip() == "Pending Approval"
+    ):
+        after_snapshot = build_approval_snapshot({
+            **existing,
+            **{k: v for k, v in drive_update.items() if "." not in k},
+            "status": "Active",
+        })
+        content_proposal = {
+            k: v for k, v in drive_update.items()
+            if k not in {"status", "pendingAction", "approvalRequest", "isExpired",
+                         "rejectionReason", "rejectedBy", "rejectedAt", "rejectionContext"}
+        }
+        approval_request = build_approval_request_payload(
+            request_type="create",
+            submitted_by=current_user["email"],
+            before_snapshot=None,
+            after_snapshot=after_snapshot,
+        )
+        approval_request["proposedUpdate"] = content_proposal
+        drive_update = {
+            **content_proposal,
+            "status": "Pending Approval",
+            "pendingAction": "create",
+            "approvalRequest": approval_request,
+            "rejectionReason": None,
+            "rejectedBy": None,
+            "rejectedAt": None,
+            "rejectionContext": None,
+            "updatedAt": datetime.now(),
+        }
 
     # Published drives must go through director approval for edits.
     # Keep live Active content unchanged until approval (A1).
@@ -1084,6 +1559,11 @@ def update_notification(
             "status": "Pending Approval",
             "pendingAction": "update",
             "approvalRequest": approval_request,
+            # Clear prior rejection marker while a new approval is pending
+            "rejectionReason": None,
+            "rejectedBy": None,
+            "rejectedAt": None,
+            "rejectionContext": None,
             "updatedAt": datetime.now(),
         }
     
@@ -1102,6 +1582,16 @@ def update_notification(
     
     # Get updated drive
     updated_drive = drives.find_one({"_id": obj_id})
+
+    # Cumulative submission history whenever a request enters Pending Approval
+    if str(updated_drive.get("status") or "").strip() == "Pending Approval":
+        log_drive_submission_activity(
+            drive_id=str(obj_id),
+            drive=updated_drive,
+            request_type=str(updated_drive.get("pendingAction") or "create"),
+            performed_by=current_user["email"],
+            approval_request=updated_drive.get("approvalRequest") or {},
+        )
     
     # If drive is closed or expired, remove associated student applications
     resulting_status = str(
@@ -1202,6 +1692,15 @@ def change_notification_status(
     
     # Get updated drive
     updated_drive = drives.find_one({"_id": obj_id})
+
+    if new_status == "pending approval":
+        log_drive_submission_activity(
+            drive_id=str(obj_id),
+            drive=updated_drive or existing,
+            request_type=str(drive_update.get("pendingAction") or "close"),
+            performed_by=current_user["email"],
+            approval_request=drive_update.get("approvalRequest") or {},
+        )
     
     return {
         "success": True,

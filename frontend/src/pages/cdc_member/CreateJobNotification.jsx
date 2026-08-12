@@ -1287,10 +1287,11 @@ const CreateJobNotification = () => {
             duration: 4000
           });
         } else if (requiresApproval) {
+          const isRejectedResubmit = existingNotification?.status === 'Rejected';
           submissionData.status = 'Pending Approval';
-          submissionData.pendingAction = 'update';
+          submissionData.pendingAction = isRejectedResubmit ? 'create' : 'update';
           await updateNotification(id, submissionData);
-          toast.success('Drive updated and resubmitted for approval!', {
+          toast.success(isRejectedResubmit ? 'Drive resubmitted for approval!' : 'Drive updated and resubmitted for approval!', {
             icon: '📝',
             duration: 4000
           });

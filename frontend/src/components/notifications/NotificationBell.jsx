@@ -4,7 +4,6 @@ import {
   IconButton,
   Badge,
   Menu,
-  MenuItem,
   Typography,
   Box,
   Divider,
@@ -12,7 +11,6 @@ import {
   List,
   ListItem,
   ListItemText,
-  Chip,
   Alert
 } from '@mui/material';
 import {
@@ -43,7 +41,7 @@ const NotificationBell = () => {
   const { data: notifications = [] } = useQuery({
     queryKey: ['notifications'],
     queryFn: notificationService.getNotifications,
-    refetchInterval: 30000, // Refetch every 30 seconds
+    refetchInterval: 30000,
     enabled: studentCanUseProtectedApis,
   });
 
@@ -54,7 +52,6 @@ const NotificationBell = () => {
     enabled: studentCanUseProtectedApis,
   });
   
-  // Fetch user's applications for smart redirect
   const { data: myApplications = [] } = useQuery({
     queryKey: ['myApplications'],
     queryFn: applicationService.getMyApplications,
@@ -91,7 +88,6 @@ const NotificationBell = () => {
 
   const handleOpen = (event) => {
     setAnchorEl(event.currentTarget);
-    // Mark notifications read when the user opens the bell (UX: clicking bell => read)
     if (unreadCount && unreadCount.count > 0) {
       markAllAsReadMutation.mutate();
     }
@@ -108,29 +104,24 @@ const NotificationBell = () => {
     if (notification.actionUrl) {
       let url = notification.actionUrl;
       
-      // Fix legacy URLs: add /student prefix if missing
       if (url && !url.startsWith('/student/')) {
         if (url.startsWith('/drives/') || url.startsWith('/applications/') || url.startsWith('/calendar/')) {
           url = '/student' + url;
         }
       }
       
-      // Smart redirect (student only): If URL points to a drive, check if user has applied
       if (role === 'student' && url && url.includes('/student/drives/')) {
         const driveIdMatch = url.match(/\/student\/drives\/([a-fA-F0-9]+)/);
         if (driveIdMatch && driveIdMatch[1]) {
           const driveId = driveIdMatch[1];
           
-          // Check if user has an application for this drive
           const userApplication = Array.isArray(myApplications) && myApplications.find(app => 
             app && (String(app.driveId) === String(driveId) || String(app.driveCode) === String(driveId))
           );
           
           if (userApplication && userApplication.id) {
-            // Redirect to application page
             url = `/student/applications/${userApplication.id}`;
           } else {
-            // Redirect to drives list and auto-open this drive in modal
             url = `/student/drives?openDrive=${driveId}`;
           }
         }
@@ -144,13 +135,13 @@ const NotificationBell = () => {
   const getNotificationIcon = (type) => {
     switch (type) {
       case 'success':
-        return <CheckCircle color="success" fontSize="small" />;
+        return <CheckCircle color="success" sx={{ fontSize: 16 }} />;
       case 'warning':
-        return <Warning color="warning" fontSize="small" />;
+        return <Warning color="warning" sx={{ fontSize: 16 }} />;
       case 'error':
-        return <ErrorIcon color="error" fontSize="small" />;
+        return <ErrorIcon color="error" sx={{ fontSize: 16 }} />;
       default:
-        return <Info color="info" fontSize="small" />;
+        return <Info color="info" sx={{ fontSize: 16 }} />;
     }
   };
 
@@ -165,9 +156,9 @@ const NotificationBell = () => {
 
   return (
     <>
-      <IconButton color="inherit" onClick={handleOpen}>
-        <Badge badgeContent={unreadCount.count} color="error">
-          <NotificationsIcon />
+      <IconButton color="inherit" onClick={handleOpen} size="small">
+        <Badge badgeContent={unreadCount.count} color="error" max={99}>
+          <NotificationsIcon fontSize="small" />
         </Badge>
       </IconButton>
 
@@ -175,92 +166,149 @@ const NotificationBell = () => {
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
         onClose={handleClose}
-        PaperProps={{
-          sx: {
-            width: 400,
-            maxHeight: 600,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{
+          paper: {
+            sx: {
+              width: 340,
+              maxWidth: 'calc(100vw - 24px)',
+              maxHeight: 420,
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              mt: 0.5,
+            },
+          },
+          list: {
+            sx: {
+              p: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              maxHeight: 420,
+            },
+          },
         }}
       >
-        {/* Header */}
-        <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography variant="h6" sx={{ fontWeight: 600 }}>
-            Activity Notifications
+        <Box
+          sx={{
+            px: 1.5,
+            py: 1,
+            flexShrink: 0,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 1,
+          }}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 600, fontSize: '0.8125rem' }}>
+            Notifications
           </Typography>
           {unreadCount.count > 0 && (
             <Button
               size="small"
-              startIcon={<DoneAll />}
+              startIcon={<DoneAll sx={{ fontSize: 14 }} />}
               onClick={() => markAllAsReadMutation.mutate()}
+              sx={{ fontSize: '0.7rem', py: 0.25, minWidth: 0, textTransform: 'none' }}
             >
               Mark all read
             </Button>
           )}
         </Box>
-        <Divider />
+        <Divider sx={{ flexShrink: 0 }} />
 
-        {/* Notification List */}
-        <Box sx={{ overflow: 'auto', flexGrow: 1 }}>
+        <Box
+          sx={{
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            flex: '1 1 auto',
+            minHeight: 0,
+            maxHeight: 340,
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
           {notifications.length === 0 ? (
-            <Box sx={{ p: 3, textAlign: 'center' }}>
-              <Alert severity="info">No notifications yet</Alert>
+            <Box sx={{ p: 2, textAlign: 'center' }}>
+              <Alert severity="info" sx={{ py: 0.5, fontSize: '0.75rem', '& .MuiAlert-message': { py: 0.25 } }}>
+                No notifications yet
+              </Alert>
             </Box>
           ) : (
-            <List sx={{ p: 0 }}>
+            <List dense disablePadding>
               {notifications.map((notification) => (
                 <ListItem
                   key={notification.id}
+                  dense
                   sx={{
                     bgcolor: notification.isRead ? 'transparent' : getNotificationColor(notification.type),
-                    borderLeft: notification.isRead ? 'none' : '4px solid',
+                    borderLeft: notification.isRead ? 'none' : '3px solid',
                     borderLeftColor: `${notification.type}.main`,
                     cursor: 'pointer',
+                    alignItems: 'flex-start',
+                    py: 0.75,
+                    px: 1.25,
+                    gap: 0.75,
                     '&:hover': { bgcolor: 'action.hover' },
-                    display: 'flex',
-                    alignItems: 'flex-start'
                   }}
                   onClick={() => handleNotificationClick(notification)}
+                  secondaryAction={
+                    <IconButton
+                      edge="end"
+                      size="small"
+                      aria-label="delete"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteNotificationMutation.mutate(notification.id);
+                      }}
+                      sx={{ mt: 0.25 }}
+                    >
+                      <Delete sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  }
                 >
-                  <Box sx={{ mr: 2, mt: 0.5 }}>
+                  <Box sx={{ mt: 0.25, flexShrink: 0 }}>
                     {getNotificationIcon(notification.type)}
                   </Box>
                   <ListItemText
+                    sx={{ m: 0, pr: 4 }}
                     primary={
-                      <Typography variant="body2" sx={{ fontWeight: notification.isRead ? 400 : 600 }}>
+                      <Typography
+                        component="span"
+                        sx={{
+                          fontWeight: notification.isRead ? 500 : 600,
+                          fontSize: '0.75rem',
+                          lineHeight: 1.35,
+                          display: 'block',
+                        }}
+                      >
                         {notification.title}
                       </Typography>
                     }
                     secondary={
                       <>
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                        <Typography
+                          component="span"
+                          color="text.secondary"
+                          sx={{ mt: 0.25, fontSize: '0.6875rem', lineHeight: 1.35, display: 'block' }}
+                        >
                           {notification.message}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                        <Typography
+                          component="span"
+                          color="text.secondary"
+                          sx={{ mt: 0.35, fontSize: '0.625rem', display: 'block' }}
+                        >
                           {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
                         </Typography>
                       </>
                     }
                   />
-                  <IconButton
-                    size="small"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteNotificationMutation.mutate(notification.id);
-                    }}
-                  >
-                    <Delete fontSize="small" />
-                  </IconButton>
                 </ListItem>
               ))}
             </List>
           )}
         </Box>
-
-        {/* Footer */}
-        {notifications.length > 0 && <Divider />}
       </Menu>
     </>
   );

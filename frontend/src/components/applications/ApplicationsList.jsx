@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Typography,
-  Tabs,
-  Tab,
   FormControl,
   InputLabel,
   Select,
@@ -34,12 +32,16 @@ import {
   RadioGroup,
   FormControlLabel,
   Radio,
-  Alert
+  Alert,
+  Menu,
+  ListItemIcon,
+  ListItemText
 } from '@mui/material';
-import { ExpandMore, ExpandLess, CheckCircle, RadioButtonUnchecked, OpenInNew, Download, Close, WarningAmber } from '@mui/icons-material';
+import { ExpandMore, ExpandLess, CheckCircle, RadioButtonUnchecked, OpenInNew, Download, Close, WarningAmber, PictureAsPdf, TableChart } from '@mui/icons-material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { alpha } from '@mui/material/styles';
 import AdvancedApplicationsSortPopover from './AdvancedApplicationsSortPopover';
+import FinalResultsDialog from '../drives/FinalResultsDialog';
 import { Loading } from '../common/Loading';
 import EmptyState from '../common/EmptyState';
 import { StatusBadge } from '../common/StatusBadge';
@@ -48,6 +50,7 @@ import { useDebounce } from '../../utils/hooks/useDebounce';
 import { useUIPreferences } from '../../context/UIPreferencesContext';
 import { applicationService } from '../../services/applicationService';
 import { documentService } from '../../services/documentService';
+import { APP_CONFIG, BRANCHES } from '../../utils/constants';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import ExcelJS from 'exceljs';
@@ -66,7 +69,6 @@ const ApplicationsList = ({
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const { density, animationsEnabled } = useUIPreferences();
-  const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('recent');
   const [searchQuery, setSearchQuery] = useState('');
   const [dateFilter, setDateFilter] = useState('all');
@@ -77,6 +79,12 @@ const ApplicationsList = ({
   const [roundStatusFilterByApp, setRoundStatusFilterByApp] = useState({});
   const [roundSortByApp, setRoundSortByApp] = useState({});
   const [finalResultsOpenByApp, setFinalResultsOpenByApp] = useState({});
+  const [finalBranchFilterByApp, setFinalBranchFilterByApp] = useState({});
+  const [finalSectionFilterByApp, setFinalSectionFilterByApp] = useState({});
+  const [finalSortByApp, setFinalSortByApp] = useState({});
+  const [finalSearchByApp, setFinalSearchByApp] = useState({});
+  const [finalExportAnchor, setFinalExportAnchor] = useState(null);
+  const [finalExportAppId, setFinalExportAppId] = useState(null);
   const [resumeBusyByApp, setResumeBusyByApp] = useState({});
   const [exportDialogByApp, setExportDialogByApp] = useState({});
   const [exportFormatByApp, setExportFormatByApp] = useState({});
@@ -124,24 +132,6 @@ const ApplicationsList = ({
       .trim()
       .toLowerCase()
       .replace(/[-\s]+/g, '_');
-
-  const matchesStatusFilter = (status, filter) => {
-    const normalizedStatus = normalizeAppStatus(status);
-    const normalizedFilter = normalizeAppStatus(filter);
-
-    if (normalizedFilter === 'all') return true;
-    if (normalizedFilter === 'interview') {
-      return normalizedStatus === 'interview' || normalizedStatus === 'interview_scheduled';
-    }
-    if (normalizedFilter === 'applied') {
-      return normalizedStatus === 'applied' || normalizedStatus === 'pending' || normalizedStatus === 'in_review';
-    }
-    return normalizedStatus === normalizedFilter;
-  };
-
-  if (statusFilter !== 'all') {
-    filtered = filtered.filter((app) => matchesStatusFilter(app.status, statusFilter));
-  }
 
   if (debouncedSearchQuery) {
     const q = debouncedSearchQuery.toLowerCase();
@@ -241,15 +231,6 @@ const ApplicationsList = ({
     setPage(1);
   };
 
-  const counts = {
-    all: applications.length,
-    applied: applications.filter((a) => ['applied', 'pending', 'in_review'].includes(normalizeAppStatus(a.status))).length,
-    shortlisted: applications.filter((a) => normalizeAppStatus(a.status) === 'shortlisted').length,
-    interview: applications.filter((a) => ['interview', 'interview_scheduled'].includes(normalizeAppStatus(a.status))).length,
-    selected: applications.filter((a) => normalizeAppStatus(a.status) === 'selected').length,
-    rejected: applications.filter((a) => normalizeAppStatus(a.status) === 'rejected').length
-  };
-
   const baseRounds = [
     'Online Test / Round 1',
     'Technical Round',
@@ -330,6 +311,123 @@ const ApplicationsList = ({
     return selected;
   };
 
+  const getProcessedFinalRows = (app) => {
+    const branchFilter = finalBranchFilterByApp[app.id] || 'all';
+    const sectionFilter = finalSectionFilterByApp[app.id] || 'all';
+    const sortMode = finalSortByApp[app.id] || 'regd';
+    const search = String(finalSearchByApp[app.id] || '').trim().toLowerCase();
+
+    let rows = [...getFinalSelectedRows(app)];
+
+    if (branchFilter !== 'all') {
+      rows = rows.filter((row) => String(row.branch || '') === branchFilter);
+    }
+    if (sectionFilter !== 'all') {
+      rows = rows.filter((row) => String(row.section || '') === sectionFilter);
+    }
+    if (search) {
+      rows = rows.filter((row) => {
+        const hay = `${row.regdNo || ''} ${row.name || ''} ${row.branch || ''} ${row.section || ''}`.toLowerCase();
+        return hay.includes(search);
+      });
+    }
+
+    rows.sort((a, b) => {
+      if (sortMode === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sortMode === 'branch') return String(a.branch || '').localeCompare(String(b.branch || ''));
+      if (sortMode === 'section') return String(a.section || '').localeCompare(String(b.section || ''));
+      return String(a.regdNo || '').localeCompare(String(b.regdNo || ''));
+    });
+
+    return rows;
+  };
+
+  const getFinalFilterOptions = (app) => {
+    const rows = getFinalSelectedRows(app);
+    const branches = [...new Set(rows.map((r) => r.branch).filter(Boolean))].sort();
+    const sections = [...new Set(rows.map((r) => r.section).filter((s) => s && s !== 'N/A'))].sort();
+    return { branches, sections };
+  };
+
+  const downloadFinalResultsPdf = async (app) => {
+    const rows = getProcessedFinalRows(app);
+    const criteria = getCriteriaSummary(app);
+    const doc = new jsPDF();
+    let y = 14;
+
+    doc.setFontSize(13);
+    doc.text('Final Selected Students', 14, y);
+    y += 7;
+    doc.setFontSize(10);
+    doc.text(`${APP_CONFIG.COLLEGE} (VVIT)`, 14, y);
+    y += 6;
+    doc.text(`Drive: ${app.company || '-'} — ${app.position || app.role || '-'}`, 14, y);
+    y += 5;
+    doc.text(
+      `Package: ${app.package || app.ctc || 'N/A'}  |  Location: ${Array.isArray(app.location) ? app.location.join(', ') : (app.location || 'N/A')}`,
+      14,
+      y
+    );
+    y += 5;
+    doc.text(`Eligibility: CGPA ≥ ${criteria.minCgpa}  |  Branches: ${criteria.branches}`, 14, y);
+    y += 8;
+
+    autoTable(doc, {
+      startY: y,
+      head: [['S.No', 'Regd No', 'Name', 'Branch', 'Section']],
+      body: rows.map((row, idx) => [
+        idx + 1,
+        row.regdNo || '-',
+        row.name || '-',
+        row.branch || '-',
+        row.section && row.section !== 'N/A' ? row.section : '-',
+      ]),
+      styles: { fontSize: 9 },
+      headStyles: { fillColor: [41, 98, 255] },
+    });
+
+    doc.save(`${app.company || 'drive'}_final_selected.pdf`);
+    toast.success('Final results PDF downloaded');
+  };
+
+  const downloadFinalResultsExcel = async (app) => {
+    const rows = getProcessedFinalRows(app);
+    const criteria = getCriteriaSummary(app);
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Final Selected');
+
+    sheet.addRow(['Final Selected Students']);
+    sheet.addRow([APP_CONFIG.COLLEGE, 'VVIT']);
+    sheet.addRow([`Company: ${app.company || '-'}`]);
+    sheet.addRow([`Role: ${app.position || app.role || '-'}`]);
+    sheet.addRow([`Package: ${app.package || app.ctc || 'N/A'}`]);
+    sheet.addRow([`Location: ${Array.isArray(app.location) ? app.location.join(', ') : (app.location || 'N/A')}`]);
+    sheet.addRow([`Eligibility CGPA: ${criteria.minCgpa}`, `Branches: ${criteria.branches}`]);
+    sheet.addRow([]);
+    sheet.addRow(['S.No', 'Regd No', 'Name', 'Branch', 'Section']);
+    rows.forEach((row, idx) => {
+      sheet.addRow([
+        idx + 1,
+        row.regdNo || '-',
+        row.name || '-',
+        row.branch || '-',
+        row.section && row.section !== 'N/A' ? row.section : '-',
+      ]);
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${app.company || 'drive'}_final_selected.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Final results Excel downloaded');
+  };
+
   const getTopBranchesForMetrics = (rounds = []) => {
     const totals = {};
     rounds.forEach((round) => {
@@ -374,17 +472,32 @@ const ApplicationsList = ({
 
   const getCriteriaSummary = (app) => {
     const criteria = app.eligibilityCriteria || {};
-    const minCgpa = criteria.minCGPA ?? criteria.minCgpa ?? criteria.cgpa ?? 'N/A';
+    const minCgpa = criteria.minCGPA ?? criteria.minCgpa ?? criteria.cgpa ?? null;
+    const hasMinCgpa = minCgpa !== null && minCgpa !== undefined && minCgpa !== '';
+
     const rawBranches = criteria.branches;
-    const branches = Array.isArray(rawBranches)
-      ? rawBranches
-      : typeof rawBranches === 'string'
-        ? rawBranches.split(',').map((item) => item.trim()).filter(Boolean)
-        : [];
+    let list = [];
+    if (Array.isArray(rawBranches)) {
+      list = rawBranches.map((branch) => String(branch || '').trim()).filter(Boolean);
+    } else if (typeof rawBranches === 'string') {
+      list = rawBranches.split(',').map((branch) => branch.trim()).filter(Boolean);
+    }
+
+    const seen = new Set();
+    const deduped = list.filter((branch) => {
+      const key = branch.toUpperCase();
+      if (seen.has(key) || key === '__ALL__' || key === 'ALL') return false;
+      seen.add(key);
+      return true;
+    });
+
+    const branchesLabel =
+      deduped.length > 0 ? deduped.join(', ') : Object.values(BRANCHES).join(', ');
 
     return {
-      minCgpa,
-      branches: branches.length > 0 ? branches.join(', ') : 'All Branches'
+      minCgpa: hasMinCgpa ? minCgpa : 'N/A',
+      branches: branchesLabel,
+      line: `CGPA ≥ ${hasMinCgpa ? minCgpa : 'N/A'} | ${branchesLabel}`,
     };
   };
 
@@ -553,16 +666,7 @@ const ApplicationsList = ({
 
   return (
     <Box>
-      <Tabs value={statusFilter} onChange={(e, v) => handleFilterChange(setStatusFilter)(v)}>
-        <Tab label={`All (${counts.all})`} value="all" />
-        <Tab label={`Applied (${counts.applied})`} value="applied" />
-        <Tab label={`Shortlisted (${counts.shortlisted})`} value="shortlisted" />
-        <Tab label={`Interview (${counts.interview})`} value="interview" />
-        <Tab label={`Selected (${counts.selected})`} value="selected" />
-        <Tab label={`Rejected (${counts.rejected})`} value="rejected" />
-      </Tabs>
-
-      <Box sx={{ display: 'flex', gap: 2, my: 3, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField
           placeholder="Search company or position..."
           value={searchQuery}
@@ -602,7 +706,6 @@ const ApplicationsList = ({
               variant="outlined" 
               onClick={() => {
                 setSearchQuery('');
-                setStatusFilter('all');
                 setDateFilter('all');
                 setPage(1);
               }}
@@ -719,9 +822,10 @@ const ApplicationsList = ({
                     <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
                       Criteria:
                     </Typography>
-                    <Box>
-                      <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>CGPA ≥ {criteriaSummary.minCgpa}</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>{criteriaSummary.branches}</Typography>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                        {criteriaSummary.line}
+                      </Typography>
                     </Box>
                   </Box>
                 </Box>
@@ -1106,56 +1210,28 @@ const ApplicationsList = ({
                   </Paper>
                 </Box>
 
-                <Dialog
+                <FinalResultsDialog
                   open={Boolean(finalResultsOpenByApp[app.id])}
-                  onClose={() => setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: false }))}
-                  maxWidth="md"
-                  fullWidth
-                >
-                  <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                      Final Results - {app.company}
-                    </Typography>
-                    <IconButton onClick={() => setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: false }))}>
-                      <Close />
-                    </IconButton>
-                  </DialogTitle>
-                  <DialogContent dividers>
-                    {getFinalSelectedRows(app).length === 0 ? (
-                      <Typography color="text.secondary">No final selected students yet for this drive.</Typography>
-                    ) : (
-                      <TableContainer sx={{ border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1 }}>
-                        <Table size="small">
-                          <TableHead>
-                            <TableRow>
-                              <TableCell sx={cdcTableHeaderCellSx}>S.No</TableCell>
-                              <TableCell sx={cdcTableHeaderCellSx}>Regd No</TableCell>
-                              <TableCell sx={cdcTableHeaderCellSx}>Name</TableCell>
-                              <TableCell sx={cdcTableHeaderCellSx}>Branch</TableCell>
-                              <TableCell sx={cdcTableHeaderCellSx}>Status</TableCell>
-                            </TableRow>
-                          </TableHead>
-                          <TableBody>
-                            {getFinalSelectedRows(app).map((row, index) => (
-                              <TableRow key={`${app.id}-final-${row.regdNo || index}`} hover>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{index + 1}</TableCell>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.regdNo || '-'}</TableCell>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.name || '-'}</TableCell>
-                                <TableCell sx={{ py: 0.45, px: 0.8, fontSize: 10 }}>{row.branch || '-'}</TableCell>
-                                <TableCell>
-                                  <Chip label="Selected" color="success" size="small" />
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </TableContainer>
-                    )}
-                  </DialogContent>
-                  <DialogActions>
-                    <Button onClick={() => setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: false }))}>Close</Button>
-                  </DialogActions>
-                </Dialog>
+                  onClose={() => {
+                    setFinalResultsOpenByApp((prev) => ({ ...prev, [app.id]: false }));
+                    setFinalExportAnchor(null);
+                    setFinalExportAppId(null);
+                  }}
+                  drive={{
+                    company: app.company,
+                    role: app.position || app.role,
+                    package: app.package || app.ctc,
+                    location: app.location,
+                    eligibilityCriteria: app.eligibilityCriteria,
+                  }}
+                  rows={getProcessedFinalRows(app).map((row) => ({
+                    regdNo: row.regdNo,
+                    name: row.name,
+                    branch: row.branch,
+                    section: row.section,
+                  }))}
+                  allowDownload={false}
+                />
 
                 <Dialog
                   open={Boolean(exportDialogByApp[app.id])}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Badge, Link } from '@mui/material';
-import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
+import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { formatDate, formatDateShort } from '../../utils/dateFormatter';
@@ -1310,37 +1310,6 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         )
                       }}
                     />
-
-                    <FormControl size="small" sx={{ minWidth: 110, flex: '0 1 auto' }}>
-                      <Select
-                        value={studentFilter}
-                        onChange={(event) => {
-                          setStudentFilter(event.target.value);
-                          setStudentPage(1);
-                        }}
-                        startAdornment={<FilterList sx={{ fontSize: 16, mr: 0.5, color: 'text.secondary' }} />}
-                      >
-                        <MenuItem value="all">All</MenuItem>
-                        <MenuItem value="applied">Applied</MenuItem>
-                        <MenuItem value="not-applied">Not Applied</MenuItem>
-                      </Select>
-                    </FormControl>
-
-                    <FormControl size="small" sx={{ minWidth: 110, flex: '0 1 auto' }}>
-                      <Select
-                        value={studentSort}
-                        onChange={(event) => {
-                          setStudentSort(event.target.value);
-                          setStudentPage(1);
-                        }}
-                        startAdornment={<Sort sx={{ fontSize: 16, mr: 0.5, color: 'text.secondary' }} />}
-                      >
-                        <MenuItem value="name">Name</MenuItem>
-                        <MenuItem value="rollno">Roll No</MenuItem>
-                        <MenuItem value="branch">Branch</MenuItem>
-                        <MenuItem value="status">Status</MenuItem>
-                      </Select>
-                    </FormControl>
                   </Box>
 
                   <TableContainer
@@ -1451,7 +1420,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   flexDirection: 'column',
                   minHeight: 0,
                   minWidth: 0,
-                  height: { xs: 320, lg: '100%' },
+                  height: { xs: 360, lg: 420 },
                   bgcolor: theme.palette.mode === 'dark' ? 'rgba(22,31,44,0.72)' : 'rgba(250,252,255,0.95)',
                   borderRadius: 1.5,
                   overflow: 'hidden'
@@ -1460,7 +1429,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Date Selection</Typography>
                   </Box>
 
-                  <Box sx={{ p: 1, borderBottom: 1, borderColor: 'divider', display: 'grid', gap: 0.8 }}>
+                  <Box sx={{ p: 1, borderBottom: 1, borderColor: 'divider', display: 'grid', gap: 0.8, flexShrink: 0 }}>
                     <TextField
                       size="small"
                       placeholder="Search updates"
@@ -1487,7 +1456,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                     </FormControl>
                   </Box>
 
-                  <Box sx={{ p: 1, overflowY: 'auto', flex: 1 }}>
+                  <Box sx={{ p: 1, overflowY: 'auto', height: 260, flexShrink: 0 }}>
                     {isDriveUpdatesLoading ? (
                       <Typography variant="caption" color="text.secondary">Loading update dates...</Typography>
                     ) : (
@@ -1571,8 +1540,20 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         {renderDetailsWithLinks(detailsContent)}
                       </Typography>
                     </Box>
+                  </Box>
 
-                    <Box sx={{ mt: 1.5 }}>
+                  <Box
+                    sx={{
+                      p: 1.25,
+                      borderTop: 1,
+                      borderColor: 'divider',
+                      flexShrink: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 1.25
+                    }}
+                  >
+                    <Box>
                       <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.4 }}>
                         Eligibility Status
                       </Typography>
@@ -1602,7 +1583,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                       </Box>
                     </Box>
 
-                    <Box sx={{ mt: 1.5 }}>
+                    <Box>
                       <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
                         Contact Information
                       </Typography>
@@ -1623,78 +1604,74 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         </Typography>
                       </Stack>
                     </Box>
-                  </Box>
 
-                  <Box
-                    sx={{
-                      p: 1.25,
-                      borderTop: 1,
-                      borderColor: 'divider',
-                      flexShrink: 0,
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 1
-                    }}
-                  >
-                    {!drive.isExpired && eligibility.isEligible && !isApplied && (
-                      <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
-                        Apply Now
-                      </Button>
-                    )}
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1
+                      }}
+                    >
+                      {!drive.isExpired && eligibility.isEligible && !isApplied && (
+                        <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
+                          Apply Now
+                        </Button>
+                      )}
 
-                    {isApplied && !drive.isExpired && (
-                      <Button
-                        variant="outlined"
-                        size="small"
-                        onClick={() => {
-                          const application = applications?.find(app => app.driveId === drive.id);
-                          window.location.href = application
-                            ? `/student/applications?openApplication=${application.id}&openDrive=${drive.id}`
-                            : `/student/applications?openDrive=${drive.id}`;
-                        }}
-                      >
-                        View Application
-                      </Button>
-                    )}
-
-                    <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
-                      <Badge
-                        color="error"
-                        variant="dot"
-                        invisible={!hasNewReply}
-                        sx={{
-                          ml: 'auto',
-                          '& .MuiBadge-badge': {
-                            top: 2,
-                            right: 2,
-                            height: 10,
-                            minWidth: 10,
-                            borderRadius: '50%'
-                          }
-                        }}
-                      >
+                      {isApplied && !drive.isExpired && (
                         <Button
                           variant="outlined"
                           size="small"
-                          color="primary"
-                          startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setChatOpen(true);
-                          }}
-                          sx={{
-                            borderRadius: '12px',
-                            textTransform: 'none',
-                            fontSize: '0.75rem',
-                            height: '28px'
+                          onClick={() => {
+                            const application = applications?.find(app => app.driveId === drive.id);
+                            window.location.href = application
+                              ? `/student/applications?openApplication=${application.id}&openDrive=${drive.id}`
+                              : `/student/applications?openDrive=${drive.id}`;
                           }}
                         >
-                          Ask a Query
+                          View Application
                         </Button>
-                      </Badge>
-                    </Tooltip>
+                      )}
+
+                      <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
+                        <Badge
+                          color="error"
+                          variant="dot"
+                          invisible={!hasNewReply}
+                          sx={{
+                            ml: 'auto',
+                            '& .MuiBadge-badge': {
+                              top: 2,
+                              right: 2,
+                              height: 10,
+                              minWidth: 10,
+                              borderRadius: '50%'
+                            }
+                          }}
+                        >
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            color="primary"
+                            startIcon={<QuestionAnswerIcon sx={{ fontSize: 16 }} />}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setChatOpen(true);
+                            }}
+                            sx={{
+                              borderRadius: '12px',
+                              textTransform: 'none',
+                              fontSize: '0.75rem',
+                              height: '28px'
+                            }}
+                          >
+                            Ask a Query
+                          </Button>
+                        </Badge>
+                      </Tooltip>
+                    </Box>
                   </Box>
                 </Paper>
               </Box>

@@ -4,12 +4,13 @@ from datetime import datetime
 
 from auth.auth_middleware import student_auth
 from shared.middleware.auth import require_cdc_member, require_onboarding_complete
-from shared.core.database import applications, drives, db
+from shared.core.database import applications, drives, db, profiles
 from shared.utils.application_status import (
     normalize_application_status,
     apply_applicant_pipeline_update,
     normalize_selection_process,
 )
+from shared.utils.drive_fields import normalize_eligibility_criteria
 from .notification_routes import create_notification
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
@@ -33,10 +34,11 @@ def serialize_application(app, drive=None):
         "company": drive.get("company") if drive else "Unknown Company",
         "position": drive.get("role") if drive else "Unknown Role",
         "package": drive.get("ctc") if drive else 0,
+        "location": drive.get("location") if drive else None,
         "drivePostedAt": (drive.get("postedDate") or drive.get("createdAt")) if drive else None,
         "driveUpdatedAt": drive.get("updatedAt") if drive else None,
         "driveDeadline": (drive.get("deadline") or drive.get("driveDate")) if drive else None,
-        "eligibilityCriteria": drive.get("eligibilityCriteria", {}) if drive else {},
+        "eligibilityCriteria": normalize_eligibility_criteria(drive.get("eligibilityCriteria")) if drive else {},
         "selectionProcess": drive.get("selectionProcess", []) if drive else [],
 
         # ✅ standardized lowercase status
@@ -573,6 +575,23 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
     # Get all applications for this drive (all students)
     all_apps = list(applications.find({"driveId": drive_id}))
     print(f"📊 Found {len(all_apps)} applications")
+
+    # Enrich section from profiles when application row lacks it
+    emails = [str(app.get("email") or "").strip().lower() for app in all_apps if app.get("email")]
+    section_by_email = {}
+    if emails:
+        for profile in profiles.find(
+            {"email": {"$in": list({e for e in emails if e})}},
+            {"email": 1, "section": 1, "division": 1, "sectionName": 1},
+        ):
+            key = str(profile.get("email") or "").strip().lower()
+            if not key:
+                continue
+            section_by_email[key] = (
+                profile.get("section")
+                or profile.get("division")
+                or profile.get("sectionName")
+            )
     
     # Get selection process stages from drive (always list)
     selection_process = normalize_selection_process(drive.get("selectionProcess"))
@@ -653,7 +672,14 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
             regd_no = app.get("rollNo") or app.get("rollno") or "N/A"
             name = app.get("studentName") or "Unknown"
             branch = app.get("branch") or "N/A"
-            
+            section = (
+                app.get("section")
+                or app.get("division")
+                or app.get("sectionName")
+                or section_by_email.get(str(app_email or "").strip().lower())
+                or "N/A"
+            )
+
             print(f"  📝 App: {app_email}")
             print(f"     rollNo: {app.get('rollNo')}")
             print(f"     rollno: {app.get('rollno')}")
@@ -675,6 +701,7 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
                     "regdNo": regd_no,  # ✅ FIXED: Now uses app.get("rollNo")
                     "name": name,
                     "branch": branch,
+                    "section": section,
                     "status": mapped_status,
                     "email": app_email,
                     "isCurrentStudent": is_current_student,
@@ -695,6 +722,7 @@ def get_round_wise_results(drive_id: str, payload=Depends(student_auth)):
                     "regdNo": regd_no,  # ✅ FIXED: Now uses app.get("rollNo")
                     "name": name,
                     "branch": branch,
+                    "section": section,
                     "status": mapped_status,
                     "email": app_email,
                     "isCurrentStudent": is_current_student,

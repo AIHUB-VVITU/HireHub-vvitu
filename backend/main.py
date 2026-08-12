@@ -211,6 +211,7 @@ from modules.counselor.routes.notifications import router as counselor_notificat
 from modules.exports.routes import router as exports_router
 from modules.reports import router as reports_router
 from shared.routes.oauth import router as oauth_router
+from shared.routes.token_refresh import router as token_refresh_router
 
 # ============================
 # SEED SCRIPTS (OPTIONAL)
@@ -369,6 +370,7 @@ app.include_router(counselor_notifications_router, tags=["Counselor Notification
 app.include_router(exports_router, tags=["Role Exports"])
 app.include_router(reports_router, prefix="/api", tags=["Reports"])
 app.include_router(oauth_router)
+app.include_router(token_refresh_router)
 
 # ============================
 # HEALTH CHECK
