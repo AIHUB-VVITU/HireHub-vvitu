@@ -1,13 +1,16 @@
-# Frontend Dockerfile for HireHub (Vite React)
+# Frontend Dockerfile for HireHub (Vite React → Nginx)
 FROM node:22-alpine AS build
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY . .
-ARG VITE_API_URL
-ENV VITE_API_URL=${VITE_API_URL}
+
+# Leave empty for same-origin API calls through nginx (/api/...).
+ARG VITE_API_URL=
+ENV VITE_API_URL=$VITE_API_URL
+
 RUN npm run build
 
 FROM nginx:alpine
