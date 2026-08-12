@@ -10,6 +10,7 @@ import {
   Hub as HubIcon,
   VerifiedUser as VerifiedIcon,
   Timeline as TimelineIcon,
+  HelpOutline as HelpOutlineIcon,
 } from '@mui/icons-material';
 import { IconButton, Tooltip } from '@mui/material';
 import { useThemeContext } from '../../../context/ThemeContext';
@@ -220,6 +221,15 @@ const HomePage = () => {
 
       <section className={styles.actionPane} aria-label="Choose your role">
         <div className={styles.actionTop}>
+          <Tooltip title="Open User Guide">
+            <IconButton
+              size="small"
+              aria-label="Open HireHub documentation"
+              onClick={() => window.open('/docs', '_blank', 'noopener,noreferrer')}
+            >
+              <HelpOutlineIcon />
+            </IconButton>
+          </Tooltip>
           <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
             <IconButton onClick={toggleTheme} size="small" aria-label="Toggle theme">
               {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}

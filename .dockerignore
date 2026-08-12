@@ -1,0 +1,22 @@
+# Docker build context is the HireHub-vvitu repo root.
+.git
+**/.git
+**/node_modules
+**/dist
+**/build
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+!**/.env.example
+**/coverage
+**/.vite
+**/*.log
+**/.DS_Store
+backend/uploads
+IssuesList
+ONBOARDING_FLOW_ANALYSIS.md
+HIREHUB_REPOSITORY_AUDIT.md
+REPOSITORY_ANALYSIS.md

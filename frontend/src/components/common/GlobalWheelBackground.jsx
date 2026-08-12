@@ -18,6 +18,7 @@ const GlobalWheelBackground = () => {
   const isMarketing =
     pathname === '/' ||
     pathname === '/select-role' ||
+    pathname.startsWith('/docs') ||
     pathname.endsWith('/login') ||
     pathname.endsWith('/signup');
 

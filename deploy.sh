@@ -65,8 +65,8 @@ else
   echo "Frontend not responding yet on :${FRONTEND_PORT}"
 fi
 
-if curl -fsS "http://localhost:${BACKEND_PORT}/docs" >/dev/null; then
-  echo "Backend OK   → http://localhost:${BACKEND_PORT}/docs"
+if curl -fsS "http://localhost:${BACKEND_PORT}/openapi.json" >/dev/null; then
+  echo "Backend OK   → http://localhost:${BACKEND_PORT}/docs (API swagger)"
 else
   echo "Backend not responding yet on :${BACKEND_PORT}"
 fi
@@ -78,6 +78,12 @@ echo "  docker compose restart"
 echo "  docker compose down"
 echo "  docker compose up -d --build"
 echo ""
+echo "App URLs:"
+echo "  Landing      → http://localhost:${FRONTEND_PORT}/"
+echo "  Docs portal  → http://localhost:${FRONTEND_PORT}/docs"
+echo "  API swagger  → http://localhost:${BACKEND_PORT}/docs"
+echo ""
 echo "Production tip: put a reverse proxy (Caddy/Nginx/Cloudflare) in front of :${FRONTEND_PORT}"
 echo "and keep VITE_API_URL empty so /api, /auth, and /queries are proxied by the frontend container."
 echo "JWT silent refresh uses POST /auth/refresh (ACCESS_TOKEN_EXPIRE_MINUTES default 480)."
+echo "Frontend image build context is the repo root so docs/ is bundled into /doc-files."
