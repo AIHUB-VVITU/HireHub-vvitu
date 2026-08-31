@@ -20,6 +20,7 @@ E2E_JOURNEYS = [
     "member_submit_director_approve",
     "director_create_auto_approve_history",
     "final_results_download_rbac",
+    "external_drive_redirect_confirm_csv",
 ]
 
 

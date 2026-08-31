@@ -12,6 +12,7 @@ from shared.utils.eligibility import (
     is_drive_open_for_applications,
 )
 from shared.utils.application_status import initial_round_progress_on_apply
+from typing import Optional
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/drives", tags=["Drives"])
@@ -67,7 +68,11 @@ def serialize_drive(drive, include_metrics=True):
             "contactEmail": drive.get("contactEmail", ""),
             "contactPhone": drive.get("contactPhone", ""),
             "contactDesignation": drive.get("contactDesignation", ""),
-            "contactOfficeHours": drive.get("contactOfficeHours", "")
+            "contactOfficeHours": drive.get("contactOfficeHours", ""),
+            "applyType": str(drive.get("applyType") or "INTERNAL").strip().upper() or "INTERNAL",
+            "externalApplyUrl": drive.get("externalApplyUrl") or "",
+            "externalInstructions": drive.get("externalInstructions") or "",
+            "requiresProof": bool(drive.get("requiresProof") or False),
         }
     except Exception as e:
         print(f"[ERROR] Failed to create base_data for drive: {str(e)}")
@@ -539,6 +544,13 @@ def apply_to_drive(drive_id: str, data: dict, user=Depends(require_onboarding_co
     if not drive:
         raise HTTPException(status_code=404, detail="Drive not found")
 
+    # External drives must use redirect + confirm flow (not internal apply form)
+    if str(drive.get("applyType") or "INTERNAL").strip().upper() == "EXTERNAL":
+        raise HTTPException(
+            status_code=400,
+            detail="This drive uses an external company application website. Use Apply on Company Website, then confirm in HireHub.",
+        )
+
     drive_db_id = str(drive["_id"])
     drive_code = drive.get("driveCode")
     
@@ -941,3 +953,54 @@ def get_drive_updates(drive_id: str, user=Depends(get_current_user)):
     all_updates.sort(key=lambda x: x["createdAt"] or "", reverse=True)
     
     return all_updates
+
+
+# ----------------------------------
+# EXTERNAL APPLICATION TRACKING (V1)
+# ----------------------------------
+class ExternalConfirmBody(BaseModel):
+    choice: str  # applied | not_yet | wont_apply
+    applicationRefId: Optional[str] = None
+    proofNote: Optional[str] = None
+
+
+@router.post("/{drive_id}/external/redirect")
+def external_redirect(drive_id: str, user=Depends(require_onboarding_complete)):
+    """Log outbound company-site click. Does NOT mark as applied. Returns tracked URL with ref."""
+    from shared.utils.external_tracking import log_external_redirect_with_ref
+
+    try:
+        track = log_external_redirect_with_ref(drive_id, user["email"])
+        return {"success": True, "data": track, "message": "External redirect logged"}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{drive_id}/external/confirm")
+def external_confirm(drive_id: str, body: ExternalConfirmBody, user=Depends(require_onboarding_complete)):
+    """Student self-report after applying on company website."""
+    from shared.utils.external_tracking import confirm_external_application
+
+    try:
+        track = confirm_external_application(
+            drive_id,
+            user["email"],
+            choice=body.choice,
+            application_ref_id=body.applicationRefId,
+            proof_note=body.proofNote,
+        )
+        return {"success": True, "data": track, "message": "External application confirmation saved"}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/{drive_id}/external/track")
+def external_track(drive_id: str, user=Depends(require_onboarding_complete)):
+    """Get current student's external track for a drive (if any)."""
+    from shared.utils.external_tracking import get_student_track
+
+    try:
+        track = get_student_track(drive_id, user["email"])
+        return {"success": True, "data": track}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

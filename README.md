@@ -35,6 +35,25 @@ Instead of WhatsApp groups and spreadsheets, HireHub keeps campus placement work
 ## Quick start (local)
 
 ```bash
+# One command — backend + frontend (recommended)
+./scripts/dev.sh
+
+# Skip reinstalling deps on later runs
+./scripts/run_tests.sh   # optional gate
+./scripts/dev.sh --no-install
+```
+
+Then open:
+- App: http://localhost:5173  
+- API: http://localhost:8000  
+- API docs: http://localhost:8000/docs  
+- Feature guide: http://localhost:5173/docs/features/EXTERNAL_APPLICATION_TRACKING  
+
+Stop with **Ctrl+C**. Logs: `scripts/.dev-logs/`.
+
+Manual (two terminals) if you prefer:
+
+```bash
 # Backend
 cd backend
 python3 main.py          # http://localhost:8000
@@ -45,7 +64,7 @@ npm install
 npm run dev              # http://localhost:5173
 ```
 
-Copy `.env.example` → `.env` and fill Mongo / OAuth / secrets.
+Copy `.env.example` → `.env` and fill Mongo / OAuth / secrets. For local Vite, use `MONGO_URL=mongodb://localhost:27017` and leave `VITE_API_URL` empty or set `http://localhost:8000` (the `dev.sh` script sets it automatically).
 
 ---
 

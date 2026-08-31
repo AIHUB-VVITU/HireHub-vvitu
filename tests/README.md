@@ -66,6 +66,19 @@ Phase 2 = `api` route wiring (listed in detail; may skip without seed data).
 - OpenAPI critical paths + `/auth/refresh`
 - Docs portal `nav.json` ↔ markdown files
 - Docker/nginx docs + auth proxy release gates
+- **External application tracking** (click ≠ applied, confirm, CSV company-confirm, funnel)
+
+## External tracking tests (new)
+
+```bash
+# Fast logic (no Mongo required)
+python3 -m pytest tests/unit/test_external_tracking.py -v
+
+# Live Mongo API journey (seeds/cleans exttrack.* users)
+python3 -m pytest tests/api/test_external_tracking_api.py -v
+```
+
+Covers: redirect-only → self-confirm → block internal apply → CDS funnel → CSV import → My Applications enrichment.
 
 ## Next upgrades (optional)
 

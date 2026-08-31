@@ -11,8 +11,10 @@ import { driveService } from '../../services/driveService';
 import { documentService } from '../../services/documentService';
 import queryService from '../../services/queryService';
 import ApplyModal from './ApplyModal';
+import ExternalConfirmModal from './ExternalConfirmModal';
 import QueryChatDialog from './QueryChatDialog';
 import toast from 'react-hot-toast';
+import { useAuth } from '../../context/AuthContext';
 import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -21,9 +23,12 @@ import ExcelJS from 'exceljs';
 const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'grid', isExpanded = false, onToggle }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [externalConfirmOpen, setExternalConfirmOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [liveViewedCount, setLiveViewedCount] = useState(null);
+  const isExternalDrive = String(drive?.applyType || '').toUpperCase() === 'EXTERNAL';
 
   const formatGenderEligibility = (genderEligibility) => {
     if (Array.isArray(genderEligibility)) {
@@ -531,13 +536,73 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     }
   });
 
+  const externalRedirectMutation = useMutation({
+    mutationFn: (driveId) => driveService.logExternalRedirect(driveId),
+    onError: (error) => {
+      toast.error(error.message || 'Failed to log company-site redirect');
+    },
+  });
+
+  const externalConfirmMutation = useMutation({
+    mutationFn: ({ driveId, ...payload }) => driveService.confirmExternalApplication(driveId, payload),
+    onSuccess: async (data) => {
+      setExternalConfirmOpen(false);
+      const status = data?.data?.currentStatus || '';
+      if (status === 'DISMISSED') {
+        toast.success('Marked as not applying');
+      } else if (status === 'LINK_CLICKED_PENDING') {
+        toast('Come back and confirm after you finish on the company site');
+      } else {
+        toast.success('External application confirmed in HireHub');
+      }
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: ['myApplications'] }),
+        queryClient.refetchQueries({ queryKey: ['applicationStats'] }),
+        queryClient.refetchQueries({ queryKey: ['drives'] }),
+      ]);
+      if (status === 'SELF_REPORTED_APPLIED' || status === 'PROOF_SUBMITTED' || status === 'COMPANY_CONFIRMED') {
+        navigate(`/student/applications?openDrive=${drive.id}`, { replace: true });
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to save confirmation');
+    },
+  });
+
   const handleApply = () => {
     setApplyModalOpen(true);
+  };
+
+  const handleExternalApply = async () => {
+    const url = (drive.externalApplyUrl || '').trim();
+    if (!url) {
+      toast.error('Company application URL is missing for this drive');
+      return;
+    }
+    let openUrl = url;
+    try {
+      const res = await externalRedirectMutation.mutateAsync(drive.id);
+      openUrl =
+        res?.data?.trackedExternalUrl ||
+        res?.data?.externalApplyUrl ||
+        url;
+    } catch {
+      // still open the link so student can apply; track may fail offline
+    }
+    window.open(openUrl, '_blank', 'noopener,noreferrer');
+    setExternalConfirmOpen(true);
   };
 
   const handleConfirmApply = (applicationData) => {
     applyMutation.mutate(applicationData);
   };
+
+  const externalTrackStatus = (() => {
+    const app = applications?.find((a) => a.driveId === drive.id);
+    return app?.externalTrackStatus || null;
+  })();
+
+  const rollHint = user?.rollNo || user?.rollNumber || '';
 
   const handleToggleExpansion = () => {
     if (onToggle) {
@@ -1615,12 +1680,41 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                       }}
                     >
                       {!drive.isExpired && eligibility.isEligible && !isApplied && (
-                        <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
-                          Apply Now
-                        </Button>
+                        isExternalDrive ? (
+                          <Stack spacing={0.75} sx={{ flex: 1, minWidth: 180 }}>
+                            {(drive.externalInstructions || '').trim() ? (
+                              <Typography variant="caption" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                {drive.externalInstructions}
+                              </Typography>
+                            ) : null}
+                            {rollHint ? (
+                              <Typography variant="caption" color="text.secondary">
+                                Use Roll No <strong>{rollHint}</strong> on the company form if asked.
+                              </Typography>
+                            ) : null}
+                            <Button
+                              variant="contained"
+                              size="small"
+                              onClick={handleExternalApply}
+                              endIcon={<Send />}
+                              disabled={externalRedirectMutation.isPending}
+                            >
+                              Apply on Company Website
+                            </Button>
+                            {externalTrackStatus === 'LINK_CLICKED_PENDING' && (
+                              <Button size="small" variant="text" onClick={() => setExternalConfirmOpen(true)}>
+                                Confirm I applied
+                              </Button>
+                            )}
+                          </Stack>
+                        ) : (
+                          <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
+                            Apply Now
+                          </Button>
+                        )
                       )}
 
-                      {isApplied && !drive.isExpired && (
+                      {(isApplied || ['SELF_REPORTED_APPLIED', 'PROOF_SUBMITTED', 'COMPANY_CONFIRMED'].includes(externalTrackStatus)) && !drive.isExpired && (
                         <Button
                           variant="outlined"
                           size="small"
@@ -1633,6 +1727,27 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         >
                           View Application
                         </Button>
+                      )}
+
+                      {isExternalDrive && externalTrackStatus && (
+                        <Chip
+                          size="small"
+                          label={
+                            externalTrackStatus === 'LINK_CLICKED_PENDING'
+                              ? 'Clicked — confirm apply'
+                              : externalTrackStatus === 'SELF_REPORTED_APPLIED'
+                                ? 'Self-reported applied'
+                                : externalTrackStatus === 'PROOF_SUBMITTED'
+                                  ? 'Proof submitted'
+                                  : externalTrackStatus === 'COMPANY_CONFIRMED'
+                                    ? 'Company confirmed'
+                                    : externalTrackStatus === 'DISMISSED'
+                                      ? 'Will not apply'
+                                      : 'External'
+                          }
+                          color={externalTrackStatus === 'COMPANY_CONFIRMED' ? 'success' : 'warning'}
+                          variant="outlined"
+                        />
                       )}
 
                       <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
@@ -1686,6 +1801,16 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           drive={drive}
           onApply={handleConfirmApply}
           isLoading={applyMutation.isPending}
+        />
+        <ExternalConfirmModal
+          open={externalConfirmOpen}
+          onClose={() => setExternalConfirmOpen(false)}
+          drive={drive}
+          requiresProof={Boolean(drive.requiresProof)}
+          isSubmitting={externalConfirmMutation.isPending}
+          onConfirm={(payload) =>
+            externalConfirmMutation.mutate({ driveId: drive.id, ...payload })
+          }
         />
 
         {/* Query Chat Dialog */}
@@ -1825,18 +1950,30 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
         <Stack direction="row" spacing={1} sx={{ mt: 'auto', pt: 1 }}>
           {/* Apply Button - Not Applied & Eligible */}
           {!drive.isExpired && eligibility.isEligible && !isApplied && (
-            <Button
-              variant="contained"
-              onClick={handleApply}
-              endIcon={<Send />}
-              sx={{ flex: 1 }}
-            >
-              Apply
-            </Button>
+            isExternalDrive ? (
+              <Button
+                variant="contained"
+                onClick={handleExternalApply}
+                endIcon={<Send />}
+                sx={{ flex: 1 }}
+                disabled={externalRedirectMutation.isPending}
+              >
+                Apply on Company Website
+              </Button>
+            ) : (
+              <Button
+                variant="contained"
+                onClick={handleApply}
+                endIcon={<Send />}
+                sx={{ flex: 1 }}
+              >
+                Apply
+              </Button>
+            )
           )}
 
           {/* View Application - Already Applied */}
-          {isApplied && !drive.isExpired && (
+          {(isApplied || ['SELF_REPORTED_APPLIED', 'PROOF_SUBMITTED', 'COMPANY_CONFIRMED'].includes(externalTrackStatus)) && !drive.isExpired && (
             <Button
               variant="outlined"
               onClick={() => {
@@ -1848,6 +1985,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
               sx={{ flex: 1 }}
             >
               View Application
+            </Button>
+          )}
+
+          {isExternalDrive && externalTrackStatus === 'LINK_CLICKED_PENDING' && (
+            <Button variant="outlined" onClick={() => setExternalConfirmOpen(true)} sx={{ flex: 1 }}>
+              Confirm I applied
             </Button>
           )}
 
@@ -1996,6 +2139,16 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
         drive={drive}
         onApply={handleConfirmApply}
         isLoading={applyMutation.isPending}
+      />
+      <ExternalConfirmModal
+        open={externalConfirmOpen}
+        onClose={() => setExternalConfirmOpen(false)}
+        drive={drive}
+        requiresProof={Boolean(drive.requiresProof)}
+        isSubmitting={externalConfirmMutation.isPending}
+        onConfirm={(payload) =>
+          externalConfirmMutation.mutate({ driveId: drive.id, ...payload })
+        }
       />
     </Card>
   );

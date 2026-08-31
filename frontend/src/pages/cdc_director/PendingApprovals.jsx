@@ -396,6 +396,9 @@ const PendingApprovals = () => {
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {drive.company}
                             </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                            )}
                           </Stack>
                         </TableCell>
                         <TableCell>{drive.jobRole}</TableCell>
@@ -515,6 +518,9 @@ const PendingApprovals = () => {
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {drive.company}
                             </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                            )}
                           </Stack>
                         </TableCell>
                         <TableCell>{drive.jobRole}</TableCell>
@@ -597,6 +603,9 @@ const PendingApprovals = () => {
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {drive.company}
                             </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                            )}
                           </Stack>
                         </TableCell>
                         <TableCell>{drive.jobRole}</TableCell>
@@ -703,6 +712,21 @@ const PendingApprovals = () => {
                 <Typography variant="body2" sx={{ color: 'success.dark' }}>
                   Role: {selectedDrive.jobRole}
                 </Typography>
+                {String(selectedDrive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                  <>
+                    <Chip size="small" label="External apply" color="warning" sx={{ mt: 1 }} />
+                    {selectedDrive.externalApplyUrl ? (
+                      <Typography variant="caption" display="block" sx={{ mt: 1, color: 'success.dark' }}>
+                        URL: {selectedDrive.externalApplyUrl}
+                      </Typography>
+                    ) : null}
+                    {selectedDrive.externalInstructions ? (
+                      <Typography variant="caption" display="block" sx={{ mt: 0.5, color: 'success.dark', whiteSpace: 'pre-wrap' }}>
+                        {selectedDrive.externalInstructions}
+                      </Typography>
+                    ) : null}
+                  </>
+                )}
               </Box>
               <Alert severity="info" sx={{ mt: 2 }}>
                 Once approved, this drive will become active and visible to all eligible students.

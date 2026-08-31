@@ -75,7 +75,14 @@ import {
   getNotificationStats,
   addNotificationUpdate,
   bulkUpdateApplicants,
-  changeNotificationStatus
+  changeNotificationStatus,
+  getExternalFunnel,
+  importExternalCompanyList,
+  sendExternalReminders,
+  setExternalManualStatus,
+  createEmployerUploadToken,
+  createAtsWebhookSecret,
+  exportExternalTracking,
 } from '../../services/jobNotificationService';
 import {
   pageContainerStyle,
@@ -122,6 +129,21 @@ const ViewJobNotifications = () => {
   const [updateDescription, setUpdateDescription] = useState('');
   const [updateType, setUpdateType] = useState('announcement');
   const [statusActionLoadingId, setStatusActionLoadingId] = useState(null);
+  const [externalFunnelById, setExternalFunnelById] = useState({});
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importTargetId, setImportTargetId] = useState(null);
+  const [importListType, setImportListType] = useState('applicants');
+  const [importCsvText, setImportCsvText] = useState('rollNo,email,mobile,status,round\n');
+  const [importLoading, setImportLoading] = useState(false);
+  const [manualDialogOpen, setManualDialogOpen] = useState(false);
+  const [manualTargetId, setManualTargetId] = useState(null);
+  const [manualRollNo, setManualRollNo] = useState('');
+  const [manualEmail, setManualEmail] = useState('');
+  const [manualStatus, setManualStatus] = useState('shortlisted');
+  const [manualRound, setManualRound] = useState('');
+  const [manualNote, setManualNote] = useState('');
+  const [manualLoading, setManualLoading] = useState(false);
+  const [linkInfoById, setLinkInfoById] = useState({});
   const itemsPerPage = 9;
 
   // Fetch queries to show pending counts
@@ -549,20 +571,30 @@ const ViewJobNotifications = () => {
     if (expandedDetails[notificationId]?.applicantsLoaded) return;
     setLoadingExpandedId(notificationId);
     try {
-      const [applicantsRes, statsRes] = await Promise.all([
+      const notificationSource = notifications.find((item) => String(item.id) === String(notificationId)) || {};
+      const isExternal = String(notificationSource.applyType || '').toUpperCase() === 'EXTERNAL';
+
+      const [applicantsRes, statsRes, funnelRes] = await Promise.all([
         getNotificationApplicants(notificationId),
-        getNotificationStats(notificationId)
+        getNotificationStats(notificationId),
+        isExternal ? getExternalFunnel(notificationId).catch(() => null) : Promise.resolve(null),
       ]);
 
       const applicantsPayload = applicantsRes?.data || applicantsRes || {};
       const statsPayload = statsRes?.data || statsRes || {};
-      const notificationSource = notifications.find((item) => String(item.id) === String(notificationId)) || {};
 
       const applicants = Array.isArray(applicantsPayload?.applicants)
         ? applicantsPayload.applicants
         : Array.isArray(applicantsPayload)
           ? applicantsPayload
           : [];
+
+      if (funnelRes?.data || funnelRes?.success) {
+        setExternalFunnelById((prev) => ({
+          ...prev,
+          [notificationId]: funnelRes.data || funnelRes,
+        }));
+      }
 
       setExpandedDetails((prev) => ({
         ...prev,
@@ -580,6 +612,66 @@ const ViewJobNotifications = () => {
       toast.error(`Failed to load drive details: ${err.message || 'Unknown error'}`);
     } finally {
       setLoadingExpandedId(null);
+    }
+  };
+
+  const parseImportCsv = (text) => {
+    const lines = String(text || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 2) return [];
+    const headers = lines[0].split(',').map((h) => h.trim());
+    return lines.slice(1).map((line) => {
+      const cols = line.split(',').map((c) => c.trim());
+      const row = {};
+      headers.forEach((h, idx) => {
+        row[h] = cols[idx] || '';
+      });
+      return row;
+    });
+  };
+
+  const handleOpenImportDialog = (notificationId) => {
+    setImportTargetId(notificationId);
+    setImportListType('applicants');
+    setImportCsvText('rollNo,email,mobile,status,round\n');
+    setImportDialogOpen(true);
+  };
+
+  const handleImportSubmit = async () => {
+    if (!importTargetId) return;
+    const rows = parseImportCsv(importCsvText);
+    if (!rows.length) {
+      toast.error('Paste at least one data row (with header)');
+      return;
+    }
+    setImportLoading(true);
+    try {
+      const res = await importExternalCompanyList(importTargetId, {
+        listType: importListType,
+        rows,
+      });
+      const data = res?.data || res || {};
+      toast.success(
+        `Import done — matched ${data.matched || 0}, unmatched ${data.unmatchedCount || 0}`
+      );
+      if (data.funnel) {
+        setExternalFunnelById((prev) => ({ ...prev, [importTargetId]: data.funnel }));
+      }
+      setExpandedDetails((prev) => ({
+        ...prev,
+        [importTargetId]: {
+          ...(prev[importTargetId] || {}),
+          applicantsLoaded: false,
+        },
+      }));
+      await loadExpandedDetails(importTargetId);
+      setImportDialogOpen(false);
+    } catch (err) {
+      toast.error(err.message || 'Import failed');
+    } finally {
+      setImportLoading(false);
     }
   };
 
@@ -1113,7 +1205,12 @@ const ViewJobNotifications = () => {
 
             <Box sx={{ px: 1.5, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
-              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box>
+                {String(notification.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                  <Chip size="small" label="External" color="warning" variant="outlined" sx={{ ml: 1, height: 20 }} />
+                )}
+              </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>
                   Criteria: <Box component="span" sx={{ fontWeight: 500 }}>CGPA {minCgpa} | {displayBranches}</Box>
@@ -1201,6 +1298,159 @@ const ViewJobNotifications = () => {
                   }}
                 >
                   <Paper variant="outlined" sx={{ p: 1.2, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+                    {String(notification.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                      <Box sx={{ mb: 1.5, p: 1, borderRadius: 1, bgcolor: 'action.hover' }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" gap={1}>
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                              External Tracking Funnel
+                            </Typography>
+                            {externalFunnelById[notification.id]?.unverifiedByEmployer && (
+                              <Chip size="small" color="warning" label="Unverified by employer" />
+                            )}
+                            {externalFunnelById[notification.id]?.confidenceLabel && (
+                              <Chip
+                                size="small"
+                                variant="outlined"
+                                label={`Confidence: ${externalFunnelById[notification.id].confidenceLabel}`}
+                              />
+                            )}
+                          </Stack>
+                          <Stack direction="row" spacing={1} flexWrap="wrap">
+                            <Button size="small" variant="outlined" onClick={() => handleOpenImportDialog(notification.id)}>
+                              Import CSV
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={() => {
+                                setManualTargetId(notification.id);
+                                setManualRollNo('');
+                                setManualEmail('');
+                                setManualStatus('shortlisted');
+                                setManualRound('');
+                                setManualNote('Phone / WhatsApp update');
+                                setManualDialogOpen(true);
+                              }}
+                            >
+                              Manual status
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={async () => {
+                                try {
+                                  const res = await sendExternalReminders(notification.id, { hours: 24 });
+                                  toast.success(`Reminders sent: ${res?.data?.sent ?? 0}`);
+                                  const funnelRes = await getExternalFunnel(notification.id);
+                                  if (funnelRes?.data) {
+                                    setExternalFunnelById((prev) => ({ ...prev, [notification.id]: funnelRes.data }));
+                                  }
+                                } catch (err) {
+                                  toast.error(err.message || 'Reminder send failed');
+                                }
+                              }}
+                            >
+                              Send 24h nudges
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={async () => {
+                                try {
+                                  const res = await createEmployerUploadToken(notification.id);
+                                  const data = res?.data || {};
+                                  setLinkInfoById((prev) => ({ ...prev, [notification.id]: data }));
+                                  const full = `${window.location.origin.replace(':5173', ':8000')}${data.uploadPath || ''}`;
+                                  await navigator.clipboard?.writeText(full);
+                                  toast.success('Employer upload link copied');
+                                } catch (err) {
+                                  toast.error(err.message || 'Could not create upload link');
+                                }
+                              }}
+                            >
+                              Employer link
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={async () => {
+                                try {
+                                  const res = await createAtsWebhookSecret(notification.id);
+                                  const data = res?.data || {};
+                                  setLinkInfoById((prev) => ({
+                                    ...prev,
+                                    [notification.id]: { ...(prev[notification.id] || {}), ats: data },
+                                  }));
+                                  const text = `${data.webhookPath}\nSecret: ${data.secret}`;
+                                  await navigator.clipboard?.writeText(text);
+                                  toast.success('ATS webhook path + secret copied');
+                                } catch (err) {
+                                  toast.error(err.message || 'Could not create ATS secret');
+                                }
+                              }}
+                            >
+                              ATS webhook
+                            </Button>
+                            <Button
+                              size="small"
+                              variant="contained"
+                              onClick={async () => {
+                                try {
+                                  const res = await exportExternalTracking(notification.id);
+                                  const rows = res?.data?.rows || [];
+                                  const header = Object.keys(rows[0] || { email: '', currentStatus: '', confidencePct: '' });
+                                  const csv = [
+                                    header.join(','),
+                                    ...rows.map((r) => header.map((h) => JSON.stringify(r[h] ?? '')).join(',')),
+                                  ].join('\n');
+                                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                                  const a = document.createElement('a');
+                                  a.href = URL.createObjectURL(blob);
+                                  a.download = `external_tracking_${notification.id}.csv`;
+                                  a.click();
+                                  URL.revokeObjectURL(a.href);
+                                  toast.success(`Exported ${rows.length} rows`);
+                                } catch (err) {
+                                  toast.error(err.message || 'Export failed');
+                                }
+                              }}
+                            >
+                              Export
+                            </Button>
+                          </Stack>
+                        </Stack>
+                        <Stack direction="row" flexWrap="wrap" gap={1}>
+                          {[
+                            ['Eligible', externalFunnelById[notification.id]?.eligible],
+                            ['Clicked', externalFunnelById[notification.id]?.clicked],
+                            ['Self-reported', externalFunnelById[notification.id]?.selfReported],
+                            ['Company-confirmed', externalFunnelById[notification.id]?.companyConfirmed],
+                            ['Gap', externalFunnelById[notification.id]?.gap],
+                            ['In rounds', externalFunnelById[notification.id]?.inRounds],
+                            ['Selected', externalFunnelById[notification.id]?.selected],
+                            ['Redirect %', externalFunnelById[notification.id]?.redirectRate],
+                            ['Self-report %', externalFunnelById[notification.id]?.selfReportRate],
+                            ['Pending nudges', externalFunnelById[notification.id]?.pendingConfirmReminders],
+                          ].map(([label, value]) => (
+                            <Chip
+                              key={label}
+                              size="small"
+                              label={`${label}: ${value ?? '—'}`}
+                              variant="outlined"
+                            />
+                          ))}
+                        </Stack>
+                        {linkInfoById[notification.id]?.uploadPath && (
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                            Employer upload: {linkInfoById[notification.id].uploadPath}
+                          </Typography>
+                        )}
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+                          Click ≠ Applied. Company CSV / ATS webhook / manual CDS update are authoritative when available.
+                        </Typography>
+                      </Box>
+                    )}
                     <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Main Task: Round Qualification</Typography>
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1.3fr 0.9fr 0.9fr 0.9fr' }, gap: 0.8, mb: 1 }}>
                       <FormControl size="small" fullWidth>
@@ -2062,6 +2312,136 @@ const ViewJobNotifications = () => {
         allowDownload
         loading={finalResultsLoading}
       />
+
+      <Dialog open={importDialogOpen} onClose={() => !importLoading && setImportDialogOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>Import company list (external drive)</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Alert severity="info">
+              Paste CSV with header. Matching uses Roll No, Email, then Mobile. Company list overrides student self-report.
+            </Alert>
+            <FormControl fullWidth size="small">
+              <InputLabel>List type</InputLabel>
+              <Select
+                value={importListType}
+                label="List type"
+                onChange={(e) => setImportListType(e.target.value)}
+              >
+                <MenuItem value="applicants">Applicants</MenuItem>
+                <MenuItem value="shortlist">Shortlist</MenuItem>
+                <MenuItem value="round_update">Round update</MenuItem>
+                <MenuItem value="selected">Final selected</MenuItem>
+                <MenuItem value="rejected">Rejected</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField
+              label="CSV content"
+              value={importCsvText}
+              onChange={(e) => setImportCsvText(e.target.value)}
+              fullWidth
+              multiline
+              minRows={8}
+              placeholder="rollNo,email,mobile,status,round"
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImportDialogOpen(false)} disabled={importLoading}>Cancel</Button>
+          <Button variant="contained" onClick={handleImportSubmit} disabled={importLoading}>
+            {importLoading ? 'Importing…' : 'Import & reconcile'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={manualDialogOpen} onClose={() => !manualLoading && setManualDialogOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Manual / phone-WhatsApp status update</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Alert severity="info">
+              Use when company called or messaged a shortlist without sending Excel.
+            </Alert>
+            <TextField
+              label="Roll No"
+              value={manualRollNo}
+              onChange={(e) => setManualRollNo(e.target.value)}
+              fullWidth
+              size="small"
+            />
+            <TextField
+              label="Email (optional if roll provided)"
+              value={manualEmail}
+              onChange={(e) => setManualEmail(e.target.value)}
+              fullWidth
+              size="small"
+            />
+            <FormControl fullWidth size="small">
+              <InputLabel>Status</InputLabel>
+              <Select value={manualStatus} label="Status" onChange={(e) => setManualStatus(e.target.value)}>
+                <MenuItem value="applied">Applied (self/CDS)</MenuItem>
+                <MenuItem value="shortlisted">Shortlisted</MenuItem>
+                <MenuItem value="interview">Interview / round</MenuItem>
+                <MenuItem value="selected">Selected</MenuItem>
+                <MenuItem value="rejected">Rejected</MenuItem>
+                <MenuItem value="dismissed">Will not apply</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField
+              label="Round (optional)"
+              value={manualRound}
+              onChange={(e) => setManualRound(e.target.value)}
+              fullWidth
+              size="small"
+            />
+            <TextField
+              label="Note"
+              value={manualNote}
+              onChange={(e) => setManualNote(e.target.value)}
+              fullWidth
+              size="small"
+              multiline
+              minRows={2}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setManualDialogOpen(false)} disabled={manualLoading}>Cancel</Button>
+          <Button
+            variant="contained"
+            disabled={manualLoading || (!manualRollNo.trim() && !manualEmail.trim())}
+            onClick={async () => {
+              if (!manualTargetId) return;
+              setManualLoading(true);
+              try {
+                await setExternalManualStatus(manualTargetId, {
+                  rollNo: manualRollNo.trim() || undefined,
+                  email: manualEmail.trim() || undefined,
+                  status: manualStatus,
+                  currentRound: manualRound.trim() || undefined,
+                  note: manualNote.trim() || undefined,
+                  source: 'TPO_MANUAL_ENTRY',
+                });
+                toast.success('Status updated');
+                setExpandedDetails((prev) => ({
+                  ...prev,
+                  [manualTargetId]: { ...(prev[manualTargetId] || {}), applicantsLoaded: false },
+                }));
+                const funnelRes = await getExternalFunnel(manualTargetId);
+                if (funnelRes?.data) {
+                  setExternalFunnelById((prev) => ({ ...prev, [manualTargetId]: funnelRes.data }));
+                }
+                await loadExpandedDetails(manualTargetId);
+                setManualDialogOpen(false);
+              } catch (err) {
+                toast.error(err.message || 'Manual update failed');
+              } finally {
+                setManualLoading(false);
+              }
+            }}
+          >
+            {manualLoading ? 'Saving…' : 'Save status'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

@@ -165,9 +165,14 @@ const AllDrives = () => {
                       {/* Header */}
                       <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between" sx={{ mb: 1.5 }}>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Typography variant="h6" sx={{ fontWeight: 800, mb: 0.5, fontSize: '1.1rem' }} noWrap title={drive.company}>
-                            {drive.company || 'Unknown Company'}
-                          </Typography>
+                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                            <Typography variant="h6" sx={{ fontWeight: 800, fontSize: '1.1rem' }} noWrap title={drive.company}>
+                              {drive.company || 'Unknown Company'}
+                            </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                            )}
+                          </Stack>
                           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1 }}>
                             {drive.role || 'Position'}
                           </Typography>

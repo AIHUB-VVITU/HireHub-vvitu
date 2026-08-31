@@ -186,6 +186,51 @@ export const bulkUpdateApplicants = async (notificationId, bulkData) => {
   });
 };
 
+export const getExternalFunnel = async (notificationId) => {
+  return fetchClient(`/api/cdc/notifications/${notificationId}/external-funnel`);
+};
+
+export const importExternalCompanyList = async (notificationId, payload) => {
+  return fetchClient(`/api/cdc/notifications/${notificationId}/external-import`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const sendExternalReminders = async (notificationId, payload = {}) => {
+  return fetchClient(`/api/cdc/notifications/${notificationId}/external-reminders`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const setExternalManualStatus = async (notificationId, payload) => {
+  return fetchClient(`/api/cdc/notifications/${notificationId}/external-manual-status`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const createEmployerUploadToken = async (notificationId, rotate = false) => {
+  const q = rotate ? '?rotate=true' : '';
+  return fetchClient(`/api/cdc/notifications/${notificationId}/external-employer-token${q}`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+};
+
+export const createAtsWebhookSecret = async (notificationId, rotate = false) => {
+  const q = rotate ? '?rotate=true' : '';
+  return fetchClient(`/api/cdc/notifications/${notificationId}/external-ats-secret${q}`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+};
+
+export const exportExternalTracking = async (notificationId) => {
+  return fetchClient(`/api/cdc/notifications/${notificationId}/external-export`);
+};
+
 export default {
   getAllNotifications,
   getNotificationById,
@@ -202,4 +247,11 @@ export default {
   getNotificationStats,
   updateApplicantStatus,
   bulkUpdateApplicants,
+  getExternalFunnel,
+  importExternalCompanyList,
+  sendExternalReminders,
+  setExternalManualStatus,
+  createEmployerUploadToken,
+  createAtsWebhookSecret,
+  exportExternalTracking,
 };

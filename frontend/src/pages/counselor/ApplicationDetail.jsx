@@ -41,6 +41,9 @@ const mapApp = (app) => ({
   appliedDate: app?.appliedDate || app?.createdAt,
   appliedAt: app?.appliedDate || app?.createdAt,
   eligibilityCriteria: app?.driveInfo?.eligibilityCriteria || {},
+  applyMode: app?.applyMode || (app?.driveInfo?.applyType === 'EXTERNAL' ? 'external' : 'internal'),
+  externalTrackStatus: app?.externalTrackStatus || null,
+  externalApplyUrl: app?.externalApplyUrl || app?.driveInfo?.externalApplyUrl || '',
 });
 
 export default function CounselorApplicationDetail() {

@@ -49,7 +49,13 @@ def serialize_application(app, drive=None):
 
         "nextStep": app.get("nextStep"),
         "feedback": app.get("feedback"),  # NEW - feedback from admin
-        "isSample": False
+        "isSample": False,
+        "applyMode": app.get("applyMode") or ("external" if (drive or {}).get("applyType") == "EXTERNAL" else "internal"),
+        "externalTrackStatus": app.get("externalTrackStatus"),
+        "externalApplyUrl": (drive or {}).get("externalApplyUrl") or "",
+        "externalInstructions": (drive or {}).get("externalInstructions") or "",
+        "requiresProof": bool((drive or {}).get("requiresProof") or False),
+        "applicationRefId": app.get("applicationRefId"),
     }
     
     # Add contact person who announced this drive (if drive exists and has announcedBy)
@@ -87,6 +93,7 @@ def serialize_application(app, drive=None):
 def get_my_applications(payload=Depends(student_auth)):
     email = payload["email"]
     results = []
+    seen_drives = set()
 
     # Iterate user's applications and remove any orphaned entries whose drive was deleted.
     for app in list(applications.find({"email": email})):  # list() to allow safe deletion during iteration
@@ -104,7 +111,62 @@ def get_my_applications(payload=Depends(student_auth)):
                 print(f"[WARNING] Failed to remove orphaned application {app.get('_id')}: {e}")
             continue
 
-        results.append(serialize_application(app, drive))
+        seen_drives.add(str(drive["_id"]))
+        serialized = serialize_application(app, drive)
+        # Enrich with live external track when present
+        try:
+            from shared.core.database import external_application_tracks
+            track = external_application_tracks.find_one({"driveId": str(drive["_id"]), "email": email})
+            if track:
+                serialized["externalTrackStatus"] = track.get("currentStatus") or serialized.get("externalTrackStatus")
+                serialized["applicationRefId"] = track.get("applicationRefId") or serialized.get("applicationRefId")
+                serialized["applyMode"] = "external"
+        except Exception:
+            pass
+        results.append(serialized)
+
+    # Include external tracks that are click-only (no application yet)
+    try:
+        from shared.core.database import external_application_tracks
+        for track in external_application_tracks.find({"email": email}):
+            drive_id = track.get("driveId")
+            if not drive_id or drive_id in seen_drives:
+                continue
+            if track.get("currentStatus") not in ("LINK_CLICKED_PENDING", "DISMISSED", "UNKNOWN_UNCONFIRMED"):
+                continue
+            try:
+                drive = drives.find_one({"_id": ObjectId(drive_id)})
+            except Exception:
+                drive = None
+            if not drive:
+                continue
+            results.append({
+                "id": f"track-{track.get('_id')}",
+                "driveId": drive_id,
+                "company": drive.get("company", "Unknown Company"),
+                "position": drive.get("role", "Unknown Role"),
+                "package": drive.get("ctc", 0),
+                "location": drive.get("location"),
+                "drivePostedAt": drive.get("postedDate") or drive.get("createdAt"),
+                "driveUpdatedAt": drive.get("updatedAt"),
+                "driveDeadline": drive.get("deadline") or drive.get("driveDate"),
+                "eligibilityCriteria": drive.get("eligibilityCriteria") or {},
+                "selectionProcess": drive.get("selectionProcess") or [],
+                "status": "applied" if track.get("currentStatus") != "DISMISSED" else "withdrawn",
+                "appliedAt": track.get("redirectClickedAt") or track.get("createdAt"),
+                "nextStep": "Confirm external application" if track.get("currentStatus") == "LINK_CLICKED_PENDING" else None,
+                "feedback": None,
+                "isSample": False,
+                "applyMode": "external",
+                "externalTrackStatus": track.get("currentStatus"),
+                "externalApplyUrl": drive.get("externalApplyUrl") or "",
+                "externalInstructions": drive.get("externalInstructions") or "",
+                "requiresProof": bool(drive.get("requiresProof") or False),
+                "applicationRefId": track.get("applicationRefId"),
+                "isExternalTrackOnly": True,
+            })
+    except Exception as e:
+        print(f"[WARNING] Failed to merge external tracks: {e}")
 
     return results
 

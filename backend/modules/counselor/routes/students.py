@@ -501,21 +501,58 @@ async def get_student_applications_for_counselor(
                         "eligibilityCriteria": drive.get("eligibilityCriteria", {}),
                         "driveDate": drive.get("postedDate", None),
                         "lastDate": drive.get("deadline", None),
-                        "jobDescription": drive.get("description", "N/A")
+                        "jobDescription": drive.get("description", "N/A"),
+                        "applyType": str(drive.get("applyType") or "INTERNAL").upper(),
+                        "externalApplyUrl": drive.get("externalApplyUrl") or "",
+                        "requiresProof": bool(drive.get("requiresProof") or False),
                     }
+                    # Enrich from external track when present
+                    try:
+                        from shared.core.database import external_application_tracks
+                        track = external_application_tracks.find_one(
+                            {"driveId": str(drive_id), "email": student_email}
+                        )
+                        if track and not app.get("externalTrackStatus"):
+                            app["externalTrackStatus"] = track.get("currentStatus")
+                        if track and str(drive.get("applyType") or "").upper() == "EXTERNAL":
+                            app["applyMode"] = "external"
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        # also merge track-only if somehow application missing fields
+        if not app.get("externalTrackStatus") and drive_id:
+            try:
+                from shared.core.database import external_application_tracks
+                track = external_application_tracks.find_one(
+                    {"driveId": str(drive_id), "email": student_email}
+                )
+                if track:
+                    app["externalTrackStatus"] = track.get("currentStatus")
+                    app["applyMode"] = "external"
             except Exception:
                 pass
 
         formatted_apps.append({
             "id": str(app.get("_id")),
             "driveId": str(drive_id) if drive_id else None,
+            "company": company_name,
             "companyName": company_name,
+            "position": role,
             "role": role,
             "package": package,
             "status": app.get("status", "pending"),
             "appliedDate": app.get("appliedDate", datetime.utcnow()),
+            "appliedAt": app.get("appliedAt") or app.get("appliedDate"),
             "driveCode": app.get("driveCode", "N/A"),
-            "driveInfo": drive_info
+            "driveInfo": drive_info,
+            "applyMode": app.get("applyMode") or (
+                "external" if (drive_info or {}).get("applyType") == "EXTERNAL" else "internal"
+            ),
+            "externalTrackStatus": app.get("externalTrackStatus"),
+            "externalApplyUrl": (drive_info or {}).get("externalApplyUrl") or "",
+            "requiresProof": bool((drive_info or {}).get("requiresProof") or False),
         })
 
     return {

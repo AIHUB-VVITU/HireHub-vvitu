@@ -51,6 +51,11 @@ class JobNotificationBase(BaseModel):
     contactEmail: Optional[str] = None
     contactPhone: Optional[str] = None
     contactOfficeHours: Optional[str] = None
+    # External application tracking (V1)
+    applyType: Optional[Literal["INTERNAL", "EXTERNAL"]] = "INTERNAL"
+    externalApplyUrl: Optional[str] = None
+    externalInstructions: Optional[str] = None
+    requiresProof: Optional[bool] = False
     status: Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"] = "Active"
     pendingAction: Optional[Literal["create", "update", "close"]] = None
     
@@ -86,6 +91,10 @@ class JobNotificationCreate(BaseModel):
     contactEmail: Optional[str] = None
     contactPhone: Optional[str] = None
     contactOfficeHours: Optional[str] = None
+    applyType: Optional[Literal["INTERNAL", "EXTERNAL"]] = "INTERNAL"
+    externalApplyUrl: Optional[str] = None
+    externalInstructions: Optional[str] = None
+    requiresProof: Optional[bool] = False
     status: Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"] = "Active"
     pendingAction: Optional[Literal["create", "update", "close"]] = None
     
@@ -109,6 +118,19 @@ class JobNotificationCreate(BaseModel):
             raise ValueError("jobRole is required")
         if len((self.jobDescription or "").strip()) < 10:
             raise ValueError("jobDescription must be at least 10 characters")
+        apply_type = str(self.applyType or "INTERNAL").strip().upper()
+        object.__setattr__(self, "applyType", apply_type if apply_type in ("INTERNAL", "EXTERNAL") else "INTERNAL")
+        if self.applyType == "EXTERNAL":
+            url = (self.externalApplyUrl or "").strip()
+            if not url:
+                raise ValueError("externalApplyUrl is required for EXTERNAL drives")
+            if not (url.startswith("http://") or url.startswith("https://")):
+                raise ValueError("externalApplyUrl must start with http:// or https://")
+            instructions = (self.externalInstructions or "").strip()
+            if len(instructions) < 5:
+                raise ValueError("externalInstructions is required for EXTERNAL drives")
+            object.__setattr__(self, "externalApplyUrl", url)
+            object.__setattr__(self, "externalInstructions", instructions)
         return self
     
     @field_validator('applicationDeadline', mode='before')
@@ -207,6 +229,10 @@ class JobNotificationUpdate(BaseModel):
     contactEmail: Optional[str] = None
     contactPhone: Optional[str] = None
     contactOfficeHours: Optional[str] = None
+    applyType: Optional[Literal["INTERNAL", "EXTERNAL"]] = None
+    externalApplyUrl: Optional[str] = None
+    externalInstructions: Optional[str] = None
+    requiresProof: Optional[bool] = None
     cdcMember: Optional[str] = None
     status: Optional[Literal["Active", "Closed", "Draft", "Pending Approval", "Rejected"]] = None
     pendingAction: Optional[Literal["create", "update", "close"]] = None

@@ -55,6 +55,7 @@
       "items": [
         { "title": "Notifications", "path": "features/NOTIFICATIONS" },
         { "title": "Final Results", "path": "features/FINAL_RESULTS" },
+        { "title": "External application tracking", "path": "features/EXTERNAL_APPLICATION_TRACKING" },
         { "title": "Docs portal", "path": "features/DOCS_PORTAL" }
       ]
     }

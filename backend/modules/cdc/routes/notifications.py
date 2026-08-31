@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from ..models.job_notification import (
     JobNotificationCreate,
     JobNotificationUpdate,
@@ -229,6 +229,10 @@ def transform_to_drive_format(notification_data: dict, current_user_email: str) 
         "driveCode": generate_drive_code(notification_data.get("company", "")),
         "purpose": "Campus Placement",
         "updates": notification_data.get("updates", []),
+        "applyType": str(notification_data.get("applyType") or "INTERNAL").strip().upper() or "INTERNAL",
+        "externalApplyUrl": (notification_data.get("externalApplyUrl") or "").strip() or None,
+        "externalInstructions": (notification_data.get("externalInstructions") or "").strip() or None,
+        "requiresProof": bool(notification_data.get("requiresProof") or False),
         "createdAt": datetime.now(),
         "updatedAt": datetime.now()
     }
@@ -526,7 +530,11 @@ def drive_to_notification_response(drive: dict) -> dict:
         ),
         "approvedBy": drive.get("approvedBy"),
         "approvedAt": drive.get("approvedAt"),
-        "approvalRequest": drive.get("approvalRequest")
+        "approvalRequest": drive.get("approvalRequest"),
+        "applyType": str(drive.get("applyType") or "INTERNAL").strip().upper() or "INTERNAL",
+        "externalApplyUrl": drive.get("externalApplyUrl") or "",
+        "externalInstructions": drive.get("externalInstructions") or "",
+        "requiresProof": bool(drive.get("requiresProof") or False),
     }
     return response
 
@@ -1473,6 +1481,14 @@ def update_notification(
         drive_update["contactOfficeHours"] = update_dict["contactOfficeHours"]
     if "cdcMember" in update_dict:
         drive_update["announcedBy"] = update_dict["cdcMember"]
+    if "applyType" in update_dict:
+        drive_update["applyType"] = str(update_dict["applyType"] or "INTERNAL").strip().upper() or "INTERNAL"
+    if "externalApplyUrl" in update_dict:
+        drive_update["externalApplyUrl"] = (update_dict["externalApplyUrl"] or "").strip() or None
+    if "externalInstructions" in update_dict:
+        drive_update["externalInstructions"] = (update_dict["externalInstructions"] or "").strip() or None
+    if "requiresProof" in update_dict:
+        drive_update["requiresProof"] = bool(update_dict["requiresProof"])
     
     drive_update["updatedAt"] = datetime.now()
 
@@ -2340,3 +2356,146 @@ def bulk_update_notification_applicants(
             "status": normalized_status
         }
     }
+
+
+# ----------------------------------
+# EXTERNAL APPLICATION TRACKING (V1)
+# ----------------------------------
+class ExternalImportBody(BaseModel):
+    listType: str = "applicants"  # applicants | shortlist | round_update | selected | rejected
+    rows: List[Dict[str, Any]] = []
+
+
+@router.get("/{notification_id}/external-funnel")
+def get_external_funnel(notification_id: str, current_user: dict = Depends(require_cdc_member)):
+    from shared.utils.external_tracking import compute_external_funnel
+
+    try:
+        funnel = compute_external_funnel(notification_id)
+        return {"success": True, "data": funnel}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.post("/{notification_id}/external-import")
+def import_external_company_list(
+    notification_id: str,
+    body: ExternalImportBody,
+    current_user: dict = Depends(require_cdc_member),
+):
+    from shared.utils.external_tracking import import_company_rows
+
+    try:
+        result = import_company_rows(
+            notification_id,
+            rows=body.rows or [],
+            list_type=body.listType,
+            uploaded_by=current_user.get("email") or "cdc",
+        )
+        return {"success": True, "data": result, "message": "Company list imported"}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+class ExternalManualStatusBody(BaseModel):
+    email: Optional[str] = None
+    rollNo: Optional[str] = None
+    status: str
+    currentRound: Optional[str] = None
+    note: Optional[str] = None
+    source: str = "TPO_MANUAL_ENTRY"
+
+
+class ExternalReminderBody(BaseModel):
+    hours: int = 24
+    force: bool = False
+
+
+@router.post("/{notification_id}/external-reminders")
+def send_external_confirm_reminders(
+    notification_id: str,
+    body: ExternalReminderBody = ExternalReminderBody(),
+    current_user: dict = Depends(require_cdc_member),
+):
+    from shared.utils.external_tracking import send_confirm_reminders_for_drive
+
+    try:
+        result = send_confirm_reminders_for_drive(
+            notification_id, hours=body.hours, force=body.force
+        )
+        return {"success": True, "data": result, "message": f"Sent {result.get('sent', 0)} reminders"}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{notification_id}/external-manual-status")
+def external_manual_status(
+    notification_id: str,
+    body: ExternalManualStatusBody,
+    current_user: dict = Depends(require_cdc_member),
+):
+    from shared.utils.external_tracking import manual_mark_student_status
+
+    try:
+        track = manual_mark_student_status(
+            notification_id,
+            email=body.email,
+            roll_no=body.rollNo,
+            status=body.status,
+            current_round=body.currentRound,
+            note=body.note,
+            updated_by=current_user.get("email") or "cdc",
+            source=body.source or "TPO_MANUAL_ENTRY",
+        )
+        return {"success": True, "data": track}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{notification_id}/external-employer-token")
+def create_employer_upload_token(
+    notification_id: str,
+    rotate: bool = Query(False),
+    current_user: dict = Depends(require_cdc_member),
+):
+    from shared.utils.external_tracking import ensure_employer_upload_token
+
+    try:
+        data = ensure_employer_upload_token(notification_id, rotate=rotate)
+        return {"success": True, "data": data}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{notification_id}/external-ats-secret")
+def create_ats_webhook_secret(
+    notification_id: str,
+    rotate: bool = Query(False),
+    current_user: dict = Depends(require_cdc_member),
+):
+    from shared.utils.external_tracking import ensure_ats_webhook_secret
+
+    try:
+        data = ensure_ats_webhook_secret(notification_id, rotate=rotate)
+        return {"success": True, "data": data}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/{notification_id}/external-export")
+def export_external_tracking(
+    notification_id: str,
+    current_user: dict = Depends(require_cdc_member),
+):
+    from shared.utils.external_tracking import compute_external_funnel, export_external_tracks
+
+    try:
+        return {
+            "success": True,
+            "data": {
+                "funnel": compute_external_funnel(notification_id),
+                "rows": export_external_tracks(notification_id),
+            },
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

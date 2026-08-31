@@ -293,7 +293,11 @@ const CreateJobNotification = () => {
         contactDesignation: existingNotification.contactDesignation || '',
         contactEmail: existingNotification.contactEmail || '',
         contactPhone: existingNotification.contactPhone || '',
-        contactOfficeHours: existingNotification.contactOfficeHours || '9:00 AM - 5:00 PM'
+        contactOfficeHours: existingNotification.contactOfficeHours || '9:00 AM - 5:00 PM',
+        applyType: existingNotification.applyType === 'EXTERNAL' ? 'EXTERNAL' : 'INTERNAL',
+        externalApplyUrl: existingNotification.externalApplyUrl || '',
+        externalInstructions: existingNotification.externalInstructions || '',
+        requiresProof: Boolean(existingNotification.requiresProof),
       };
     }
     return {
@@ -324,7 +328,11 @@ const CreateJobNotification = () => {
       contactDesignation: '',
       contactEmail: '',
       contactPhone: '',
-      contactOfficeHours: '9:00 AM - 5:00 PM'
+      contactOfficeHours: '9:00 AM - 5:00 PM',
+      applyType: 'INTERNAL',
+      externalApplyUrl: '',
+      externalInstructions: '',
+      requiresProof: false,
     };
   };
 
@@ -975,7 +983,11 @@ const CreateJobNotification = () => {
             contactDesignation: data.contactDesignation || '',
             contactEmail,
             contactPhone: data.contactPhone || '',
-            contactOfficeHours: data.contactOfficeHours || '9:00 AM - 5:00 PM'
+            contactOfficeHours: data.contactOfficeHours || '9:00 AM - 5:00 PM',
+            applyType: data.applyType === 'EXTERNAL' ? 'EXTERNAL' : 'INTERNAL',
+            externalApplyUrl: data.externalApplyUrl || '',
+            externalInstructions: data.externalInstructions || '',
+            requiresProof: Boolean(data.requiresProof),
           });
 
           // Parse selectionProcess into rounds array (string or string[])
@@ -1129,6 +1141,14 @@ const CreateJobNotification = () => {
     }
 
     if (!formData.applicationDeadline) return 'Please set an application deadline.';
+    if (formData.applyType === 'EXTERNAL') {
+      const url = (formData.externalApplyUrl || '').trim();
+      if (!url) return 'Please provide the company application URL for external drives.';
+      if (!/^https?:\/\//i.test(url)) return 'Company application URL must start with http:// or https://';
+      if (!(formData.externalInstructions || '').trim() || formData.externalInstructions.trim().length < 5) {
+        return 'Please add short instructions for students applying on the company website.';
+      }
+    }
 
     const selectedDate = dayjs(formData.applicationDeadline);
     if (!selectedDate.isValid()) return 'Please set a valid application deadline.';
@@ -1243,6 +1263,10 @@ const CreateJobNotification = () => {
       requiredSkills: sectionStatus.requiredSkills === 'not-applicable' ? [] : formData.requiredSkills,
       requiredDocuments: sectionStatus.requiredDocuments === 'not-applicable' ? [] : formData.requiredDocuments,
       benefits: sectionStatus.benefits === 'not-applicable' ? [] : formData.benefits,
+      applyType: formData.applyType === 'EXTERNAL' ? 'EXTERNAL' : 'INTERNAL',
+      externalApplyUrl: formData.applyType === 'EXTERNAL' ? (formData.externalApplyUrl || '').trim() : '',
+      externalInstructions: formData.applyType === 'EXTERNAL' ? (formData.externalInstructions || '').trim() : '',
+      requiresProof: formData.applyType === 'EXTERNAL' ? Boolean(formData.requiresProof) : false,
     };
     delete submissionData.pointOfContact;
 
@@ -1373,6 +1397,10 @@ const CreateJobNotification = () => {
       requiredSkills: sectionStatus.requiredSkills === 'not-applicable' ? [] : formData.requiredSkills,
       requiredDocuments: sectionStatus.requiredDocuments === 'not-applicable' ? [] : formData.requiredDocuments,
       benefits: sectionStatus.benefits === 'not-applicable' ? [] : formData.benefits,
+      applyType: formData.applyType === 'EXTERNAL' ? 'EXTERNAL' : 'INTERNAL',
+      externalApplyUrl: formData.applyType === 'EXTERNAL' ? (formData.externalApplyUrl || '').trim() : '',
+      externalInstructions: formData.applyType === 'EXTERNAL' ? (formData.externalInstructions || '').trim() : '',
+      requiresProof: formData.applyType === 'EXTERNAL' ? Boolean(formData.requiresProof) : false,
     };
     delete submissionData.pointOfContact;
 
@@ -1783,6 +1811,73 @@ const CreateJobNotification = () => {
                 ))}
               </Select>
             </FormControl>
+          </AccordionDetails>
+        </Accordion>
+
+        {/* Application channel: Internal HireHub vs External company site */}
+        <Accordion expanded={expanded === 'applyType'} onChange={handleAccordionChange('applyType')}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+            <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
+              {getLeftIcon('driveCategory')}
+              <Typography sx={{ fontWeight: 500, flexGrow: 1 }}>Application Channel *</Typography>
+              <Chip
+                size="small"
+                label={formData.applyType === 'EXTERNAL' ? 'External' : 'Internal'}
+                color={formData.applyType === 'EXTERNAL' ? 'warning' : 'success'}
+                sx={{ mr: 1 }}
+              />
+            </Box>
+          </AccordionSummary>
+          <AccordionDetails>
+            <Stack spacing={2}>
+              <FormControl fullWidth>
+                <InputLabel>Where do students apply?</InputLabel>
+                <Select
+                  value={formData.applyType || 'INTERNAL'}
+                  label="Where do students apply?"
+                  onChange={(e) => handleInputChange('applyType', e.target.value)}
+                >
+                  <MenuItem value="INTERNAL">Inside HireHub (current apply form)</MenuItem>
+                  <MenuItem value="EXTERNAL">On company career / application website</MenuItem>
+                </Select>
+              </FormControl>
+              {formData.applyType === 'EXTERNAL' && (
+                <>
+                  <Alert severity="info">
+                    Students will open the company site from HireHub, then confirm they applied.
+                    A link click alone will not count as Applied.
+                  </Alert>
+                  <TextField
+                    fullWidth
+                    required
+                    label="Company application URL"
+                    placeholder="https://careers.example.com/apply/..."
+                    value={formData.externalApplyUrl || ''}
+                    onChange={(e) => handleInputChange('externalApplyUrl', e.target.value)}
+                    helperText="Must start with http:// or https://"
+                  />
+                  <TextField
+                    fullWidth
+                    required
+                    multiline
+                    minRows={3}
+                    label="Instructions for students"
+                    placeholder="Register with your personal email, complete the form, then return to HireHub and confirm."
+                    value={formData.externalInstructions || ''}
+                    onChange={(e) => handleInputChange('externalInstructions', e.target.value)}
+                  />
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={Boolean(formData.requiresProof)}
+                        onChange={(e) => handleInputChange('requiresProof', e.target.checked)}
+                      />
+                    }
+                    label="Require application Ref ID / proof when student confirms"
+                  />
+                </>
+              )}
+            </Stack>
           </AccordionDetails>
         </Accordion>
 

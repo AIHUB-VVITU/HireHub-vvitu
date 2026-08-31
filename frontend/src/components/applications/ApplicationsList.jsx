@@ -811,6 +811,42 @@ const ApplicationsList = ({
                       Job Provider:
                     </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'primary.main' }}>{companyName}</Typography>
+                    {String(app.applyMode || '').toLowerCase() === 'external' && (
+                      <Chip size="small" label="External" color="warning" variant="outlined" sx={{ height: 20 }} />
+                    )}
+                    {app.externalTrackStatus && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        sx={{ height: 20 }}
+                        color={app.externalTrackStatus === 'COMPANY_CONFIRMED' ? 'success' : 'default'}
+                        label={
+                          app.externalTrackStatus === 'LINK_CLICKED_PENDING'
+                            ? 'Clicked — confirm'
+                            : app.externalTrackStatus === 'SELF_REPORTED_APPLIED'
+                              ? 'Self-reported'
+                              : app.externalTrackStatus === 'PROOF_SUBMITTED'
+                                ? 'Proof submitted'
+                                : app.externalTrackStatus === 'COMPANY_CONFIRMED'
+                                  ? 'Company confirmed'
+                                  : app.externalTrackStatus === 'DISMISSED'
+                                    ? 'Will not apply'
+                                    : app.externalTrackStatus
+                        }
+                      />
+                    )}
+                    {app.externalTrackStatus === 'LINK_CLICKED_PENDING' && app.externalApplyUrl && (
+                      <Button
+                        size="small"
+                        variant="text"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          window.open(app.externalApplyUrl, '_blank', 'noopener,noreferrer');
+                        }}
+                      >
+                        Open company link
+                      </Button>
+                    )}
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.7rem', color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.5px', minWidth: 95 }}>
