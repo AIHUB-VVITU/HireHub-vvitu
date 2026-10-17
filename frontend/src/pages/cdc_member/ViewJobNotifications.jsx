@@ -61,7 +61,9 @@ import {
   FilterList as FilterListIcon,
   Clear as ClearIcon,
   KeyboardArrowDown as KeyboardArrowDownIcon,
-  QuestionAnswer as QuestionAnswerIcon
+  QuestionAnswer as QuestionAnswerIcon,
+  FileUpload as FileUploadIcon,
+  FileDownload as FileDownloadIcon
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import queryService from '../../services/queryService';
@@ -78,11 +80,6 @@ import {
   changeNotificationStatus,
   getExternalFunnel,
   importExternalCompanyList,
-  sendExternalReminders,
-  setExternalManualStatus,
-  createEmployerUploadToken,
-  createAtsWebhookSecret,
-  exportExternalTracking,
 } from '../../services/jobNotificationService';
 import {
   pageContainerStyle,
@@ -99,6 +96,7 @@ import { ACADEMIC_YEARS, BRANCHES } from '../../utils/constants';
 import { formatDate, formatDeadline } from '../../utils/dateFormatter';
 import EmptyState from '../../components/common/EmptyState';
 import FinalResultsDialog from '../../components/drives/FinalResultsDialog';
+import { fetchClient } from '../../services/apiClient';
 
 const ViewJobNotifications = () => {
   const navigate = useNavigate();
@@ -130,20 +128,12 @@ const ViewJobNotifications = () => {
   const [updateType, setUpdateType] = useState('announcement');
   const [statusActionLoadingId, setStatusActionLoadingId] = useState(null);
   const [externalFunnelById, setExternalFunnelById] = useState({});
+  const [proofPreview, setProofPreview] = useState({ open: false, url: '', name: '', note: '', refId: '' });
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importTargetId, setImportTargetId] = useState(null);
   const [importListType, setImportListType] = useState('applicants');
   const [importCsvText, setImportCsvText] = useState('rollNo,email,mobile,status,round\n');
   const [importLoading, setImportLoading] = useState(false);
-  const [manualDialogOpen, setManualDialogOpen] = useState(false);
-  const [manualTargetId, setManualTargetId] = useState(null);
-  const [manualRollNo, setManualRollNo] = useState('');
-  const [manualEmail, setManualEmail] = useState('');
-  const [manualStatus, setManualStatus] = useState('shortlisted');
-  const [manualRound, setManualRound] = useState('');
-  const [manualNote, setManualNote] = useState('');
-  const [manualLoading, setManualLoading] = useState(false);
-  const [linkInfoById, setLinkInfoById] = useState({});
   const itemsPerPage = 9;
 
   // Fetch queries to show pending counts
@@ -364,7 +354,8 @@ const ViewJobNotifications = () => {
       toast.error('Unable to open edit page for this drive');
       return;
     }
-    navigate(`/cdc/edit-job-notification/${driveId}`, {
+    const editBase = user?.role === 'cdc_director' ? '/director' : '/cdc';
+    navigate(`${editBase}/edit-job-notification/${driveId}`, {
       state: { source: 'cdc-jobs', ts: Date.now() }
     });
   };
@@ -526,24 +517,27 @@ const ViewJobNotifications = () => {
   };
 
   const normalizeSelectionRounds = (selectionProcess) => {
+    const defaults = ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
     if (Array.isArray(selectionProcess)) {
-      return selectionProcess
+      const rounds = selectionProcess
         .map((round, index) => {
           if (typeof round === 'string') return round.trim();
           if (round && typeof round === 'object') return round.round || round.name || round.title || `Round ${index + 1}`;
           return '';
         })
         .filter(Boolean);
+      return rounds.length > 0 ? rounds : defaults;
     }
 
     if (typeof selectionProcess === 'string') {
-      return selectionProcess
+      const rounds = selectionProcess
         .split(/[,→>|]/)
         .map((round) => round.trim())
         .filter(Boolean);
+      return rounds.length > 0 ? rounds : defaults;
     }
 
-    return ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
+    return defaults;
   };
 
   const formatGenderEligibility = (genderEligibility) => {
@@ -567,17 +561,21 @@ const ViewJobNotifications = () => {
     return String(value).replace(/\s+/g, '-');
   };
 
-  const loadExpandedDetails = async (notificationId) => {
-    if (expandedDetails[notificationId]?.applicantsLoaded) return;
-    setLoadingExpandedId(notificationId);
+  const loadExpandedDetails = async (notificationId, { force = false } = {}) => {
+    const cacheKey = String(notificationId || '');
+    if (!cacheKey) return;
+    if (!force && expandedDetails[cacheKey]?.applicantsLoaded) return;
+
+    setLoadingExpandedId(cacheKey);
     try {
-      const notificationSource = notifications.find((item) => String(item.id) === String(notificationId)) || {};
+      const notificationSource =
+        notifications.find((item) => String(item.id) === cacheKey) || {};
       const isExternal = String(notificationSource.applyType || '').toUpperCase() === 'EXTERNAL';
 
       const [applicantsRes, statsRes, funnelRes] = await Promise.all([
-        getNotificationApplicants(notificationId),
-        getNotificationStats(notificationId),
-        isExternal ? getExternalFunnel(notificationId).catch(() => null) : Promise.resolve(null),
+        getNotificationApplicants(cacheKey),
+        getNotificationStats(cacheKey).catch(() => null),
+        isExternal ? getExternalFunnel(cacheKey).catch(() => null) : Promise.resolve(null),
       ]);
 
       const applicantsPayload = applicantsRes?.data || applicantsRes || {};
@@ -585,31 +583,42 @@ const ViewJobNotifications = () => {
 
       const applicants = Array.isArray(applicantsPayload?.applicants)
         ? applicantsPayload.applicants
-        : Array.isArray(applicantsPayload)
-          ? applicantsPayload
-          : [];
+        : Array.isArray(applicantsPayload?.data?.applicants)
+          ? applicantsPayload.data.applicants
+          : Array.isArray(applicantsPayload)
+            ? applicantsPayload
+            : [];
 
       if (funnelRes?.data || funnelRes?.success) {
         setExternalFunnelById((prev) => ({
           ...prev,
-          [notificationId]: funnelRes.data || funnelRes,
+          [cacheKey]: funnelRes.data || funnelRes,
         }));
       }
 
       setExpandedDetails((prev) => ({
         ...prev,
-        [notificationId]: {
-          ...(prev[notificationId] || {}),
+        [cacheKey]: {
+          ...(prev[cacheKey] || {}),
           applicants,
-          stats: statsPayload,
+          stats: statsPayload || prev[cacheKey]?.stats || {},
           updates: Array.isArray(notificationSource.updates)
             ? notificationSource.updates
-            : (prev[notificationId]?.updates || []),
-          applicantsLoaded: true
-        }
+            : (prev[cacheKey]?.updates || []),
+          applicantsLoaded: true,
+        },
       }));
     } catch (err) {
-      toast.error(`Failed to load drive details: ${err.message || 'Unknown error'}`);
+      toast.error(`Failed to load students: ${err.message || 'Unknown error'}`);
+      // Allow retry on next expand
+      setExpandedDetails((prev) => ({
+        ...prev,
+        [cacheKey]: {
+          ...(prev[cacheKey] || {}),
+          applicants: prev[cacheKey]?.applicants || [],
+          applicantsLoaded: false,
+        },
+      }));
     } finally {
       setLoadingExpandedId(null);
     }
@@ -632,10 +641,52 @@ const ViewJobNotifications = () => {
     });
   };
 
+  const getDriveById = (notificationId) =>
+    notifications.find((item) => String(item.id) === String(notificationId)) || {};
+
+  const isExternalDrive = (notification) =>
+    String(notification?.applyType || '').toUpperCase() === 'EXTERNAL';
+
+  const downloadTextFile = (filename, content) => {
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const handleExportApplicantsCsv = (notification) => {
+    const details = expandedDetails[notification.id] || {};
+    const applicants = Array.isArray(details.applicants) ? details.applicants : [];
+    const header = ['rollNo', 'email', 'name', 'branch', 'section', 'status', 'round'];
+    const lines = [header.join(',')];
+    applicants.forEach((app) => {
+      const row = [
+        app.rollNo || app.rollno || '',
+        app.email || '',
+        app.studentName || app.name || '',
+        app.branch || '',
+        app.section || '',
+        normalizeApplicantStatusForDisplay(app.status) || '',
+        app.currentRound || '',
+      ].map((cell) => {
+        const value = String(cell ?? '');
+        return value.includes(',') || value.includes('"')
+          ? `"${value.replace(/"/g, '""')}"`
+          : value;
+      });
+      lines.push(row.join(','));
+    });
+    const safeCompany = String(notification.company || 'drive').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    downloadTextFile(`${safeCompany}_applicants.csv`, lines.join('\n'));
+    toast.success(`Exported ${applicants.length} students`);
+  };
+
   const handleOpenImportDialog = (notificationId) => {
     setImportTargetId(notificationId);
-    setImportListType('applicants');
-    setImportCsvText('rollNo,email,mobile,status,round\n');
+    setImportListType('round_update');
+    setImportCsvText('rollNo,email,status,round\n');
     setImportDialogOpen(true);
   };
 
@@ -646,19 +697,87 @@ const ViewJobNotifications = () => {
       toast.error('Paste at least one data row (with header)');
       return;
     }
+    const drive = getDriveById(importTargetId);
     setImportLoading(true);
     try {
-      const res = await importExternalCompanyList(importTargetId, {
-        listType: importListType,
-        rows,
-      });
-      const data = res?.data || res || {};
-      toast.success(
-        `Import done — matched ${data.matched || 0}, unmatched ${data.unmatchedCount || 0}`
-      );
-      if (data.funnel) {
-        setExternalFunnelById((prev) => ({ ...prev, [importTargetId]: data.funnel }));
+      if (isExternalDrive(drive)) {
+        const res = await importExternalCompanyList(importTargetId, {
+          listType: importListType,
+          rows,
+        });
+        const data = res?.data || res || {};
+        toast.success(
+          `Import done — matched ${data.matched || 0}, unmatched ${data.unmatchedCount || 0}`
+        );
+        if (data.funnel) {
+          setExternalFunnelById((prev) => ({ ...prev, [importTargetId]: data.funnel }));
+        }
+      } else {
+        const resolveApplicantId = (applicant) =>
+          String(
+            applicant.id ||
+              applicant._id ||
+              applicant.applicationId ||
+              applicant.rollNo ||
+              applicant.rollno ||
+              applicant.email ||
+              ''
+          );
+        const inferStatusFromRound = (roundName) => {
+          const normalized = String(roundName || '').toLowerCase();
+          if (normalized.includes('select') || normalized.includes('offer') || normalized.includes('final')) {
+            return 'selected';
+          }
+          if (normalized.includes('reject')) return 'rejected';
+          if (normalized.includes('interview') || normalized.includes('hr')) return 'interview';
+          if (normalized.includes('applied') || normalized.includes('apply')) return 'applied';
+          return 'shortlisted';
+        };
+
+        const details = expandedDetails[importTargetId] || {};
+        const applicants = Array.isArray(details.applicants) ? details.applicants : [];
+        const byRoll = new Map();
+        const byEmail = new Map();
+        applicants.forEach((app) => {
+          const id = resolveApplicantId(app);
+          const roll = String(app.rollNo || app.rollno || '').trim().toLowerCase();
+          const email = String(app.email || '').trim().toLowerCase();
+          if (roll) byRoll.set(roll, { id, app });
+          if (email) byEmail.set(email, { id, app });
+        });
+
+        const grouped = new Map(); // key = status|round
+        let matched = 0;
+        let unmatched = 0;
+        rows.forEach((row) => {
+          const roll = String(row.rollNo || row.rollno || row.RegNo || '').trim().toLowerCase();
+          const email = String(row.email || '').trim().toLowerCase();
+          const hit = (roll && byRoll.get(roll)) || (email && byEmail.get(email));
+          if (!hit) {
+            unmatched += 1;
+            return;
+          }
+          matched += 1;
+          const round = String(row.round || row.currentRound || '').trim();
+          const statusRaw = String(row.status || '').trim().toLowerCase();
+          const status = statusRaw || inferStatusFromRound(round) || 'shortlisted';
+          const key = `${status}||${round}`;
+          if (!grouped.has(key)) grouped.set(key, { status, round, ids: [] });
+          grouped.get(key).ids.push(hit.id);
+        });
+
+        for (const group of grouped.values()) {
+          if (!group.ids.length) continue;
+          await bulkUpdateApplicants(importTargetId, {
+            applicantIds: group.ids,
+            currentRound: group.round || undefined,
+            status: group.status,
+            rejectOthersInRound: false,
+          });
+        }
+        toast.success(`Import done — matched ${matched}, unmatched ${unmatched}`);
       }
+
       setExpandedDetails((prev) => ({
         ...prev,
         [importTargetId]: {
@@ -676,13 +795,14 @@ const ViewJobNotifications = () => {
   };
 
   const handleToggleExpand = async (notification) => {
-    const notificationId = notification.id;
-    if (expandedNotificationId === notificationId) {
+    const notificationId = String(notification.id || notification._id || '');
+    if (!notificationId) return;
+    if (String(expandedNotificationId) === notificationId) {
       setExpandedNotificationId(null);
       return;
     }
     setExpandedNotificationId(notificationId);
-    await loadExpandedDetails(notificationId);
+    await loadExpandedDetails(notificationId, { force: true });
   };
 
   const handleOpenUpdateDialog = (notificationId) => {
@@ -784,9 +904,9 @@ const ViewJobNotifications = () => {
   };
 
   const JobCard = ({ notification }) => {
-    const details = expandedDetails[notification.id] || { applicants: [], stats: {}, updates: [] };
-    const isExpanded = expandedNotificationId === notification.id;
-    const isLoadingExpanded = loadingExpandedId === notification.id;
+    const details = expandedDetails[String(notification.id)] || expandedDetails[notification.id] || { applicants: [], stats: {}, updates: [] };
+    const isExpanded = String(expandedNotificationId) === String(notification.id);
+    const isLoadingExpanded = String(loadingExpandedId) === String(notification.id);
     const applicantRowsPerPage = 5;
     const [updateSearch, setUpdateSearch] = useState('');
     const [updateSort, setUpdateSort] = useState('newest');
@@ -1204,11 +1324,25 @@ const ViewJobNotifications = () => {
             </Box>
 
             <Box sx={{ px: 1.5, py: 1.2, borderRight: { lg: 1 }, borderColor: 'divider' }}>
-              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{notification.company || 'N/A'}</Box></Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                JobProvider: <Box component="span" sx={{ fontWeight: 500 }}>{String(notification.company || 'N/A').replace(/\s*\(External\)\s*$/i, '').trim() || 'N/A'}</Box>
+              </Typography>
               <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
                 Role: <Box component="span" sx={{ fontWeight: 500 }}>{notification.jobRole || 'N/A'}</Box>
                 {String(notification.applyType || '').toUpperCase() === 'EXTERNAL' && (
-                  <Chip size="small" label="External" color="warning" variant="outlined" sx={{ ml: 1, height: 20 }} />
+                  <Chip
+                    size="small"
+                    label="External"
+                    sx={{
+                      ml: 1,
+                      height: 20,
+                      bgcolor: '#F5C542',
+                      color: '#111111',
+                      fontWeight: 700,
+                      border: 'none',
+                      '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 }
+                    }}
+                  />
                 )}
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}>
@@ -1220,16 +1354,62 @@ const ViewJobNotifications = () => {
 
             <Box sx={{ px: 1.1, py: 1, borderRight: { lg: 1 }, borderColor: 'divider' }}>
               <TableContainer sx={{ maxHeight: 118, overflow: 'auto', border: `1px solid ${alpha(theme.palette.divider, 0.6)}`, borderRadius: 1 }}>
-                <Table size="small" stickyHeader>
+                <Table size="small" stickyHeader sx={{ borderCollapse: 'separate', borderSpacing: 0 }}>
                   <TableHead>
                     <TableRow>
-                      <TableCell sx={{ py: 0.55, px: 0.8, fontSize: 10, fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark', position: 'sticky', top: 0, zIndex: 3 }}>RoundName</TableCell>
+                      <TableCell
+                        sx={{
+                          py: 0.55,
+                          px: 0.8,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                          color: 'primary.dark',
+                          position: 'sticky',
+                          top: 0,
+                          zIndex: 3,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        RoundName
+                      </TableCell>
                       {metricBranchColumns.map((branch) => (
-                        <TableCell key={branch} sx={{ py: 0.55, px: 0.8, fontSize: 10, fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark', position: 'sticky', top: 0, zIndex: 3 }} align="right">
+                        <TableCell
+                          key={branch}
+                          sx={{
+                            py: 0.55,
+                            px: 0.8,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                            color: 'primary.dark',
+                            position: 'sticky',
+                            top: 0,
+                            zIndex: 3,
+                            whiteSpace: 'nowrap',
+                          }}
+                          align="right"
+                        >
                           {branch}
                         </TableCell>
                       ))}
-                      <TableCell sx={{ py: 0.55, px: 0.8, fontSize: 10, fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark', position: 'sticky', top: 0, zIndex: 3 }} align="right">TOTAL</TableCell>
+                      <TableCell
+                        sx={{
+                          py: 0.55,
+                          px: 0.8,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                          color: 'primary.dark',
+                          position: 'sticky',
+                          top: 0,
+                          zIndex: 3,
+                          whiteSpace: 'nowrap',
+                        }}
+                        align="right"
+                      >
+                        TOTAL
+                      </TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -1293,166 +1473,23 @@ const ViewJobNotifications = () => {
                     gridTemplateColumns: { xs: '1fr', lg: '1.46fr 0.72fr 0.82fr' },
                     gap: 1.2,
                     alignItems: 'stretch',
-                    maxHeight: { xs: 'none', lg: 560 },
-                    overflow: 'hidden'
+                    maxHeight: { xs: 'none', lg: 640 },
+                    overflow: 'auto',
+                    minHeight: { lg: 420 }
                   }}
                 >
-                  <Paper variant="outlined" sx={{ p: 1.2, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
-                    {String(notification.applyType || '').toUpperCase() === 'EXTERNAL' && (
-                      <Box sx={{ mb: 1.5, p: 1, borderRadius: 1, bgcolor: 'action.hover' }}>
-                        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }} flexWrap="wrap" gap={1}>
-                          <Stack direction="row" spacing={1} alignItems="center">
-                            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                              External Tracking Funnel
-                            </Typography>
-                            {externalFunnelById[notification.id]?.unverifiedByEmployer && (
-                              <Chip size="small" color="warning" label="Unverified by employer" />
-                            )}
-                            {externalFunnelById[notification.id]?.confidenceLabel && (
-                              <Chip
-                                size="small"
-                                variant="outlined"
-                                label={`Confidence: ${externalFunnelById[notification.id].confidenceLabel}`}
-                              />
-                            )}
-                          </Stack>
-                          <Stack direction="row" spacing={1} flexWrap="wrap">
-                            <Button size="small" variant="outlined" onClick={() => handleOpenImportDialog(notification.id)}>
-                              Import CSV
-                            </Button>
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={() => {
-                                setManualTargetId(notification.id);
-                                setManualRollNo('');
-                                setManualEmail('');
-                                setManualStatus('shortlisted');
-                                setManualRound('');
-                                setManualNote('Phone / WhatsApp update');
-                                setManualDialogOpen(true);
-                              }}
-                            >
-                              Manual status
-                            </Button>
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={async () => {
-                                try {
-                                  const res = await sendExternalReminders(notification.id, { hours: 24 });
-                                  toast.success(`Reminders sent: ${res?.data?.sent ?? 0}`);
-                                  const funnelRes = await getExternalFunnel(notification.id);
-                                  if (funnelRes?.data) {
-                                    setExternalFunnelById((prev) => ({ ...prev, [notification.id]: funnelRes.data }));
-                                  }
-                                } catch (err) {
-                                  toast.error(err.message || 'Reminder send failed');
-                                }
-                              }}
-                            >
-                              Send 24h nudges
-                            </Button>
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={async () => {
-                                try {
-                                  const res = await createEmployerUploadToken(notification.id);
-                                  const data = res?.data || {};
-                                  setLinkInfoById((prev) => ({ ...prev, [notification.id]: data }));
-                                  const full = `${window.location.origin.replace(':5173', ':8000')}${data.uploadPath || ''}`;
-                                  await navigator.clipboard?.writeText(full);
-                                  toast.success('Employer upload link copied');
-                                } catch (err) {
-                                  toast.error(err.message || 'Could not create upload link');
-                                }
-                              }}
-                            >
-                              Employer link
-                            </Button>
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={async () => {
-                                try {
-                                  const res = await createAtsWebhookSecret(notification.id);
-                                  const data = res?.data || {};
-                                  setLinkInfoById((prev) => ({
-                                    ...prev,
-                                    [notification.id]: { ...(prev[notification.id] || {}), ats: data },
-                                  }));
-                                  const text = `${data.webhookPath}\nSecret: ${data.secret}`;
-                                  await navigator.clipboard?.writeText(text);
-                                  toast.success('ATS webhook path + secret copied');
-                                } catch (err) {
-                                  toast.error(err.message || 'Could not create ATS secret');
-                                }
-                              }}
-                            >
-                              ATS webhook
-                            </Button>
-                            <Button
-                              size="small"
-                              variant="contained"
-                              onClick={async () => {
-                                try {
-                                  const res = await exportExternalTracking(notification.id);
-                                  const rows = res?.data?.rows || [];
-                                  const header = Object.keys(rows[0] || { email: '', currentStatus: '', confidencePct: '' });
-                                  const csv = [
-                                    header.join(','),
-                                    ...rows.map((r) => header.map((h) => JSON.stringify(r[h] ?? '')).join(',')),
-                                  ].join('\n');
-                                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-                                  const a = document.createElement('a');
-                                  a.href = URL.createObjectURL(blob);
-                                  a.download = `external_tracking_${notification.id}.csv`;
-                                  a.click();
-                                  URL.revokeObjectURL(a.href);
-                                  toast.success(`Exported ${rows.length} rows`);
-                                } catch (err) {
-                                  toast.error(err.message || 'Export failed');
-                                }
-                              }}
-                            >
-                              Export
-                            </Button>
-                          </Stack>
-                        </Stack>
-                        <Stack direction="row" flexWrap="wrap" gap={1}>
-                          {[
-                            ['Eligible', externalFunnelById[notification.id]?.eligible],
-                            ['Clicked', externalFunnelById[notification.id]?.clicked],
-                            ['Self-reported', externalFunnelById[notification.id]?.selfReported],
-                            ['Company-confirmed', externalFunnelById[notification.id]?.companyConfirmed],
-                            ['Gap', externalFunnelById[notification.id]?.gap],
-                            ['In rounds', externalFunnelById[notification.id]?.inRounds],
-                            ['Selected', externalFunnelById[notification.id]?.selected],
-                            ['Redirect %', externalFunnelById[notification.id]?.redirectRate],
-                            ['Self-report %', externalFunnelById[notification.id]?.selfReportRate],
-                            ['Pending nudges', externalFunnelById[notification.id]?.pendingConfirmReminders],
-                          ].map(([label, value]) => (
-                            <Chip
-                              key={label}
-                              size="small"
-                              label={`${label}: ${value ?? '—'}`}
-                              variant="outlined"
-                            />
-                          ))}
-                        </Stack>
-                        {linkInfoById[notification.id]?.uploadPath && (
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-                            Employer upload: {linkInfoById[notification.id].uploadPath}
-                          </Typography>
-                        )}
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-                          Click ≠ Applied. Company CSV / ATS webhook / manual CDS update are authoritative when available.
-                        </Typography>
+                  <Paper variant="outlined" sx={{ p: 1.2, display: 'flex', flexDirection: 'column', minHeight: { lg: 420 }, minWidth: 0 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.35 }}>
+                      Main Task: Round Qualification
+                      <Box component="span" sx={{ ml: 1, fontWeight: 600, color: 'text.secondary', fontSize: '0.78rem' }}>
+                        ({details.applicants.length} student{details.applicants.length === 1 ? '' : 's'})
                       </Box>
-                    )}
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Main Task: Round Qualification</Typography>
-                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1.3fr 0.9fr 0.9fr 0.9fr' }, gap: 0.8, mb: 1 }}>
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                      Select students → choose Type of Progress → click Update progress.
+                    </Typography>
+
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1.2fr 0.85fr 0.85fr 0.85fr auto auto' }, gap: 0.8, mb: 1, alignItems: 'center' }}>
                       <FormControl size="small" fullWidth>
                         <InputLabel>Type of Progress</InputLabel>
                         <Select
@@ -1520,13 +1557,36 @@ const ViewJobNotifications = () => {
                           <MenuItem value="regDesc">Reg No Desc</MenuItem>
                         </Select>
                       </FormControl>
+
+                      <Tooltip title={isExternalDrive(notification) ? 'Import company / round CSV' : 'Import round progress CSV'}>
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() => handleOpenImportDialog(notification.id)}
+                          aria-label="Import CSV"
+                          sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}
+                        >
+                          <FileUploadIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Export applicants CSV for round updates">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() => handleExportApplicantsCsv(notification)}
+                          aria-label="Export CSV"
+                          sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}
+                        >
+                          <FileDownloadIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                     </Box>
 
-                    <TableContainer sx={{ flex: 1, overflowY: 'auto' }}>
-                      <Table size="small">
+                    <TableContainer sx={{ flex: 1, minHeight: 300, maxHeight: 360, overflowY: 'auto' }}>
+                      <Table size="small" stickyHeader>
                         <TableHead>
                           <TableRow>
-                            <TableCell padding="checkbox" sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>
+                            <TableCell padding="checkbox" sx={{ fontWeight: 700, bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb', color: 'primary.dark' }}>
                               <Checkbox
                                 size="small"
                                 checked={allVisibleSelected}
@@ -1534,11 +1594,14 @@ const ViewJobNotifications = () => {
                                 onChange={(event) => handleToggleAllVisibleApplicants(event.target.checked)}
                               />
                             </TableCell>
-                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>RegNo</TableCell>
-                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Name</TableCell>
-                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Branch</TableCell>
-                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Section</TableCell>
-                            <TableCell sx={{ fontWeight: 700, bgcolor: alpha(theme.palette.primary.main, 0.12), color: 'primary.dark' }}>Status</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb', color: 'primary.dark' }}>RegNo</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb', color: 'primary.dark' }}>Name</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb', color: 'primary.dark' }}>Branch</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb', color: 'primary.dark' }}>Section</TableCell>
+                            <TableCell sx={{ fontWeight: 700, bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb', color: 'primary.dark' }}>Status</TableCell>
+                            {isExternalDrive(notification) && (
+                              <TableCell sx={{ fontWeight: 700, bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb', color: 'primary.dark' }}>Proof</TableCell>
+                            )}
                           </TableRow>
                         </TableHead>
                         <TableBody>
@@ -1552,6 +1615,7 @@ const ViewJobNotifications = () => {
                                   <TableCell>&nbsp;</TableCell>
                                   <TableCell>&nbsp;</TableCell>
                                   <TableCell>&nbsp;</TableCell>
+                                  {isExternalDrive(notification) && <TableCell>&nbsp;</TableCell>}
                                 </TableRow>
                               );
                             }
@@ -1585,11 +1649,61 @@ const ViewJobNotifications = () => {
                                   {applicant.currentRound || 'Applied'}
                                 </Typography>
                               </TableCell>
+                              {isExternalDrive(notification) && (
+                                <TableCell>
+                                  {applicant.proofImageUrl || applicant.proofImage || applicant.hasProofImage ? (
+                                    <Button
+                                      size="small"
+                                      variant="outlined"
+                                      sx={{ textTransform: 'none', minWidth: 0, px: 1 }}
+                                      onClick={async () => {
+                                        try {
+                                          const endpoint = applicant.proofImageUrl || applicant.proofImage;
+                                          if (!endpoint) {
+                                            toast.error('No proof image available');
+                                            return;
+                                          }
+                                          if (String(endpoint).startsWith('data:')) {
+                                            const opened = window.open('', '_blank', 'noopener,noreferrer');
+                                            if (opened) {
+                                              opened.document.write(
+                                                `<title>Proof</title><img src="${endpoint}" style="max-width:100%;height:auto;" alt="Application proof" />`
+                                              );
+                                            }
+                                            return;
+                                          }
+                                          const res = await fetchClient(endpoint);
+                                          const blob = res instanceof Response ? await res.blob() : null;
+                                          if (!blob) {
+                                            toast.error('Could not load proof image');
+                                            return;
+                                          }
+                                          const objectUrl = URL.createObjectURL(blob);
+                                          const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer');
+                                          if (!opened) {
+                                            toast.error('Popup blocked — allow popups to view proof');
+                                            URL.revokeObjectURL(objectUrl);
+                                            return;
+                                          }
+                                          // Revoke later so the new tab can load the blob
+                                          setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+                                        } catch (err) {
+                                          toast.error(err.message || 'Failed to open proof');
+                                        }
+                                      }}
+                                    >
+                                      View
+                                    </Button>
+                                  ) : (
+                                    <Typography variant="caption" color="text.secondary">—</Typography>
+                                  )}
+                                </TableCell>
+                              )}
                             </TableRow>
                           )})}
                           {filteredApplicants.length === 0 && (
                             <TableRow>
-                              <TableCell colSpan={6}>
+                              <TableCell colSpan={isExternalDrive(notification) ? 7 : 6}>
                                 <Typography variant="caption" color="text.secondary">No matching students found.</Typography>
                               </TableCell>
                             </TableRow>
@@ -1625,11 +1739,12 @@ const ViewJobNotifications = () => {
                         <Button
                           size="small"
                           variant="contained"
+                          color="primary"
                           onClick={handleBulkRoundSave}
                           disabled={isBulkSaving || selectedApplicantIds.length === 0 || !progressRound}
-                          sx={{ textTransform: 'none', minWidth: 120 }}
+                          sx={{ textTransform: 'none', minWidth: 140, fontWeight: 700 }}
                         >
-                          {isBulkSaving ? 'Saving...' : 'Save'}
+                          {isBulkSaving ? 'Saving...' : 'Update progress'}
                         </Button>
                       </Box>
                     </Box>
@@ -1645,6 +1760,7 @@ const ViewJobNotifications = () => {
                         View Final Results
                       </Button>
                     </Box>
+
                   </Paper>
 
                   <Paper variant="outlined" sx={{ p: 1.2, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
@@ -2313,13 +2429,61 @@ const ViewJobNotifications = () => {
         loading={finalResultsLoading}
       />
 
+      
+      <Dialog
+        open={Boolean(proofPreview?.open)}
+        onClose={() => {
+          if (proofPreview?.revokeUrl) {
+            try { URL.revokeObjectURL(proofPreview.revokeUrl); } catch (_) { /* ignore */ }
+          }
+          setProofPreview({ open: false, url: '', name: '', note: '', refId: '' });
+        }}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>External application proof — {proofPreview?.name || 'Student'}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+            {proofPreview?.refId ? (
+              <Typography variant="body2"><strong>Ref ID:</strong> {proofPreview.refId}</Typography>
+            ) : null}
+            {proofPreview?.note ? (
+              <Typography variant="body2"><strong>Note:</strong> {proofPreview.note}</Typography>
+            ) : null}
+            {proofPreview?.url ? (
+              <Box
+                component="img"
+                src={proofPreview.url}
+                alt="Application proof"
+                sx={{ width: '100%', maxHeight: 480, objectFit: 'contain', borderRadius: 1, border: 1, borderColor: 'divider' }}
+              />
+            ) : (
+              <Typography variant="body2" color="text.secondary">No proof image available.</Typography>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              if (proofPreview?.revokeUrl) {
+                try { URL.revokeObjectURL(proofPreview.revokeUrl); } catch (_) { /* ignore */ }
+              }
+              setProofPreview({ open: false, url: '', name: '', note: '', refId: '' });
+            }}
+          >
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog open={importDialogOpen} onClose={() => !importLoading && setImportDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>Import company list (external drive)</DialogTitle>
+        <DialogTitle>Import students CSV</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <Alert severity="info">
-              Paste CSV with header. Matching uses Roll No, Email, then Mobile. Company list overrides student self-report.
+              Paste CSV with header `rollNo,email,status,round`. Matching uses Roll No then Email. Use Export first, edit rounds, then Import.
             </Alert>
+            {isExternalDrive(getDriveById(importTargetId)) && (
             <FormControl fullWidth size="small">
               <InputLabel>List type</InputLabel>
               <Select
@@ -2334,6 +2498,7 @@ const ViewJobNotifications = () => {
                 <MenuItem value="rejected">Rejected</MenuItem>
               </Select>
             </FormControl>
+            )}
             <TextField
               label="CSV content"
               value={importCsvText}
@@ -2341,9 +2506,8 @@ const ViewJobNotifications = () => {
               fullWidth
               multiline
               minRows={8}
-              placeholder="rollNo,email,mobile,status,round"
-            />
-          </Stack>
+              placeholder="rollNo,email,status,round"
+            />          </Stack>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setImportDialogOpen(false)} disabled={importLoading}>Cancel</Button>
@@ -2353,95 +2517,6 @@ const ViewJobNotifications = () => {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={manualDialogOpen} onClose={() => !manualLoading && setManualDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>Manual / phone-WhatsApp status update</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <Alert severity="info">
-              Use when company called or messaged a shortlist without sending Excel.
-            </Alert>
-            <TextField
-              label="Roll No"
-              value={manualRollNo}
-              onChange={(e) => setManualRollNo(e.target.value)}
-              fullWidth
-              size="small"
-            />
-            <TextField
-              label="Email (optional if roll provided)"
-              value={manualEmail}
-              onChange={(e) => setManualEmail(e.target.value)}
-              fullWidth
-              size="small"
-            />
-            <FormControl fullWidth size="small">
-              <InputLabel>Status</InputLabel>
-              <Select value={manualStatus} label="Status" onChange={(e) => setManualStatus(e.target.value)}>
-                <MenuItem value="applied">Applied (self/CDS)</MenuItem>
-                <MenuItem value="shortlisted">Shortlisted</MenuItem>
-                <MenuItem value="interview">Interview / round</MenuItem>
-                <MenuItem value="selected">Selected</MenuItem>
-                <MenuItem value="rejected">Rejected</MenuItem>
-                <MenuItem value="dismissed">Will not apply</MenuItem>
-              </Select>
-            </FormControl>
-            <TextField
-              label="Round (optional)"
-              value={manualRound}
-              onChange={(e) => setManualRound(e.target.value)}
-              fullWidth
-              size="small"
-            />
-            <TextField
-              label="Note"
-              value={manualNote}
-              onChange={(e) => setManualNote(e.target.value)}
-              fullWidth
-              size="small"
-              multiline
-              minRows={2}
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setManualDialogOpen(false)} disabled={manualLoading}>Cancel</Button>
-          <Button
-            variant="contained"
-            disabled={manualLoading || (!manualRollNo.trim() && !manualEmail.trim())}
-            onClick={async () => {
-              if (!manualTargetId) return;
-              setManualLoading(true);
-              try {
-                await setExternalManualStatus(manualTargetId, {
-                  rollNo: manualRollNo.trim() || undefined,
-                  email: manualEmail.trim() || undefined,
-                  status: manualStatus,
-                  currentRound: manualRound.trim() || undefined,
-                  note: manualNote.trim() || undefined,
-                  source: 'TPO_MANUAL_ENTRY',
-                });
-                toast.success('Status updated');
-                setExpandedDetails((prev) => ({
-                  ...prev,
-                  [manualTargetId]: { ...(prev[manualTargetId] || {}), applicantsLoaded: false },
-                }));
-                const funnelRes = await getExternalFunnel(manualTargetId);
-                if (funnelRes?.data) {
-                  setExternalFunnelById((prev) => ({ ...prev, [manualTargetId]: funnelRes.data }));
-                }
-                await loadExpandedDetails(manualTargetId);
-                setManualDialogOpen(false);
-              } catch (err) {
-                toast.error(err.message || 'Manual update failed');
-              } finally {
-                setManualLoading(false);
-              }
-            }}
-          >
-            {manualLoading ? 'Saving…' : 'Save status'}
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 };

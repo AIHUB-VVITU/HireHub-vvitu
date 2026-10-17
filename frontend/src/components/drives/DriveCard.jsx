@@ -29,6 +29,29 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
   const [chatOpen, setChatOpen] = useState(false);
   const [liveViewedCount, setLiveViewedCount] = useState(null);
   const isExternalDrive = String(drive?.applyType || '').toUpperCase() === 'EXTERNAL';
+  const displayCompanyName = String(drive?.company || '')
+    .replace(/\s*\(External\)\s*$/i, '')
+    .trim();
+  const externalChipSx = {
+    height: 20,
+    bgcolor: '#F5C542',
+    color: '#111111',
+    fontWeight: 700,
+    border: 'none',
+    '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 },
+  };
+  const isDeadlinePassed = (() => {
+    if (drive?.isExpired) return true;
+    const raw = drive?.deadline || drive?.applicationDeadline || drive?.driveDate;
+    if (!raw) return false;
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime())) return false;
+    const end = new Date(dt);
+    end.setHours(23, 59, 59, 999);
+    return Date.now() > end.getTime();
+  })();
+  const deadlineDisableReason = 'Application deadline has passed. You can no longer apply to this drive.';
+
 
   const formatGenderEligibility = (genderEligibility) => {
     if (Array.isArray(genderEligibility)) {
@@ -331,9 +354,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     px: 0.8,
     fontSize: 10,
     fontWeight: 700,
-    bgcolor: 'rgba(25, 118, 210, 0.12)',
+    bgcolor: '#e8f1fb',
     color: 'primary.dark',
-    borderColor: 'divider'
+    borderColor: 'divider',
+    position: 'sticky',
+    top: 0,
+    zIndex: 2,
   };
 
   const normalizedUpdates = useMemo(() => {
@@ -1091,7 +1117,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             gap: 0.55
           })}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
             <Typography
               variant="caption"
               sx={{
@@ -1106,8 +1132,11 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
               Job Provider:
             </Typography>
             <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'primary.main' }}>
-              {drive.company}
+              {displayCompanyName || drive.company}
             </Typography>
+            {isExternalDrive && (
+              <Chip size="small" label="External" sx={externalChipSx} />
+            )}
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, mt: 0.6 }}>
@@ -1165,23 +1194,43 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             overflow: 'auto'
           })}
         >
-          <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto', border: '1px solid rgba(100, 116, 139, 0.35)', borderRadius: 1 }}>
-            <Table size="small" sx={{ minWidth: 310, width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
+          <TableContainer sx={{ maxHeight: 104, overflowX: 'auto', overflowY: 'auto', border: '1px solid rgba(100, 116, 139, 0.35)', borderRadius: 1 }}>
+            <Table size="small" sx={{ minWidth: 310, width: '100%', tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ ...cdcTableHeaderCellSx, width: 66, textTransform: 'uppercase' }}>
+                  <TableCell
+                    sx={(theme) => ({
+                      ...cdcTableHeaderCellSx,
+                      width: 66,
+                      textTransform: 'uppercase',
+                      bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                    })}
+                  >
                     Metrics
                   </TableCell>
                   {allDepartments.map((dept) => (
                     <TableCell
                       key={dept}
                       align="center"
-                      sx={{ ...cdcTableHeaderCellSx, minWidth: 34, whiteSpace: 'nowrap' }}
+                      sx={(theme) => ({
+                        ...cdcTableHeaderCellSx,
+                        minWidth: 34,
+                        whiteSpace: 'nowrap',
+                        bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                      })}
                     >
                       {dept}
                     </TableCell>
                   ))}
-                  <TableCell sx={{ ...cdcTableHeaderCellSx, width: 44, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                  <TableCell
+                    sx={(theme) => ({
+                      ...cdcTableHeaderCellSx,
+                      width: 44,
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                    })}
+                  >
                     Total
                   </TableCell>
                 </TableRow>
@@ -1679,39 +1728,25 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         gap: 1
                       }}
                     >
-                      {!drive.isExpired && eligibility.isEligible && !isApplied && (
-                        isExternalDrive ? (
-                          <Stack spacing={0.75} sx={{ flex: 1, minWidth: 180 }}>
-                            {(drive.externalInstructions || '').trim() ? (
-                              <Typography variant="caption" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                                {drive.externalInstructions}
-                              </Typography>
-                            ) : null}
-                            {rollHint ? (
-                              <Typography variant="caption" color="text.secondary">
-                                Use Roll No <strong>{rollHint}</strong> on the company form if asked.
-                              </Typography>
-                            ) : null}
+                      {eligibility.isEligible && !isApplied && (
+                        <Tooltip title={isDeadlinePassed ? deadlineDisableReason : ''} disableHoverListener={!isDeadlinePassed}>
+                          <span>
                             <Button
                               variant="contained"
                               size="small"
-                              onClick={handleExternalApply}
+                              onClick={isExternalDrive ? handleExternalApply : handleApply}
                               endIcon={<Send />}
-                              disabled={externalRedirectMutation.isPending}
+                              disabled={isDeadlinePassed || (isExternalDrive && externalRedirectMutation.isPending)}
                             >
-                              Apply on Company Website
+                              Apply Now
                             </Button>
-                            {externalTrackStatus === 'LINK_CLICKED_PENDING' && (
-                              <Button size="small" variant="text" onClick={() => setExternalConfirmOpen(true)}>
-                                Confirm I applied
-                              </Button>
-                            )}
-                          </Stack>
-                        ) : (
-                          <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
-                            Apply Now
-                          </Button>
-                        )
+                          </span>
+                        </Tooltip>
+                      )}
+                      {isExternalDrive && externalTrackStatus === 'LINK_CLICKED_PENDING' && !isDeadlinePassed && (
+                        <Button size="small" variant="text" onClick={() => setExternalConfirmOpen(true)}>
+                          Confirm I applied
+                        </Button>
                       )}
 
                       {(isApplied || ['SELF_REPORTED_APPLIED', 'PROOF_SUBMITTED', 'COMPANY_CONFIRMED'].includes(externalTrackStatus)) && !drive.isExpired && (
@@ -1949,27 +1984,20 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
         {/* Action Buttons - Compact Layout */}
         <Stack direction="row" spacing={1} sx={{ mt: 'auto', pt: 1 }}>
           {/* Apply Button - Not Applied & Eligible */}
-          {!drive.isExpired && eligibility.isEligible && !isApplied && (
-            isExternalDrive ? (
-              <Button
-                variant="contained"
-                onClick={handleExternalApply}
-                endIcon={<Send />}
-                sx={{ flex: 1 }}
-                disabled={externalRedirectMutation.isPending}
-              >
-                Apply on Company Website
-              </Button>
-            ) : (
-              <Button
-                variant="contained"
-                onClick={handleApply}
-                endIcon={<Send />}
-                sx={{ flex: 1 }}
-              >
-                Apply
-              </Button>
-            )
+          {eligibility.isEligible && !isApplied && (
+            <Tooltip title={isDeadlinePassed ? deadlineDisableReason : ''} disableHoverListener={!isDeadlinePassed}>
+              <span style={{ flex: 1, display: 'flex' }}>
+                <Button
+                  variant="contained"
+                  onClick={isExternalDrive ? handleExternalApply : handleApply}
+                  endIcon={<Send />}
+                  sx={{ flex: 1 }}
+                  disabled={isDeadlinePassed || (isExternalDrive && externalRedirectMutation.isPending)}
+                >
+                  Apply
+                </Button>
+              </span>
+            </Tooltip>
           )}
 
           {/* View Application - Already Applied */}

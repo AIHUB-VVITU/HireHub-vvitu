@@ -397,7 +397,7 @@ const PendingApprovals = () => {
                               {drive.company}
                             </Typography>
                             {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
-                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                              <Chip size="small" label="External" sx={{ height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
                             )}
                           </Stack>
                         </TableCell>
@@ -519,7 +519,7 @@ const PendingApprovals = () => {
                               {drive.company}
                             </Typography>
                             {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
-                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                              <Chip size="small" label="External" sx={{ height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
                             )}
                           </Stack>
                         </TableCell>
@@ -604,7 +604,7 @@ const PendingApprovals = () => {
                               {drive.company}
                             </Typography>
                             {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
-                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                              <Chip size="small" label="External" sx={{ height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
                             )}
                           </Stack>
                         </TableCell>
@@ -714,7 +714,7 @@ const PendingApprovals = () => {
                 </Typography>
                 {String(selectedDrive.applyType || '').toUpperCase() === 'EXTERNAL' && (
                   <>
-                    <Chip size="small" label="External apply" color="warning" sx={{ mt: 1 }} />
+                    <Chip size="small" label="External apply" sx={{ mt: 1, height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
                     {selectedDrive.externalApplyUrl ? (
                       <Typography variant="caption" display="block" sx={{ mt: 1, color: 'success.dark' }}>
                         URL: {selectedDrive.externalApplyUrl}

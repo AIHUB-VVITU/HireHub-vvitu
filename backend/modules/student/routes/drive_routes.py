@@ -962,6 +962,8 @@ class ExternalConfirmBody(BaseModel):
     choice: str  # applied | not_yet | wont_apply
     applicationRefId: Optional[str] = None
     proofNote: Optional[str] = None
+    proofImage: Optional[str] = None  # data URL (image/*;base64,...) from email screenshot
+    proofFileName: Optional[str] = None
 
 
 @router.post("/{drive_id}/external/redirect")
@@ -988,6 +990,8 @@ def external_confirm(drive_id: str, body: ExternalConfirmBody, user=Depends(requ
             choice=body.choice,
             application_ref_id=body.applicationRefId,
             proof_note=body.proofNote,
+            proof_image=body.proofImage,
+            proof_file_name=body.proofFileName,
         )
         return {"success": True, "data": track, "message": "External application confirmation saved"}
     except ValueError as exc:

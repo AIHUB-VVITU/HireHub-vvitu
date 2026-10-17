@@ -170,7 +170,18 @@ const AllDrives = () => {
                               {drive.company || 'Unknown Company'}
                             </Typography>
                             {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
-                              <Chip size="small" label="External" color="warning" variant="outlined" />
+                              <Chip
+                                size="small"
+                                label="External"
+                                sx={{
+                                  height: 20,
+                                  bgcolor: '#F5C542',
+                                  color: '#111111',
+                                  fontWeight: 700,
+                                  border: 'none',
+                                  '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 }
+                                }}
+                              />
                             )}
                           </Stack>
                           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1 }}>

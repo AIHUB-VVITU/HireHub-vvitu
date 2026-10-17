@@ -1,6 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi.responses import FileResponse
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
+import os
 from ..models.job_notification import (
     JobNotificationCreate,
     JobNotificationUpdate,
@@ -12,7 +15,7 @@ from ..models.job_notification import (
 from ..models.approval import ApprovalRequest, ApprovalResponse
 from ..models.application import ApplicationResponse
 from shared.middleware.auth import require_cdc_member, require_cdc_director
-from shared.core.database import drives, applications, notifications, users, profiles
+from shared.core.database import drives, applications, notifications, users, profiles, external_application_tracks
 from shared.utils.calendar_utils import (
     create_calendar_events_for_drive,
     delete_drive_calendar_events,
@@ -930,9 +933,9 @@ def process_drive_approval(
     }
     notifications.insert_one(activity_log)
 
-    # Notify the CDC member who owns the drive (so rejection reason is visible in inbox)
+    # Notify the CDC member who owns the drive (approve + reject)
     owner_email = drive.get("announcedBy") or drive.get("createdBy") or drive.get("cdcMember")
-    if approval_data.action == "reject" and owner_email:
+    if owner_email and approval_data.action in {"approve", "reject"}:
         company = drive.get("company") or "Drive"
         role = drive.get("role") or drive.get("jobRole") or ""
         context_label = {
@@ -940,20 +943,32 @@ def process_drive_approval(
             "close": "close request",
             "create": "drive submission",
         }.get(pending_action or "create", "drive submission")
-        notifications.insert_one({
-            "email": owner_email,
-            "title": f"Drive {context_label} rejected",
-            "message": (
+        if approval_data.action == "reject":
+            title = f"Drive {context_label} rejected"
+            message = (
                 f"Director rejected the {context_label} for {company}"
                 + (f" — {role}" if role else "")
                 + f". Reason: {approval_data.reason}"
-            ),
-            "type": "drive_rejection",
+            )
+            ntype = "drive_rejection"
+        else:
+            title = f"Drive {context_label} approved"
+            message = (
+                f"Director approved the {context_label} for {company}"
+                + (f" — {role}" if role else "")
+                + f". Status is now {new_status}."
+            )
+            ntype = "drive_approval"
+        notifications.insert_one({
+            "email": owner_email,
+            "title": title,
+            "message": message,
+            "type": ntype,
             "isRead": False,
             "createdAt": datetime.now(),
             "meta": {
                 "driveId": notification_id,
-                "rejectionReason": approval_data.reason,
+                "rejectionReason": approval_data.reason if approval_data.action == "reject" else None,
                 "rejectionContext": pending_action or "create",
                 "status": new_status,
             },
@@ -1591,6 +1606,7 @@ def update_notification(
         new_deadline = update_dict["applicationDeadline"]
     
     # Update in database
+    old_process = normalize_selection_process(existing.get("selectionProcess"))
     drives.update_one(
         {"_id": obj_id},
         {"$set": drive_update}
@@ -1598,6 +1614,57 @@ def update_notification(
     
     # Get updated drive
     updated_drive = drives.find_one({"_id": obj_id})
+
+    # Rematerialize applicant round progress when selection process changes (non-deferred updates)
+    new_process = normalize_selection_process(updated_drive.get("selectionProcess"))
+    if (
+        "selectionProcess" in drive_update
+        and new_process
+        and new_process != old_process
+        and str(updated_drive.get("status") or "").strip() != "Pending Approval"
+    ):
+        try:
+            rematerialized = 0
+            for app in applications.find({"driveId": str(obj_id)}):
+                old_progress = app.get("roundProgress") or []
+                by_name = {
+                    str(r.get("roundName") or r.get("name") or "").strip().lower(): r
+                    for r in old_progress
+                    if isinstance(r, dict)
+                }
+                rebuilt = []
+                for idx, round_name in enumerate(new_process):
+                    prev = by_name.get(str(round_name).strip().lower())
+                    if prev:
+                        rebuilt.append({
+                            **prev,
+                            "roundName": round_name,
+                            "order": idx,
+                        })
+                    else:
+                        rebuilt.append({
+                            "roundName": round_name,
+                            "order": idx,
+                            "status": "pending",
+                        })
+                current_round = app.get("currentRound")
+                if current_round and current_round not in new_process:
+                    # Prefer first pending/new round or last known matching index
+                    current_round = new_process[0]
+                applications.update_one(
+                    {"_id": app["_id"]},
+                    {
+                        "$set": {
+                            "roundProgress": rebuilt,
+                            "currentRound": current_round or (new_process[0] if new_process else None),
+                            "updatedAt": datetime.now(),
+                        }
+                    },
+                )
+                rematerialized += 1
+            print(f"[INFO] Rematerialized roundProgress for {rematerialized} apps on drive {notification_id}")
+        except Exception as e:
+            print(f"[WARNING] Failed to rematerialize rounds for drive {notification_id}: {e}")
 
     # Cumulative submission history whenever a request enters Pending Approval
     if str(updated_drive.get("status") or "").strip() == "Pending Approval":
@@ -2061,45 +2128,100 @@ def get_notification_applicants(
     if not drive:
         raise HTTPException(status_code=404, detail="Job notification not found")
     
-    # Build query - applications use driveId
-    query = {"driveId": str(obj_id)}
-    if status:
-        query["status"] = status
-    if search:
-        query["$or"] = [
-            {"studentName": {"$regex": search, "$options": "i"}},
-            {"rollNo": {"$regex": search, "$options": "i"}}
+    # Build query - applications may store driveId as string or ObjectId
+    query = {
+        "$or": [
+            {"driveId": str(obj_id)},
+            {"driveId": obj_id},
+            {"notificationId": str(obj_id)},
+            {"jobNotificationId": str(obj_id)},
         ]
+    }
+    if status:
+        query = {"$and": [query, {"status": status}]}
+    if search:
+        search_clause = {
+            "$or": [
+                {"studentName": {"$regex": search, "$options": "i"}},
+                {"rollNo": {"$regex": search, "$options": "i"}},
+                {"rollno": {"$regex": search, "$options": "i"}},
+                {"email": {"$regex": search, "$options": "i"}},
+            ]
+        }
+        query = {"$and": [query, search_clause]}
     
     # DEBUG: Log query details
     print(f"[DEBUG GET_APPLICANTS] Fetching applicants:")
     print(f"  - Notification ID: {notification_id}")
     print(f"  - Query: {query}")
     
-    # Get applicants - sort by appliedDate if exists, otherwise createdAt
-    try:
-        applicants_list = list(applications.find(query).sort("appliedDate", -1))
-    except:
-        # Fallback if appliedDate doesn't exist
-        applicants_list = list(applications.find(query).sort("appliedAt", -1))
+    # Get applicants - sort by appliedDate if exists, otherwise createdAt / appliedAt
+    applicants_list = []
+    for sort_key in ("appliedDate", "appliedAt", "createdAt", "updatedAt"):
+        try:
+            applicants_list = list(applications.find(query).sort(sort_key, -1))
+            break
+        except Exception:
+            continue
+    if not applicants_list:
+        applicants_list = list(applications.find(query))
     
     # DEBUG: Log results
     print(f"[DEBUG GET_APPLICANTS] Found {len(applicants_list)} applicants")
     if len(applicants_list) > 0:
-        print(f"[DEBUG GET_APPLICANTS] First applicant sample: {applicants_list[0]}")
+        print(f"[DEBUG GET_APPLICANTS] First applicant sample keys: {list(applicants_list[0].keys())}")
     
-    # Convert to response format
+    # Convert to response format and join external proof tracks (if any)
+    tracks_by_email = {}
+    tracks_by_app_id = {}
+    try:
+        for track in external_application_tracks.find({"driveId": str(obj_id)}):
+            email_key = str(track.get("email") or "").strip().lower()
+            if email_key:
+                tracks_by_email[email_key] = track
+            app_id = str(track.get("applicationId") or "").strip()
+            if app_id:
+                tracks_by_app_id[app_id] = track
+    except Exception as track_err:
+        print(f"[DEBUG GET_APPLICANTS] track join skipped: {track_err}")
+        tracks_by_email = {}
+        tracks_by_app_id = {}
+
+    serialized_applicants = []
     for app in applicants_list:
-        app["id"] = str(app["_id"])
-        del app["_id"]
+        app_id = str(app.get("_id"))
+        clean = {k: v for k, v in app.items() if k != "_id"}
+        clean["id"] = app_id
+        # Normalize common student fields for the CDS table
+        if not clean.get("studentName"):
+            clean["studentName"] = clean.get("name") or clean.get("fullName") or "Unknown"
+        if not clean.get("rollNo"):
+            clean["rollNo"] = clean.get("rollno") or clean.get("rollNumber") or ""
+        if not clean.get("currentRound"):
+            clean["currentRound"] = "Applied"
+
+        track = tracks_by_app_id.get(app_id) or tracks_by_email.get(str(clean.get("email") or "").strip().lower())
+        if track:
+            clean["externalTrackStatus"] = track.get("currentStatus") or clean.get("externalTrackStatus")
+            clean["applicationRefId"] = track.get("applicationRefId") or clean.get("applicationRefId")
+            clean["proofNote"] = track.get("proofNote") or clean.get("proofNote")
+            clean["hasProofImage"] = bool(
+                track.get("proofImagePath") or track.get("proofImageUrl") or clean.get("hasProofImage")
+            )
+            if track.get("proofImagePath") or track.get("proofImageUrl"):
+                clean["proofImageUrl"] = (
+                    f"/api/cdc/notifications/{notification_id}/external-proof/{str(track.get('_id'))}"
+                )
+            clean["externalTrackId"] = str(track.get("_id"))
+        serialized_applicants.append(clean)
     
-    return {
+    return jsonable_encoder({
         "success": True,
         "data": {
-            "applicants": applicants_list,
-            "total": len(applicants_list)
+            "applicants": serialized_applicants,
+            "total": len(serialized_applicants)
         }
-    }
+    })
 
 
 @router.get("/{notification_id}/stats", response_model=dict)
@@ -2375,6 +2497,38 @@ def get_external_funnel(notification_id: str, current_user: dict = Depends(requi
         return {"success": True, "data": funnel}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/{notification_id}/external-proof/{track_id}")
+def get_external_proof_image(
+    notification_id: str,
+    track_id: str,
+    current_user: dict = Depends(require_cdc_member),
+):
+    """Serve student-uploaded email confirmation screenshot for CDS/Director review."""
+    try:
+        drive_oid = ObjectId(notification_id)
+        track_oid = ObjectId(track_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid id format")
+
+    drive = drives.find_one({"_id": drive_oid})
+    if not drive:
+        raise HTTPException(status_code=404, detail="Drive not found")
+
+    track = external_application_tracks.find_one({"_id": track_oid, "driveId": str(drive_oid)})
+    if not track:
+        raise HTTPException(status_code=404, detail="Proof not found")
+
+    path = track.get("proofImagePath")
+    if not path or not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Proof image file missing")
+
+    return FileResponse(
+        path,
+        media_type=track.get("proofImageContentType") or "image/jpeg",
+        filename=track.get("proofFileName") or "external-proof.jpg",
+    )
 
 
 @router.post("/{notification_id}/external-import")

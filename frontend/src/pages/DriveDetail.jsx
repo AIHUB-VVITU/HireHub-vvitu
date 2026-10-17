@@ -22,6 +22,7 @@ import {
   Stack,
   Tabs,
   Tab,
+  Tooltip,
   useTheme
 } from '@mui/material';
 import {
@@ -444,16 +445,23 @@ const applyMutation = useMutation({
             Application Submitted - View Status
           </Button>
         ) : (
-          <Button
-            variant="contained"
-            size="large"
-            fullWidth
-            disabled={!eligibility.isEligible || drive.isExpired}
-            onClick={handleApply}
-            endIcon={<ArrowForward />}
+          <Tooltip
+            title={drive.isExpired ? 'Application deadline has passed. You can no longer apply to this drive.' : ''}
+            disableHoverListener={!drive.isExpired}
           >
-            {drive.isExpired ? 'Drive Expired' : 'Apply Now'}
-          </Button>
+            <span style={{ display: 'block', width: '100%' }}>
+              <Button
+                variant="contained"
+                size="large"
+                fullWidth
+                disabled={!eligibility.isEligible || drive.isExpired}
+                onClick={handleApply}
+                endIcon={<ArrowForward />}
+              >
+                {drive.isExpired ? 'Drive Expired' : 'Apply Now'}
+              </Button>
+            </span>
+          </Tooltip>
         )}
       </Paper>
 

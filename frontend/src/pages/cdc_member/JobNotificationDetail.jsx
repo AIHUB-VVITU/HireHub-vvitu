@@ -85,12 +85,18 @@ import {
   updateApplicantStatus,
   changeNotificationStatus
 } from '../../services/jobNotificationService';
+import { useAuth } from '../../context/AuthContext';
 import { pageBackgroundStyle, pageShellSx, elevatedSurfaceStyle } from '../../theme/designSystem';
 
 const JobNotificationDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const theme = useTheme();
+  const { user } = useAuth();
+  const jobsListPath = user?.role === 'cdc_director' ? '/director/drives' : '/cdc/jobs';
+  const editPath = user?.role === 'cdc_director'
+    ? `/director/edit-job-notification/${id}`
+    : `/cdc/edit-job-notification/${id}`;
   const [notification, setNotification] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -172,20 +178,44 @@ const JobNotificationDetail = () => {
         const applicantsData = responseData.applicants || [];
         
         // Transform backend data to match frontend structure
-        const transformedData = applicantsData.map(app => ({
-          id: app.id,
-          rollNo: app.rollNo,
-          name: app.studentName,
-          cgpa: app.cgpa || 0,
-          branch: app.branch || 'N/A',
-          email: app.email,
-          phone: app.phone || 'N/A',
-          status: app.status, // pending, shortlisted, selected, rejected
-          applied: true, // All records from /applicants are applied students
-          appliedDate: app.appliedDate,
-          currentRound: app.currentRound || 'Applied',
-          roundStatus: {} // Backend doesn't track detailed round status yet
-        }));
+        const transformedData = applicantsData.map(app => {
+          const progressList = Array.isArray(app.roundProgress) ? app.roundProgress : [];
+          const roundStatus = {};
+          progressList.forEach((item) => {
+            const name = item?.roundName || item?.round || item?.name;
+            if (!name) return;
+            const result = String(item?.result || item?.status || 'appeared').toLowerCase();
+            if (result.includes('clear') || result.includes('select') || result === 'passed') {
+              roundStatus[name] = 'cleared';
+            } else if (result.includes('fail') || result.includes('reject')) {
+              roundStatus[name] = 'rejected';
+            } else {
+              roundStatus[name] = 'in-progress';
+            }
+          });
+          if (app.currentRound && !roundStatus[app.currentRound]) {
+            roundStatus[app.currentRound] = 'in-progress';
+          }
+          return {
+            id: app.id,
+            rollNo: app.rollNo,
+            name: app.studentName,
+            cgpa: app.cgpa || 0,
+            branch: app.branch || 'N/A',
+            email: app.email,
+            phone: app.phone || 'N/A',
+            status: app.status,
+            applied: true,
+            appliedDate: app.appliedDate,
+            currentRound: app.currentRound || 'Applied',
+            roundProgress: app.roundProgress || [],
+            proofImageUrl: app.proofImageUrl,
+            proofNote: app.proofNote,
+            applicationRefId: app.applicationRefId,
+            externalTrackStatus: app.externalTrackStatus,
+            roundStatus,
+          };
+        });
         
         setEligibleStudents(transformedData);
         setApplicants(transformedData);
@@ -246,7 +276,7 @@ const JobNotificationDetail = () => {
             </Typography>
             <Button
               startIcon={<ArrowBackIcon />}
-              onClick={() => navigate('/cdc/jobs')}
+              onClick={() => navigate(jobsListPath)}
               sx={{ mt: 2 }}
             >
               Back to Notifications
@@ -515,7 +545,7 @@ const JobNotificationDetail = () => {
             <Button
               variant="outlined"
               startIcon={<ArrowBackIcon />}
-              onClick={() => navigate('/cdc/jobs')}
+              onClick={() => navigate(jobsListPath)}
               sx={{
                 color: '#fff',
                 borderColor: 'rgba(255, 255, 255, 0.3)',
@@ -530,7 +560,7 @@ const JobNotificationDetail = () => {
             <Button
               variant="outlined"
               startIcon={<EditIcon />}
-              onClick={() => navigate(`/cdc/edit-job-notification/${id}`)}
+              onClick={() => navigate(editPath)}
               sx={{
                 color: '#fff',
                 borderColor: 'rgba(255, 255, 255, 0.3)',
@@ -718,11 +748,15 @@ const JobNotificationDetail = () => {
                       SELECTION PROCESS
                     </Typography>
                     <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ mt: 0.5 }}>
-                      {(typeof notification.selectionProcess === 'string' 
-                        ? notification.selectionProcess.split('→') 
-                        : Array.isArray(notification.selectionProcess) 
-                        ? notification.selectionProcess 
-                        : []).map((round, index) => (
+                      {(() => {
+            const defaults = ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
+            const sp = notification.selectionProcess;
+            let rounds = [];
+            if (Array.isArray(sp)) rounds = sp.map((r) => (typeof r === 'string' ? r : (r?.round || r?.name || ''))).filter(Boolean);
+            else if (typeof sp === 'string' && sp.trim()) rounds = sp.split(/[,→>|]/).map((r) => r.trim()).filter(Boolean);
+            if (!rounds.length) rounds = defaults;
+            return rounds;
+          })().map((round, index) => (
                         <Chip key={index} label={typeof round === 'string' ? round.trim() : round} size="small" color="primary" />
                       ))}
                     </Stack>
@@ -843,11 +877,15 @@ const JobNotificationDetail = () => {
               Selection Process Stages
             </Typography>
             <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 1 }}>
-              {(typeof notification.selectionProcess === 'string' 
-                ? notification.selectionProcess.split('→') 
-                : Array.isArray(notification.selectionProcess) 
-                ? notification.selectionProcess 
-                : []).map((round, index) => (
+              {(() => {
+            const defaults = ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
+            const sp = notification.selectionProcess;
+            let rounds = [];
+            if (Array.isArray(sp)) rounds = sp.map((r) => (typeof r === 'string' ? r : (r?.round || r?.name || ''))).filter(Boolean);
+            else if (typeof sp === 'string' && sp.trim()) rounds = sp.split(/[,→>|]/).map((r) => r.trim()).filter(Boolean);
+            if (!rounds.length) rounds = defaults;
+            return rounds;
+          })().map((round, index) => (
                 <Chip 
                   key={index} 
                   label={typeof round === 'string' ? round.trim() : round} 
@@ -949,11 +987,15 @@ const JobNotificationDetail = () => {
           </Paper>
 
           {/* Students by Round Accordions */}
-          {(typeof notification.selectionProcess === 'string' 
-            ? notification.selectionProcess.split('→') 
-            : Array.isArray(notification.selectionProcess) 
-            ? notification.selectionProcess 
-            : []).map((roundName, roundIndex) => {
+          {(() => {
+            const defaults = ['Applied', 'Shortlisted', 'Interview', 'HR Interview', 'Selected'];
+            const sp = notification.selectionProcess;
+            let rounds = [];
+            if (Array.isArray(sp)) rounds = sp.map((r) => (typeof r === 'string' ? r : (r?.round || r?.name || ''))).filter(Boolean);
+            else if (typeof sp === 'string' && sp.trim()) rounds = sp.split(/[,→>|]/).map((r) => r.trim()).filter(Boolean);
+            if (!rounds.length) rounds = defaults;
+            return rounds;
+          })().map((roundName, roundIndex) => {
             const cleanRoundName = roundName.trim().replace(/^\d+\.\s*/, '');
             
             // Apply filters and search
@@ -975,12 +1017,22 @@ const JobNotificationDetail = () => {
               return sortOrder === 'asc' ? comparison : -comparison;
             });
 
-            const studentsInRound = filteredStudents.filter(s => 
-              s.roundStatus && s.roundStatus[cleanRoundName] && s.roundStatus[cleanRoundName] !== 'not-attempted'
-            );
-            const studentsCleared = studentsInRound.filter(s => s.roundStatus[cleanRoundName] === 'cleared');
-            const studentsInProgress = studentsInRound.filter(s => s.roundStatus[cleanRoundName] === 'in-progress');
-            const studentsRejected = studentsInRound.filter(s => s.roundStatus[cleanRoundName] === 'rejected');
+            const studentsInRound = filteredStudents.filter((s) => {
+              const current = String(s.currentRound || '').trim().toLowerCase();
+              const target = String(cleanRoundName || '').trim().toLowerCase();
+              if (current && target && current === target) return true;
+              const status = s.roundStatus?.[cleanRoundName];
+              return Boolean(status) && status !== 'not-attempted';
+            });
+            const studentsCleared = studentsInRound.filter((s) => {
+              const status = s.roundStatus?.[cleanRoundName];
+              return status === 'cleared' || status === true || status === 'selected';
+            });
+            const studentsInProgress = studentsInRound.filter((s) => {
+              const status = s.roundStatus?.[cleanRoundName];
+              return status === 'in-progress' || status === 'shortlisted' || status === true;
+            });
+            const studentsRejected = studentsInRound.filter((s) => s.roundStatus?.[cleanRoundName] === 'rejected');
 
             return (
               <Accordion key={roundIndex} defaultExpanded={roundIndex === 0}>

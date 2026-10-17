@@ -231,13 +231,6 @@ const ApplicationsList = ({
     setPage(1);
   };
 
-  const baseRounds = [
-    'Online Test / Round 1',
-    'Technical Round',
-    'Interview',
-    'Final Selection'
-  ];
-
   if (sorted.length === 0) {
     return <EmptyState title="No Applications Found" />;
   }
@@ -261,13 +254,40 @@ const ApplicationsList = ({
     return status || 'Unknown';
   };
 
-  // Get real rounds from backend data or fall back to defaults
-  const getRoundsForDrive = (driveId) => {
-    const roundData = roundsDataByDrive[driveId];
-    if (roundData?.rounds) {
-      return roundData.rounds.map((r) => r.roundName);
+  const normalizeSelectionProcessRounds = (selectionProcess) => {
+    if (!selectionProcess) return [];
+    if (Array.isArray(selectionProcess)) {
+      return selectionProcess
+        .map((item, index) => {
+          if (typeof item === 'string') return item.trim();
+          if (item && typeof item === 'object') {
+            return String(item.round || item.name || item.title || item.roundName || `Round ${index + 1}`).trim();
+          }
+          return '';
+        })
+        .filter(Boolean);
     }
-    return baseRounds;
+    if (typeof selectionProcess === 'string') {
+      return selectionProcess
+        .split(/\s*(?:→|->)\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    return [];
+  };
+
+  // Prefer application.selectionProcess, then fetched rounds data; never invent fake rounds
+  const getRoundsForDrive = (app) => {
+    const fromApp = normalizeSelectionProcessRounds(
+      app?.selectionProcess || app?.drive?.selectionProcess || app?.driveSelectionProcess
+    );
+    if (fromApp.length > 0) return fromApp;
+
+    const roundData = roundsDataByDrive[app?.driveId];
+    if (roundData?.rounds?.length) {
+      return roundData.rounds.map((r) => r.roundName).filter(Boolean);
+    }
+    return [];
   };
 
   // Get real round-wise candidates from backend data or return empty
@@ -812,7 +832,18 @@ const ApplicationsList = ({
                     </Typography>
                     <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.95rem', color: 'primary.main' }}>{companyName}</Typography>
                     {String(app.applyMode || '').toLowerCase() === 'external' && (
-                      <Chip size="small" label="External" color="warning" variant="outlined" sx={{ height: 20 }} />
+                      <Chip
+                        size="small"
+                        label="External"
+                        sx={{
+                          height: 20,
+                          bgcolor: '#F5C542',
+                          color: '#111111',
+                          fontWeight: 700,
+                          border: 'none',
+                          '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 }
+                        }}
+                      />
                     )}
                     {app.externalTrackStatus && (
                       <Chip
@@ -1054,8 +1085,12 @@ const ApplicationsList = ({
                         <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
                           <CircularProgress size={32} />
                         </Box>
+                      ) : getRoundsForDrive(app).length === 0 ? (
+                        <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
+                          Rounds not available
+                        </Typography>
                       ) : (
-                        getRoundsForDrive(app.driveId).map((round, index) => {
+                        getRoundsForDrive(app).map((round, index) => {
                           const roundMeta = getRoundMeta(app, index);
                           const listed = Boolean(roundMeta?.currentStudent?.isListed);
                           const reachedByOverallStatus = Boolean(roundMeta?.currentStudent?.reachedByOverallStatus);
@@ -1104,9 +1139,11 @@ const ApplicationsList = ({
                   <Paper variant="outlined" sx={{ borderRadius: 1.5, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ p: 1.2, borderBottom: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 700, mr: 1 }}>
-                        {loadingRoundsByDrive[app.driveId] 
+                        {loadingRoundsByDrive[app.driveId]
                           ? 'Loading round details...'
-                          : `Step ${selectedRound + 1}: ${getRoundsForDrive(app.driveId)[selectedRound] || ''}`
+                          : getRoundsForDrive(app).length === 0
+                            ? 'Rounds not available'
+                            : `Step ${selectedRound + 1}: ${getRoundsForDrive(app)[selectedRound] || ''}`
                         }
                       </Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>

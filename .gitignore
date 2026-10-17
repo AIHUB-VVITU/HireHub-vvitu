@@ -153,6 +153,7 @@ temp/
 # Uploaded files (keep structure, ignore content)
 media/uploads/*
 !media/uploads/.gitkeep
+uploads/
 staticfiles/
 static/collected/
 

@@ -243,7 +243,9 @@ const ActiveDrives = () => {
       showExpired: false,
       applicationStatus: 'all',
       sortBy: 'deadline',
-      datePosted: 'all'
+      datePosted: 'all',
+      dateFrom: null,
+      dateTo: null,
     });
   };
 

@@ -171,6 +171,8 @@ def confirm_external_application(
     choice: str,
     application_ref_id: Optional[str] = None,
     proof_note: Optional[str] = None,
+    proof_image: Optional[str] = None,
+    proof_file_name: Optional[str] = None,
 ) -> dict:
     drive = resolve_drive(drive_id)
     if not is_external_drive(drive):
@@ -213,7 +215,14 @@ def confirm_external_application(
         return serialize_track(external_application_tracks.find_one({"_id": track["_id"]}), drive)
 
     # choice == applied
-    proposed = "PROOF_SUBMITTED" if (application_ref_id or proof_note) else "SELF_REPORTED_APPLIED"
+    requires_proof = bool(drive.get("requiresProof"))
+    proof_image_clean = (proof_image or "").strip()
+    if requires_proof and not proof_image_clean:
+        raise ValueError("Email confirmation screenshot is required for this external drive")
+
+    saved_proof = _save_external_proof_image(drive_db_id, email, proof_image_clean, proof_file_name) if proof_image_clean else None
+    has_proof = bool(saved_proof) or bool(application_ref_id) or bool(proof_note)
+    proposed = "PROOF_SUBMITTED" if has_proof else "SELF_REPORTED_APPLIED"
     application_id = track.get("applicationId")
     if not application_id:
         application_id = _ensure_external_application(drive, email, proposed)
@@ -229,12 +238,21 @@ def confirm_external_application(
         set_fields["applicationRefId"] = application_ref_id.strip()
     if proof_note:
         set_fields["proofNote"] = proof_note.strip()
+    if saved_proof:
+        set_fields["proofImagePath"] = saved_proof["path"]
+        set_fields["proofImageContentType"] = saved_proof["contentType"]
+        set_fields["proofFileName"] = saved_proof["fileName"]
+        set_fields["proofImageUrl"] = f"/api/cdc/notifications/{drive_db_id}/external-proof/{str(track['_id'])}"
 
     external_application_tracks.update_one({"_id": track["_id"]}, {"$set": set_fields})
     append_signal(
         track["_id"],
         "PROOF_UPLOAD" if proposed == "PROOF_SUBMITTED" else "STUDENT_MODAL",
-        {"choice": "applied", "applicationRefId": application_ref_id},
+        {
+            "choice": "applied",
+            "applicationRefId": application_ref_id,
+            "hasProofImage": bool(saved_proof),
+        },
         0.75 if proposed == "PROOF_SUBMITTED" else 0.40,
     )
 
@@ -258,7 +276,86 @@ def confirm_external_application(
     except Exception:
         pass
 
+    # Mirror proof fields onto application for CDS list convenience
+    if application_id and saved_proof:
+        try:
+            applications.update_one(
+                {"_id": ObjectId(application_id)},
+                {
+                    "$set": {
+                        "externalTrackStatus": proposed,
+                        "proofNote": (proof_note or "").strip() or None,
+                        "applicationRefId": (application_ref_id or "").strip() or None,
+                        "proofImageUrl": set_fields.get("proofImageUrl"),
+                        "hasProofImage": True,
+                        "updatedAt": _now(),
+                    }
+                },
+            )
+        except Exception:
+            pass
+    elif application_id:
+        try:
+            applications.update_one(
+                {"_id": ObjectId(application_id)},
+                {"$set": {"externalTrackStatus": proposed, "updatedAt": _now()}},
+            )
+        except Exception:
+            pass
+
     return serialize_track(external_application_tracks.find_one({"_id": track["_id"]}), drive)
+
+
+def _save_external_proof_image(
+    drive_id: str,
+    email: str,
+    proof_image: str,
+    proof_file_name: Optional[str] = None,
+) -> Optional[dict]:
+    """Persist a data-URL image from student email-confirmation screenshot."""
+    import base64
+    import os
+    import re
+
+    raw = (proof_image or "").strip()
+    if not raw:
+        return None
+
+    match = re.match(r"^data:(image/(?:png|jpeg|jpg|webp|gif));base64,(.+)$", raw, re.IGNORECASE | re.DOTALL)
+    if not match:
+        raise ValueError("proofImage must be an image data URL (PNG/JPG/WEBP/GIF)")
+
+    content_type = match.group(1).lower().replace("image/jpg", "image/jpeg")
+    try:
+        binary = base64.b64decode(match.group(2), validate=False)
+    except Exception as exc:
+        raise ValueError("Invalid proof image encoding") from exc
+
+    if not binary:
+        raise ValueError("Empty proof image")
+    if len(binary) > 4 * 1024 * 1024:
+        raise ValueError("Proof image must be under 4 MB")
+
+    ext = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/webp": "webp",
+        "image/gif": "gif",
+    }.get(content_type, "png")
+
+    upload_dir = os.path.join("uploads", "external_proofs", str(drive_id))
+    os.makedirs(upload_dir, exist_ok=True)
+    safe_email = re.sub(r"[^a-zA-Z0-9._-]+", "_", email)[:80]
+    stored_name = f"{safe_email}_{int(_now().timestamp())}.{ext}"
+    path = os.path.join(upload_dir, stored_name)
+    with open(path, "wb") as handle:
+        handle.write(binary)
+
+    return {
+        "path": path,
+        "contentType": content_type,
+        "fileName": (proof_file_name or f"external-proof.{ext}")[:180],
+    }
 
 
 def _ensure_external_application(drive: dict, email: str, external_status: str) -> str:
@@ -326,6 +423,9 @@ def serialize_track(track: dict, drive: Optional[dict] = None) -> dict:
         "selfReportedChoice": track.get("selfReportedChoice"),
         "applicationRefId": track.get("applicationRefId"),
         "proofNote": track.get("proofNote"),
+        "proofImageUrl": track.get("proofImageUrl"),
+        "hasProofImage": bool(track.get("proofImagePath") or track.get("proofImageUrl")),
+        "proofFileName": track.get("proofFileName"),
         "applicationId": track.get("applicationId"),
         "companyConfirmedAt": track.get("companyConfirmedAt"),
         "lastSignalSource": track.get("lastSignalSource"),

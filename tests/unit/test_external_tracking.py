@@ -132,20 +132,30 @@ def test_confirm_applied_creates_application_self_reported(ext_db):
     assert len(ext_db["notifications"].docs) >= 1
 
 
-def test_confirm_with_ref_id_is_proof_submitted(ext_db):
+def test_confirm_with_email_proof_is_proof_submitted(ext_db):
     et = ext_db["et"]
     drive = _seed_external_drive(ext_db, requiresProof=True)
     _seed_student(ext_db)
     drive_id = str(drive["_id"])
     email = "student.ext@vvit.net"
+    proof_image = (
+        "data:image/png;base64,"
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
 
     et.log_external_redirect(drive_id, email)
     track = et.confirm_external_application(
-        drive_id, email, choice="applied", application_ref_id="APP-999"
+        drive_id,
+        email,
+        choice="applied",
+        application_ref_id="APP-999",
+        proof_image=proof_image,
+        proof_file_name="confirmation.png",
     )
 
     assert track["currentStatus"] == "PROOF_SUBMITTED"
     assert track["applicationRefId"] == "APP-999"
+    assert track.get("hasProofImage") is True
 
 
 def test_confirm_not_yet_stays_clicked(ext_db):

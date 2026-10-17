@@ -408,6 +408,7 @@ const CreateJobNotification = () => {
 
   // Placement team members for CDC member selection
   const { user } = useAuth();
+  const jobsListPath = user?.role === 'cdc_director' ? '/director/drives' : '/cdc/jobs';
   const { data: placementMembersData, isLoading: placementMembersLoading } = useQuery({
     queryKey: ['placement-team-members'],
     queryFn: getPlacementTeamMembers,
@@ -1045,7 +1046,7 @@ const CreateJobNotification = () => {
 
         } catch (error) {
           toast.error(`Failed to load notification: ${error.message}`);
-          navigate('/cdc/jobs');
+          navigate(jobsListPath);
         } finally {
           setIsLoadingNotification(false);
         }
@@ -1341,7 +1342,7 @@ const CreateJobNotification = () => {
       
       // Navigate to view page after a delay
       setTimeout(() => {
-        navigate('/cdc/jobs');
+        navigate(jobsListPath);
       }, 1500);
     } catch (error) {
       toast.error(`Failed to ${isEditMode ? 'update' : 'create'} notification: ${error.message}`, {
@@ -1445,7 +1446,7 @@ const CreateJobNotification = () => {
       
       // Navigate to view page after a delay
       setTimeout(() => {
-        navigate('/cdc/jobs');
+        navigate(jobsListPath);
       }, 1500);
     } catch (error) {
       toast.error(`Failed to submit for approval: ${error.message}`, {
@@ -1873,7 +1874,7 @@ const CreateJobNotification = () => {
                         onChange={(e) => handleInputChange('requiresProof', e.target.checked)}
                       />
                     }
-                    label="Require application Ref ID / proof when student confirms"
+                    label="Require email confirmation screenshot when student confirms"
                   />
                 </>
               )}
