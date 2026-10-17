@@ -2854,17 +2854,9 @@ const ApplicationDetail = () => {
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
                     Need Immediate Help?
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontSize: '0.875rem' }}>
-                    Visit the placement office during working hours or use the emergency contact:
+                  <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.875rem' }}>
+                    Contact your placement cell via HireHub notifications.
                   </Typography>
-                  <Button 
-                    variant="contained" 
-                    fullWidth
-                    startIcon={<Phone />}
-                    href="tel:+911234567890"
-                  >
-                    Call Emergency: +91 12345 67890
-                  </Button>
                 </Box>
               </Stack>
             </Paper>

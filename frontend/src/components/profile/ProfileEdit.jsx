@@ -85,6 +85,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading, completionMode
       firstName: '',
       lastName: '',
       phone: '',
+      gender: '',
       counselorId: '',
       branch: '',
       section: '',
@@ -161,6 +162,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading, completionMode
         firstName: profile.firstName || '',
         lastName: profile.lastName || '',
         phone: profile.phone || '',
+        gender: profile.gender || profile.sex || '',
         counselorId: profile?.counselorDetails?.id || profile?.counselorId || '',
         branch: derivedBranch,
         section: profile?.section || '',
@@ -225,6 +227,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading, completionMode
   const branches = ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'];
   const sections = ['A', 'B', 'C', 'D', 'Other'];
   const streams = ['Science', 'Commerce', 'Arts', 'Vocational', 'Other'];
+  const genderOptions = ['Male', 'Female', 'Other'];
 
   const [collegeOptions, setCollegeOptions] = useState([]);
   const [collegeLoading, setCollegeLoading] = useState(false);
@@ -677,7 +680,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading, completionMode
             2. Contact & academics to complete
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-            Section, CGPA, and backlogs are not in your email — fill these here.
+            Gender, section, CGPA, and backlogs are not in your email — fill these here.
           </Typography>
 
           <Grid container spacing={2}>
@@ -716,6 +719,33 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading, completionMode
                 </Grid>
               </>
             )}
+
+            <Grid size={6}>
+              <Controller
+                name="gender"
+                control={control}
+                defaultValue=""
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    fullWidth
+                    select
+                    required
+                    label="Gender"
+                    error={!!errors.gender}
+                    helperText={
+                      errors.gender?.message ||
+                      'Required for drive eligibility matching'
+                    }
+                  >
+                    <MenuItem value=""><em>Select gender</em></MenuItem>
+                    {genderOptions.map((option) => (
+                      <MenuItem key={option} value={option}>{option}</MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
+            </Grid>
 
             <Grid size={6}>
               <Controller

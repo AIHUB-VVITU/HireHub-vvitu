@@ -71,6 +71,12 @@ export const profileUpdateSchema = z.object({
   firstName: z.string().optional(),
   lastName: z.string().optional(),
   phone: z.string().optional(),
+  gender: z
+    .string({ required_error: 'Gender is required' })
+    .min(1, 'Gender is required')
+    .refine((value) => ['Male', 'Female', 'Other'].includes(value), {
+      message: 'Select Male, Female, or Other',
+    }),
   counselorId: z.string().optional(),
 
   branch: z.string().optional(),

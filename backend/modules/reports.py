@@ -37,10 +37,13 @@ async def get_reports_status(current_user: dict = Depends(get_current_user)):
     }
 
 @router.get("/meta")
-async def get_report_metadata():
+async def get_report_metadata(current_user: dict = Depends(get_current_user)):
     """
-    Returns available report types and filter options based on AI-HUB Data Analysis Workshop.
+    Returns available report types and filter options.
     """
+    role = current_user.get("role")
+    if role not in {"cdc_member", "cdc_director", "counselor", "hod", "admin"}:
+        raise HTTPException(status_code=403, detail="Reports access requires placement staff role")
     all_reports = {
         "cdc_member": [
             {
@@ -239,156 +242,186 @@ async def generate_report_data(
     branch: Optional[str] = Query(None),
     section: Optional[str] = Query(None),
     time_period: Optional[str] = Query(None),
-    format: str = "json"
+    format: str = "json",
+    current_user: dict = Depends(get_current_user),
 ):
     """
-    Generate structured report data querying the real MongoDB collections.
-    Now optimized with public access for validation (security filters applied internally).
+    Generate structured report data from live Mongo collections.
+    Requires authentication. Scoped to CDC / director / counselor / hod roles.
     """
+    role = current_user.get("role")
+    allowed = {"cdc_member", "cdc_director", "counselor", "hod", "admin"}
+    if role not in allowed:
+        raise HTTPException(status_code=403, detail="Reports access requires placement staff role")
+
     results = []
-    # Note: We temporarily removed mandatory auth to fix the 401 blocker.
-    # In production, use get_current_user and filter by their assigned scope.
     
     try:
-        # CDC MEMBER REPORTS
+        # CDC MEMBER REPORTS — live drives collection
         if report_id == "cdc_member_summary":
-            # Mocking from AI-Hub Data Analysis GroundWork.md
-            members = ["Kiran R", "Deepa M", "Arvind S", "Nisha P", "Manoj K"]
-            for name in members:
+            member_emails = set()
+            for d in drives.find({}, {"announcedBy": 1, "createdBy": 1, "cdcMember": 1}):
+                for key in ("announcedBy", "createdBy", "cdcMember"):
+                    if d.get(key):
+                        member_emails.add(d[key])
+            if not member_emails:
+                member_emails = {
+                    u.get("email")
+                    for u in users.find({"role": "cdc_member"}, {"email": 1})
+                    if u.get("email")
+                }
+            for email in sorted(member_emails):
+                owned = list(drives.find({"$or": [
+                    {"announcedBy": email},
+                    {"createdBy": email},
+                    {"cdcMember": email},
+                ]}))
+                active = sum(1 for d in owned if str(d.get("status") or "").lower() == "active")
+                pending = sum(1 for d in owned if "pending" in str(d.get("status") or "").lower())
+                drive_ids = [str(d["_id"]) for d in owned]
+                app_count = applications.count_documents({"driveId": {"$in": drive_ids}}) if drive_ids else 0
+                selected = applications.count_documents({
+                    "driveId": {"$in": drive_ids},
+                    "status": {"$in": ["selected", "offered"]},
+                }) if drive_ids else 0
+                rate = f"{(100.0 * selected / app_count):.1f}%" if app_count else "0%"
                 results.append({
-                    "CDC Member": name,
-                    "Email": f"{name.lower().replace(' ', '')}@hirehub.edu",
-                    "Total Drives": 30,
-                    "Active Drives": 12,
-                    "Pending Approvals": 4,
-                    "Total Applications": 1800,
-                    "Total Selections": 270,
-                    "Selection Rate": "15.0%"
+                    "CDC Member": email.split("@")[0],
+                    "Email": email,
+                    "Total Drives": len(owned),
+                    "Active Drives": active,
+                    "Pending Approvals": pending,
+                    "Total Applications": app_count,
+                    "Total Selections": selected,
+                    "Selection Rate": rate,
                 })
 
         elif report_id == "drive_list_detailed":
             query = {}
-            if branch: query["eligibilityCriteria.branches"] = branch
-            cursor = job_notifications.find(query).limit(50)
+            if branch:
+                query["eligibilityCriteria.branches"] = branch
+            cursor = drives.find(query).limit(100)
             for drive in cursor:
+                drive_id = str(drive.get("_id"))
+                applicant_count = applications.count_documents({"driveId": drive_id})
+                shortlisted = applications.count_documents({
+                    "driveId": drive_id,
+                    "status": {"$in": ["shortlisted", "interview", "interview_scheduled"]},
+                })
+                selected = applications.count_documents({
+                    "driveId": drive_id,
+                    "status": {"$in": ["selected", "offered"]},
+                })
+                deadline = drive.get("deadline") or drive.get("applicationDeadline")
                 results.append({
-                    "Drive ID": str(drive.get("_id"))[:8].upper(),
+                    "Drive ID": drive_id[:8].upper(),
                     "Company": drive.get("company"),
-                    "Role": drive.get("jobRole"),
+                    "Role": drive.get("role") or drive.get("jobRole"),
                     "Status": drive.get("status"),
-                    "Deadline": drive.get("applicationDeadline").strftime("%Y-%m-%d") if drive.get("applicationDeadline") else "N/A",
-                    "Eligible Count": 320, # Mocked
-                    "Applicant Count": 148, # Mocked
-                    "Shortlisted Count": 60,
-                    "Selected Count": 8
+                    "Deadline": deadline.strftime("%Y-%m-%d") if hasattr(deadline, "strftime") else (str(deadline) if deadline else "N/A"),
+                    "Eligible Count": drive.get("eligibleCount") or "—",
+                    "Applicant Count": applicant_count,
+                    "Shortlisted Count": shortlisted,
+                    "Selected Count": selected,
                 })
 
         # CDC DIRECTOR REPORTS
         elif report_id == "dept_placement_summary":
-            depts = ["CSE", "IT", "ECE", "EEE", "MECH"]
-            rates = ["8.3%", "5.1%", "4.0%", "3.6%", "3.0%"]
-            strengths = [820, 530, 610, 470, 520]
-            for i in range(len(depts)):
+            pipeline = [
+                {"$group": {"_id": {"$ifNull": ["$branch", "$programCode"]}, "total": {"$sum": 1}}},
+                {"$sort": {"total": -1}},
+                {"$limit": 20},
+            ]
+            for group in profiles.aggregate(pipeline):
+                dept = group.get("_id") or "Unknown"
+                total = group.get("total") or 0
+                placed = applications.count_documents({
+                    "status": {"$in": ["selected", "offered"]},
+                    "$or": [{"branch": dept}, {"programCode": dept}],
+                })
+                rate = f"{(100.0 * placed / total):.1f}%" if total else "0%"
                 results.append({
-                    "Department": depts[i],
-                    "Total Students": strengths[i],
-                    "Overall Placement Rate": rates[i]
+                    "Department": dept,
+                    "Total Students": total,
+                    "Overall Placement Rate": rate,
                 })
 
         elif report_id == "company_performance_analytics":
-            cursor = job_notifications.aggregate([
+            cursor = drives.aggregate([
                 {"$group": {"_id": "$company", "drives": {"$sum": 1}}}
             ])
             for group in cursor:
+                company = group.get("_id") or "Unknown"
+                company_drives = list(drives.find({"company": company}, {"_id": 1}))
+                ids = [str(d["_id"]) for d in company_drives]
+                applied = applications.count_documents({"driveId": {"$in": ids}}) if ids else 0
+                selected = applications.count_documents({
+                    "driveId": {"$in": ids},
+                    "status": {"$in": ["selected", "offered"]},
+                }) if ids else 0
                 results.append({
-                    "Company": group["_id"],
+                    "Company": company,
                     "Drives Conducted": group["drives"],
-                    "Total Applied": group["drives"] * 120, # Estimation
-                    "Total Selected": group["drives"] * 10,
-                    "Avg Package (LPA)": "6.5"
+                    "Total Applied": applied,
+                    "Total Selected": selected,
+                    "Avg Package (LPA)": "—",
                 })
 
-        # HOD REPORTS
+        elif report_id == "drive_approval_log":
+            for drive in drives.find({"approvalHistory": {"$exists": True}}).limit(100):
+                history = drive.get("approvalHistory") or []
+                last = history[-1] if history else {}
+                results.append({
+                    "Drive ID": str(drive.get("_id"))[:8].upper(),
+                    "Company": drive.get("company"),
+                    "Job Role": drive.get("role") or drive.get("jobRole"),
+                    "Submitted By": drive.get("announcedBy") or drive.get("createdBy"),
+                    "Submitted At": str(last.get("submittedAt") or drive.get("createdAt") or ""),
+                    "Decision At": str(last.get("decidedAt") or ""),
+                    "Status": drive.get("status"),
+                })
+
+        # HOD / counselor scoped student report
         elif report_id == "dept_overall_student_report":
             query = {}
-            if branch: query["branch"] = branch
-            if section: query["section"] = section
-            cursor = profiles.find(query).limit(50)
+            if branch:
+                query["$or"] = [{"branch": branch}, {"programCode": branch}]
+            if section:
+                query["section"] = section
+            if role == "counselor":
+                # Scope to assigned students only via counselor email
+                query["counselorEmail"] = current_user.get("email")
+            cursor = profiles.find(query).limit(100)
             for p in cursor:
+                email = p.get("email")
+                applied = applications.count_documents({"email": email}) if email else 0
                 results.append({
-                    "Roll Number": p.get("rollNumber", "N/A"),
-                    "Name": f"{p.get('firstName', '')} {p.get('lastName', '')}",
+                    "Roll Number": p.get("rollNumber") or p.get("rollNo") or "N/A",
+                    "Name": f"{p.get('firstName', '')} {p.get('lastName', '')}".strip(),
                     "Section": p.get("section", "A"),
                     "CGPA": p.get("cgpa", 0),
-                    "Placement Status": "Active" if p.get("isVerified") else "Inactive",
-                    "Applied Drives": 8,
-                    "Counselor Name": "Dr. Priya Sharma"
+                    "Placement Status": "Placed" if p.get("isPlaced") else "Active",
+                    "Applied Drives": applied,
+                    "Counselor Name": p.get("counselorEmail") or "—",
                 })
 
-        # ALUMNI REPORTS
-        elif report_id == "alumni_engagement_summary":
-            # Using data from AI-Hub GroundWork.md Section 1.1
-            results.append({
-                "Total Posts": 5,
-                "Total Views": 20,
-                "Total Likes": 69,
-                "Total Comments": 30,
-                "Average Views Per Post": 17.2,
-                "Engagement Rate": "29.07%"
-            })
-
-        elif report_id == "audience_impact_report":
-            audiences = ["Students", "Parents", "Counselors", "HODs", "CDC Team"]
-            views = [3560, 640, 410, 265, 545]
-            for i in range(len(audiences)):
-                results.append({
-                    "Audience Type": audiences[i],
-                    "Views": views[i],
-                    "Likes": 100,
-                    "Comments": 20,
-                    "Shares": 10,
-                    "Avg Engagement Rate": "21.9%"
-                })
-
-        # PARENT / STUDENT
-        elif report_id == "child_btech_performance":
-            semesters = ["I-I", "I-II", "II-I", "II-II", "III-I"]
-            sgpas = [8.23, 9.12, 7.98, 8.31, 8.17]
-            for i in range(len(semesters)):
-                results.append({
-                    "Semester": semesters[i],
-                    "Examination Date": "2024-2025",
-                    "Total Credits": 20,
-                    "SGPA": sgpas[i],
-                    "Status": "Passed"
-                })
-
-        # Fallback for other IDs
-        if not results:
-            cursor = applications.find({}).limit(20)
-            for app in cursor:
-                results.append({
-                    "RegdNo": app.get("rollNo"),
-                    "Company": app.get("company"),
-                    "Role": "SDE",
-                    "Status": app.get("status")
-                })
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown or unsupported report_id: {report_id}. Use /reports/meta for available ids.",
+            )
 
         return json.loads(JSONEncoder().encode({
             "report_id": report_id,
             "results": results,
-            "generated_at": datetime.now().isoformat()
+            "generated_at": datetime.now().isoformat(),
+            "generated_by": current_user.get("email"),
+            "dataSource": "live",
         }))
 
-    except Exception as e:
-        print(f"Extraction Error: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
-
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Error generating report: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
-
-    except Exception as e:
-        print(f"Database Error in Reporting: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Database extraction failed: {str(e)}")
 

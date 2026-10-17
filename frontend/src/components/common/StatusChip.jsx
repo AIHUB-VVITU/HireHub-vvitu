@@ -27,18 +27,18 @@ const STATUS_CONFIG = {
     description: 'Waiting for review'
   },
   under_review: {
-    label: 'Applied',
-    color: '#2196f3',
-    bgColor: '#e3f2fd',
-    icon: CheckIcon,
-    description: 'Application submitted (legacy under_review mapped to applied)'
+    label: 'Under review',
+    color: '#7b1fa2',
+    bgColor: '#f3e5f5',
+    icon: ReviewIcon,
+    description: 'Your application is being reviewed by the placement team'
   },
   review: {
-    label: 'Applied',
-    color: '#2196f3',
-    bgColor: '#e3f2fd',
-    icon: CheckIcon,
-    description: 'Application submitted'
+    label: 'Under review',
+    color: '#7b1fa2',
+    bgColor: '#f3e5f5',
+    icon: ReviewIcon,
+    description: 'Your application is being reviewed by the placement team'
   },
   shortlisted: {
     label: 'Shortlisted',
@@ -69,7 +69,7 @@ const STATUS_CONFIG = {
     description: 'Congratulations! You\'re selected'
   },
   rejected: {
-    label: 'Rejected',
+    label: 'Not selected',
     color: '#f44336',
     bgColor: '#ffebee',
     icon: CancelIcon,

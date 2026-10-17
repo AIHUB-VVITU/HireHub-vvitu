@@ -48,6 +48,10 @@ def serialize_application(app, drive=None):
         "appliedAt": app.get("appliedAt") or app.get("appliedDate"),
 
         "nextStep": app.get("nextStep"),
+        "currentRound": app.get("currentRound") or app.get("nextStep"),
+        "roundProgress": app.get("roundProgress") or [],
+        "remarks": app.get("remarks") or app.get("feedback"),
+        "statusUpdatedAt": app.get("statusUpdatedAt") or app.get("updatedAt"),
         "feedback": app.get("feedback"),  # NEW - feedback from admin
         "isSample": False,
         "applyMode": app.get("applyMode") or ("external" if (drive or {}).get("applyType") == "EXTERNAL" else "internal"),

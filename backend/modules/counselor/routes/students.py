@@ -593,8 +593,9 @@ async def get_student_round_results_for_counselor(
 
     all_apps = list(applications.find({"driveId": drive_id}))
     selection_process = drive.get("selectionProcess", [])
-    if not selection_process:
-        selection_process = ["Online Test", "Technical Interview", "HR Interview"]
+    if not isinstance(selection_process, list):
+        selection_process = []
+    # Do not invent fake rounds when drive has none configured
 
     current_student_app = next(
         (

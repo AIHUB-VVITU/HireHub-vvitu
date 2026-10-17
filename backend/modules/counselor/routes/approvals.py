@@ -142,6 +142,49 @@ def _counselor_filter(counselor: dict):
     }
 
 
+def _counselor_owns_student(counselor: dict, student: dict, profile: Optional[dict] = None) -> bool:
+    """True when the student is assigned to this counselor (users or profiles mapping)."""
+    if not counselor or not student:
+        return False
+    counselor_id = str(counselor.get("_id") or "")
+    counselor_email = (counselor.get("email") or "").strip().lower()
+    profile = profile if isinstance(profile, dict) else {}
+
+    candidates = [
+        str(student.get("counselorId") or ""),
+        str(profile.get("counselorId") or ""),
+        str((student.get("counselorDetails") or {}).get("id") or ""),
+        str((profile.get("counselorDetails") or {}).get("id") or ""),
+    ]
+    emails = [
+        (student.get("counselorEmail") or "").strip().lower(),
+        (profile.get("counselorEmail") or "").strip().lower(),
+        str((student.get("counselorDetails") or {}).get("email") or "").strip().lower(),
+        str((profile.get("counselorDetails") or {}).get("email") or "").strip().lower(),
+    ]
+    if counselor_id and counselor_id in candidates:
+        return True
+    if counselor_email and counselor_email in emails:
+        return True
+    assigned = counselor.get("assignedStudents") or []
+    student_email = (student.get("email") or "").strip().lower()
+    if student_email and any(str(e).strip().lower() == student_email for e in assigned):
+        return True
+    return False
+
+
+def _assert_counselor_owns_student(current_user: dict, student: dict):
+    counselor = _resolve_current_counselor(current_user)
+    if not counselor:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Counselor record not found")
+    profile = profiles.find_one({"email": student.get("email")}) or {}
+    if not _counselor_owns_student(counselor, student, profile):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only act on students assigned to you",
+        )
+
+
 @router.get("/personal_data", response_model=List[PersonalDataApprovalItem])
 async def list_pending_personal_data_approvals(current_user: dict = Depends(require_counselor)):
     """List students awaiting personal data verification.
@@ -218,6 +261,8 @@ async def handle_personal_data_approval(payload: ApprovalActionRequest, current_
     student = users.find_one({"email": student_email, "role": "student"})
     if not student:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+
+    _assert_counselor_owns_student(current_user, student)
 
     now = datetime.utcnow()
 
@@ -325,6 +370,8 @@ async def handle_login_approval(payload: ApprovalActionRequest, current_user: di
     student = users.find_one({"email": student_email, "role": "student"})
     if not student:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
+
+    _assert_counselor_owns_student(current_user, student)
 
     now = datetime.utcnow()
 

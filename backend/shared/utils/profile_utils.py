@@ -5,10 +5,11 @@ from typing import Dict, Any, List
 
 FIELD_DEFINITIONS = [
     # Personal Info (20%)
-    {"key": "firstName", "label": "First name", "section": "personal", "weight": 5, "source": "user"},
-    {"key": "lastName", "label": "Last name", "section": "personal", "weight": 5, "source": "user"},
-    {"key": "phone", "label": "Phone number", "section": "personal", "weight": 5, "source": "user"},
-    {"key": "email", "label": "Email address", "section": "personal", "weight": 5, "source": "user"},
+    {"key": "firstName", "label": "First name", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "lastName", "label": "Last name", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "phone", "label": "Phone number", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "email", "label": "Email address", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "gender", "label": "Gender", "section": "personal", "weight": 4, "source": "profile"},
 
     # Academic Info (20%)
     {"key": "rollNumber", "label": "Roll number", "section": "academic", "weight": 5, "source": "user"},
@@ -131,10 +132,16 @@ def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[st
                 user_data.get("firstName"),
                 user_data.get("lastName"),
                 user_data.get("phone"),
-                user_data.get("email")
+                user_data.get("email"),
+                profile_data.get("gender") or profile_data.get("sex"),
             ]),
-            "percentage": 20 if all([user_data.get("firstName"), user_data.get("lastName"), 
-                                     user_data.get("phone"), user_data.get("email")]) else 0
+            "percentage": 20 if all([
+                user_data.get("firstName"),
+                user_data.get("lastName"),
+                user_data.get("phone"),
+                user_data.get("email"),
+                profile_data.get("gender") or profile_data.get("sex"),
+            ]) else 0
         },
         "academic": {
             "completed": all([

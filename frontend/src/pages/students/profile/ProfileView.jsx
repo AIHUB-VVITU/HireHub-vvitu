@@ -535,6 +535,7 @@ const ProfileView = () => {
 
   const counselorReviewChecklist = [
     { key: 'phone', label: 'Phone', ok: Boolean(student?.phone) },
+    { key: 'gender', label: 'Gender', ok: Boolean(student?.gender || student?.sex) },
     { key: 'section', label: 'Section', ok: Boolean(student?.section) },
     { key: 'branch', label: 'Branch', ok: Boolean(student?.branch || student?.programCode) },
     { key: 'cgpa', label: 'CGPA', ok: student?.cgpa !== null && student?.cgpa !== undefined && student?.cgpa !== '' },
@@ -915,6 +916,7 @@ const ProfileView = () => {
                   <Box sx={{ flex: 1 }}>
                     <InfoRow icon={Email} label="Email" value={student?.email} />
                     <InfoRow icon={Phone} label="Phone" value={student?.phone} />
+                    <InfoRow icon={Person} label="Gender" value={student?.gender || student?.sex} />
                     <InfoRow icon={School} label="Roll Number" value={student?.rollNumber} />
                     <InfoRow
                       icon={LocationOn}

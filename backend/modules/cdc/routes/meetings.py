@@ -3,8 +3,8 @@ from datetime import datetime
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from shared.core.database import meeting_reads, meetings, notifications, users
-from shared.middleware.auth import get_current_user, require_cdc_director, require_cdc_member
+from shared.core.database import meeting_reads, meetings, notifications, users, profiles
+from shared.middleware.auth import get_current_user, require_cdc_director, require_cdc_member, require_onboarding_complete
 
 from ..models.meeting import MeetingCreate, MeetingDecision, MeetingUpdate
 
@@ -96,13 +96,84 @@ def _create_notification(email: str, title: str, message: str, notification_type
 
 
 def _notify_cdc_directors(title: str, message: str, notification_type: str = "info", meta: dict | None = None):
-    _create_notification("cdc_directors", title, message, notification_type=notification_type, meta=meta)
+    """Notify each director individually (no shared sentinel mailbox)."""
+    directors = list(users.find({"role": "cdc_director"}, {"email": 1}))
+    emails = [d.get("email") for d in directors if d.get("email")]
+    if not emails:
+        # Fallback only when no director users exist yet
+        emails = ["cdc_directors"]
+    for email in emails:
+        _create_notification(email, title, message, notification_type=notification_type, meta=meta)
 
 
 def _notify_meeting_creator(meeting_doc: dict, title: str, message: str, notification_type: str = "info", meta: dict | None = None):
     creator_email = meeting_doc.get("createdBy")
     if creator_email:
-      _create_notification(creator_email, title, message, notification_type=notification_type, meta=meta)
+        _create_notification(creator_email, title, message, notification_type=notification_type, meta=meta)
+
+
+def _student_eligible_for_meeting(profile: dict, meeting: dict) -> bool:
+    if not profile:
+        return False
+    branches = meeting.get("eligibleBranches") or []
+    years = meeting.get("eligibleYears") or []
+    min_cgpa = float(meeting.get("minimumCgpa") or 0)
+    allowed_backlogs = meeting.get("allowedBacklogs")
+    scope = str(meeting.get("visibilityScope") or "all").lower()
+
+    student_branch = (
+        profile.get("programCode")
+        or profile.get("branch")
+        or profile.get("branchName")
+        or ""
+    )
+    student_year = str(profile.get("currentYear") or profile.get("year") or "")
+    try:
+        cgpa = float(profile.get("cgpa") or 0)
+    except Exception:
+        cgpa = 0.0
+    try:
+        backlogs = int(profile.get("activeBacklogs") or profile.get("backlogs") or 0)
+    except Exception:
+        backlogs = 0
+
+    if scope not in {"all", "", "everyone"} and branches:
+        branch_ok = any(
+            str(b).strip().upper() == str(student_branch).strip().upper() for b in branches
+        )
+        if not branch_ok:
+            return False
+    elif branches:
+        branch_ok = any(
+            str(b).strip().upper() == str(student_branch).strip().upper() for b in branches
+        )
+        if not branch_ok:
+            return False
+
+    if years:
+        year_ok = any(str(y).strip().lower() in student_year.lower() for y in years)
+        if not year_ok:
+            # also allow exact match on numeric year tokens
+            year_ok = any(str(y).strip() == student_year.strip() for y in years)
+        if not year_ok:
+            return False
+
+    if min_cgpa and cgpa < min_cgpa:
+        return False
+    if allowed_backlogs is not None and int(allowed_backlogs) >= 0 and backlogs > int(allowed_backlogs):
+        return False
+    return True
+
+
+def _public_meeting_view(doc: dict, include_secrets: bool) -> dict:
+    normalized = _normalize_meeting(doc)
+    if not include_secrets:
+        normalized.pop("passcode", None)
+        normalized.pop("meetingLink", None)
+        normalized.pop("meetingId", None)
+        normalized["accessRestricted"] = True
+        normalized["accessHint"] = "Join details are available only for eligible students and placement staff."
+    return normalized
 
 
 @router.get("/me")
@@ -115,7 +186,26 @@ def get_my_meetings(current_user: dict = Depends(require_cdc_member)):
 @router.get("/approved")
 def get_approved_meetings(current_user: dict = Depends(get_current_user)):
     docs = list(meetings.find({"status": "Approved"}).sort("approvedAt", -1))
-    return {"success": True, "data": {"meetings": [_normalize_meeting(doc) for doc in docs]}}
+    role = current_user.get("role")
+    staff = role in {"cdc_member", "cdc_director"}
+
+    if staff:
+        return {"success": True, "data": {"meetings": [_normalize_meeting(doc) for doc in docs]}}
+
+    if role == "student":
+        profile = profiles.find_one({"email": current_user.get("email")}) or {}
+        visible = []
+        for doc in docs:
+            if _student_eligible_for_meeting(profile, doc):
+                visible.append(_public_meeting_view(doc, include_secrets=True))
+            # Ineligible students do not see the meeting at all
+        return {"success": True, "data": {"meetings": visible}}
+
+    # Counselors / others: metadata only, no join secrets
+    return {
+        "success": True,
+        "data": {"meetings": [_public_meeting_view(doc, include_secrets=False) for doc in docs]},
+    }
 
 
 @router.get("/rejected")

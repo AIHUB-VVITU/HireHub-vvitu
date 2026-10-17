@@ -153,9 +153,13 @@ def check_eligibility(
             for g in allowed
             if canonicalize_gender(g)
         }
-        # Empty / all → no restriction. If student gender missing, do not hard-fail
-        # (profile may not collect gender yet); only enforce when both sides are known.
-        if allowed_set and student_gender and student_gender not in allowed_set:
+        # Empty / all → no restriction. When criteria lists genders, student must have
+        # gender on profile — missing gender is ineligible (do not soft-skip).
+        if allowed_set and not student_gender:
+            reasons.append(
+                "Gender required for this drive — update Gender on your profile"
+            )
+        elif allowed_set and student_gender and student_gender not in allowed_set:
             # Also accept Other↔Transgender soft overlap when only one side uses that label
             soft_ok = (
                 student_gender in {"other", "transgender"}
@@ -167,14 +171,17 @@ def check_eligibility(
                 )
     elif isinstance(allowed, str) and allowed.strip():
         gender_eligibility = canonicalize_gender(allowed)
-        if gender_eligibility and student_gender and gender_eligibility != student_gender:
+        if gender_eligibility and not student_gender:
+            reasons.append(
+                "Gender required for this drive — update Gender on your profile"
+            )
+        elif gender_eligibility and student_gender and gender_eligibility != student_gender:
             soft_ok = (
                 student_gender in {"other", "transgender"}
                 and gender_eligibility in {"other", "transgender"}
             )
             if not soft_ok:
                 reasons.append(f"Gender not eligible (Allowed: {allowed})")
-
     return {"isEligible": len(reasons) == 0, "reasons": reasons}
 
 

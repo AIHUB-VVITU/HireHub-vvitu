@@ -341,6 +341,7 @@ def get_profile(user=Depends(student_auth)):
         "year": profile.get("year") if profile else None,
         "cgpa": profile.get("cgpa") if profile else None,
         "backlogs": profile.get("backlogs") if profile else None,
+        "gender": (profile.get("gender") if profile else None) or (profile.get("sex") if profile else None),
 
         "skills": profile.get("skills", []) if profile else [],
         "address": profile.get("address") if profile else {},
@@ -426,6 +427,10 @@ def update_profile(
 
     # O-06/O-07: ignore client attempts to overwrite formula branch identity
     # Keep branch/programCode server-owned from OAuth email parse.
+    if data.gender is not None:
+        gender_value = str(data.gender).strip()
+        if gender_value:
+            profile_update["gender"] = gender_value
     if data.section is not None:
         profile_update["section"] = data.section
     if data.year is not None:

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List, Optional
-from shared.middleware.auth import require_cdc_member, get_current_user
+from shared.middleware.auth import require_cdc_member, require_onboarding_complete
 from shared.core.database import drive_queries, job_notifications, users, cdc_members
 from ..models.query import QueryCreate, QueryResponse, QueryChatResponse, Message, MessageCreate
 from bson import ObjectId
@@ -10,7 +10,7 @@ router = APIRouter(tags=["Drive Queries"])
 
 # Student Route: Create a new query or send a message
 @router.post("/queries/student/send", response_model=QueryChatResponse)
-async def student_send_message(query_data: MessageCreate, drive_id: str, current_user: dict = Depends(get_current_user)):
+async def student_send_message(query_data: MessageCreate, drive_id: str, current_user: dict = Depends(require_onboarding_complete)):
     student_email = current_user.get("email")
     if not student_email:
         raise HTTPException(status_code=401, detail="User email not found")
@@ -87,7 +87,7 @@ async def student_send_message(query_data: MessageCreate, drive_id: str, current
 
 # Student Route: Get chat history for a drive
 @router.get("/queries/student/history/{drive_id}", response_model=Optional[QueryChatResponse])
-async def get_student_query_history(drive_id: str, current_user: dict = Depends(get_current_user)):
+async def get_student_query_history(drive_id: str, current_user: dict = Depends(require_onboarding_complete)):
     student_email = current_user.get("email")
     query = drive_queries.find_one({
         "drive_id": drive_id,
@@ -201,7 +201,7 @@ async def coordinator_reply(query_id: str, msg: MessageCreate, current_user: dic
 
 # Mark as read/viewed by student
 @router.patch("/queries/student/mark-read/{drive_id}")
-async def student_mark_read(drive_id: str, current_user: dict = Depends(get_current_user)):
+async def student_mark_read(drive_id: str, current_user: dict = Depends(require_onboarding_complete)):
     student_id = current_user.get("email")
     drive_queries.update_one(
         {"drive_id": drive_id, "student_id": student_id},
