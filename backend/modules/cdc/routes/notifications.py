@@ -515,11 +515,11 @@ def drive_to_notification_response(drive: dict) -> dict:
         "selectionProcess": " → ".join(drive.get("selectionProcess", [])) if isinstance(drive.get("selectionProcess"), list) else (drive.get("selectionProcess") or ""),
         "contactDetails": drive.get("contactDetails", ""),
         # Try flat fields first, fallback to pointOfContact nested object for backward compatibility
-        "contactName": drive.get("contactName", "") or drive.get("pointOfContact", {}).get("name", ""),
-        "contactDesignation": drive.get("contactDesignation", "") or drive.get("pointOfContact", {}).get("designation", ""),
-        "contactEmail": drive.get("contactEmail", "") or drive.get("pointOfContact", {}).get("email", ""),
-        "contactPhone": drive.get("contactPhone", "") or drive.get("pointOfContact", {}).get("phone", ""),
-        "contactOfficeHours": drive.get("contactOfficeHours", "") or drive.get("pointOfContact", {}).get("officeHours", ""),
+        "contactName": drive.get("contactName", "") or (drive.get("pointOfContact") or {}).get("name", ""),
+        "contactDesignation": drive.get("contactDesignation", "") or (drive.get("pointOfContact") or {}).get("designation", ""),
+        "contactEmail": drive.get("contactEmail", "") or (drive.get("pointOfContact") or {}).get("email", ""),
+        "contactPhone": drive.get("contactPhone", "") or (drive.get("pointOfContact") or {}).get("phone", ""),
+        "contactOfficeHours": drive.get("contactOfficeHours", "") or (drive.get("pointOfContact") or {}).get("officeHours", ""),
         "updates": updates,
         "driveCode": drive.get("driveCode", ""),
         # Approval workflow fields

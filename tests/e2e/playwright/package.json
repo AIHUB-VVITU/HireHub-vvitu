@@ -1,0 +1,19 @@
+{
+  "name": "hirehub-playwright-qa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "HEADED=1 playwright test",
+    "test:live": "HEADED=1 PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_SLOW_MO=250 playwright test",
+    "test:phase1": "PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_SKIP_WEBSERVER=1 playwright test specs/01-public-smoke.spec.js specs/02-api-health.spec.js specs/03-authenticated-cdc.spec.js specs/04-student-journey.spec.js specs/05-director-cdc-flows.spec.js",
+    "test:phase2": "PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_SKIP_WEBSERVER=1 playwright test specs/06-phase2-approve.spec.js specs/07-phase2-student-apply.spec.js specs/08-phase2-external-proof.spec.js specs/09-phase2-final-results.spec.js",
+    "test:phase2:live": "HEADED=1 PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_SLOW_MO=250 playwright test specs/06-phase2-approve.spec.js specs/07-phase2-student-apply.spec.js specs/08-phase2-external-proof.spec.js specs/09-phase2-final-results.spec.js",
+    "report": "playwright show-report",
+    "report:phase1": "open playwright-report/HireHub-QA-Phase1.html || xdg-open playwright-report/HireHub-QA-Phase1.html",
+    "report:phase2": "open playwright-report/HireHub-QA-Phase2.html || xdg-open playwright-report/HireHub-QA-Phase2.html"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0"
+  }
+}

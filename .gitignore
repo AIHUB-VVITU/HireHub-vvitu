@@ -16,6 +16,10 @@
 secrets/
 credentials/
 
+# E2E run logs (regenerate locally; see generate_master_qa_report.py)
+tests/e2e/artifacts/
+tests/e2e/playwright/test-results/
+
 # ===================================
 # Python Backend
 # ===================================
