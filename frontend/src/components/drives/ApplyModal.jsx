@@ -9,24 +9,20 @@ import {
   Box,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
   Checkbox,
   Alert,
   Divider,
   useMediaQuery,
   useTheme,
-  IconButton,
   Link,
   Paper,
   Chip,
   CircularProgress,
   Stack,
-  TextField,
   Tooltip
 } from '@mui/material';
-import Grid from '@mui/material/Grid';
-import { CheckCircle, Warning, Upload as UploadIcon, Description } from '@mui/icons-material';
+import { CheckCircle, Warning, Upload as UploadIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { documentService } from '../../services/documentService';
 import { studentService } from '../../services/studentService';
@@ -55,8 +51,8 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [uploadingDocs, setUploadingDocs] = useState({});
   const [selectedSourceByDoc, setSelectedSourceByDoc] = useState({});
-  
-  // Handle inert attribute properly when dialog opens/closes
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+
   useEffect(() => {
     const root = document.getElementById('root');
     if (open && root) {
@@ -65,38 +61,20 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
       root.removeAttribute('inert');
     }
     return () => {
-      if (root) {
-        root.removeAttribute('inert');
-      }
+      if (root) root.removeAttribute('inert');
     };
   }, [open]);
-  const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [educationForm, setEducationForm] = useState({
-    tenthBoard: '',
-    tenthSchool: '',
-    tenthYear: '',
-    tenthPercentage: '',
-    twelfthBoard: '',
-    twelfthSchool: '',
-    twelfthYear: '',
-    twelfthPercentage: '',
-    twelfthStream: '',
-    graduationCollege: '',
-    graduationBranch: '',
-    graduationStartYear: '',
-    graduationExpectedYear: '',
-    graduationCgpa: ''
-  });
+
+  useEffect(() => {
+    if (!open) {
+      setAgreedToTerms(false);
+      setSelectedSourceByDoc({});
+      setUploadingDocs({});
+    }
+  }, [open]);
 
   const roleLabel = drive?.role || drive?.jobRole || 'Role Not Specified';
-  const salaryLabel = drive?.salaryRange || (drive?.ctc ? `Rs.${drive.ctc} LPA` : 'Not specified');
-  const normalizedLocations = normalizeList(drive?.location);
-  const normalizedRequiredSkills = normalizeList(drive?.requiredSkills);
   const normalizedRequiredDocuments = normalizeList(drive?.requiredDocuments);
-  const normalizedSelectionProcess = normalizeList(drive?.selectionProcess).map((step) =>
-    step.replace(/^\d+\.\s*/, '').trim()
-  );
-  const descriptionLabel = drive?.description || drive?.jobDescription || 'No description provided.';
 
   const { data: profile } = useQuery({
     queryKey: ['student-profile-for-apply-modal'],
@@ -104,35 +82,12 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
     enabled: open,
   });
 
-  useEffect(() => {
-    if (!open || !profile) return;
-
-    setEducationForm({
-      tenthBoard: profile?.education?.tenth?.board || '',
-      tenthSchool: profile?.education?.tenth?.school || '',
-      tenthYear: profile?.education?.tenth?.year || '',
-      tenthPercentage: profile?.education?.tenth?.percentage || '',
-      twelfthBoard: profile?.education?.twelfth?.board || '',
-      twelfthSchool: profile?.education?.twelfth?.school || '',
-      twelfthYear: profile?.education?.twelfth?.year || '',
-      twelfthPercentage: profile?.education?.twelfth?.percentage || '',
-      twelfthStream: profile?.education?.twelfth?.stream || '',
-      graduationCollege: profile?.education?.graduation?.college || '',
-      graduationBranch: profile?.education?.graduation?.branch || '',
-      graduationStartYear: profile?.education?.graduation?.startYear || '',
-      graduationExpectedYear: profile?.education?.graduation?.expectedGraduation || '',
-      graduationCgpa: profile?.education?.graduation?.currentCgpa || ''
-    });
-  }, [open, profile]);
-
-  // Drive-specific documents
   const { data: driveDocuments = [] } = useQuery({
     queryKey: ['driveDocuments', drive?.id],
-    queryFn: () => drive?.id ? documentService.getDocumentsForDrive(drive.id) : Promise.resolve([]),
+    queryFn: () => (drive?.id ? documentService.getDocumentsForDrive(drive.id) : Promise.resolve([])),
     enabled: open && !!drive?.id
   });
 
-  // Profile-level reusable documents
   const { data: allMyDocuments = [] } = useQuery({
     queryKey: ['documents'],
     queryFn: documentService.getMyDocuments,
@@ -144,18 +99,18 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
     : [];
 
   const uploadMutation = useMutation({
-    mutationFn: ({ file, documentType, driveId }) => 
+    mutationFn: ({ file, documentType, driveId }) =>
       documentService.uploadDocumentForDrive(file, documentType, driveId),
-    onSuccess: (data, variables) => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries(['driveDocuments', drive?.id]);
       queryClient.invalidateQueries(['documents']);
       setSelectedSourceByDoc((prev) => ({ ...prev, [variables.documentType]: 'drive' }));
       toast.success(`${variables.documentType} uploaded successfully`);
-      setUploadingDocs(prev => ({ ...prev, [variables.documentType]: false }));
+      setUploadingDocs((prev) => ({ ...prev, [variables.documentType]: false }));
     },
     onError: (error, variables) => {
       toast.error(`Failed to upload ${variables.documentType}`);
-      setUploadingDocs(prev => ({ ...prev, [variables.documentType]: false }));
+      setUploadingDocs((prev) => ({ ...prev, [variables.documentType]: false }));
       console.error('Upload error:', error);
     }
   });
@@ -172,7 +127,6 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
   const documentStatus = normalizedRequiredDocuments.map((requiredDoc) => {
     const driveDoc = matchDocument(driveDocuments, requiredDoc);
     const profileDoc = matchDocument(profileDocuments, requiredDoc);
-
     return {
       name: requiredDoc,
       driveDoc,
@@ -188,31 +142,29 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
       const next = { ...prev };
       documentStatus.forEach((doc) => {
         if (next[doc.name]) return;
-        if (doc.hasDriveDoc) {
-          next[doc.name] = 'drive';
-        } else if (doc.hasProfileDoc) {
-          next[doc.name] = 'profile';
-        }
+        if (doc.hasDriveDoc) next[doc.name] = 'drive';
+        else if (doc.hasProfileDoc) next[doc.name] = 'profile';
       });
       return next;
     });
-  }, [open, JSON.stringify(documentStatus.map((d) => ({ n: d.name, d: d.hasDriveDoc, p: d.hasProfileDoc }))) ]);
+  }, [open, JSON.stringify(documentStatus.map((d) => ({ n: d.name, d: d.hasDriveDoc, p: d.hasProfileDoc })))]);
 
-  // ✅ NEW: Handle file selection and upload
   const handleFileSelect = async (documentType, event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
-    setUploadingDocs(prev => ({ ...prev, [documentType]: true }));
-    
+    setUploadingDocs((prev) => ({ ...prev, [documentType]: true }));
     uploadMutation.mutate({
       file,
       documentType,
       driveId: drive.id
     });
+    // allow re-selecting the same file later
+    event.target.value = '';
   };
 
-  const allDocumentsReady = documentStatus.every((doc) => {
+  const requiresDocuments = documentStatus.length > 0;
+
+  const allDocumentsReady = !requiresDocuments || documentStatus.every((doc) => {
     const source = selectedSourceByDoc[doc.name];
     if (source === 'drive') return doc.hasDriveDoc;
     if (source === 'profile') return doc.hasProfileDoc;
@@ -234,214 +186,224 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
         source: selectedSourceByDoc[d.name] || null
       })),
       agreedToTerms,
-      selectedDocumentSources: selectedSourceByDoc
+      selectedDocumentSources: selectedSourceByDoc,
+      profileSnapshot: profile || null
     });
   };
-
-  // ✅ REMOVED: No longer need to navigate to Documents page
-  // const handleUploadClick = () => {
-  //   onClose();
-  //   navigate('/student/documents');
-  // };
 
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
 
   return (
-    <Dialog 
-      open={open} 
-      onClose={onClose} 
-      maxWidth="sm" 
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="md"
       fullWidth
       fullScreen={fullScreen}
       disableEnforceFocus
       aria-labelledby="apply-dialog-title"
       aria-describedby="apply-dialog-description"
+      PaperProps={{
+        sx: {
+          width: '100%',
+          maxWidth: { xs: '100%', sm: 720 },
+          m: { xs: 1, sm: 2 }
+        }
+      }}
     >
-      <DialogTitle id="apply-dialog-title">
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-          <Typography variant="h6" component="div" sx={{ fontWeight: 600 }}>
-            Apply to {drive?.company}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.4 }}>
-            {roleLabel}
-          </Typography>
-        </Box>
+      <DialogTitle id="apply-dialog-title" sx={{ pb: 1 }}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
+          Apply to {drive?.company}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          {roleLabel}
+        </Typography>
       </DialogTitle>
 
-      <DialogContent dividers>
-        <Box sx={{ mb: 3 }}>
-          {/* Education details removed from confirmation dialog — system uses profile data */}
-          <Alert severity="info" sx={{ my: 2 }}>
+      <DialogContent dividers id="apply-dialog-description" sx={{ px: { xs: 2, sm: 3 } }}>
+        {!requiresDocuments ? (
+          <Alert severity="info" sx={{ mb: 2 }}>
             No mandatory documents were configured for this drive. You can proceed once terms are accepted.
           </Alert>
-        </Box>
+        ) : missingDocuments.length > 0 ? (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Attach the required documents below (use a profile document or upload a drive-specific file) before confirming.
+          </Alert>
+        ) : (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            All required documents are ready. Accept terms to confirm your application.
+          </Alert>
+        )}
 
-        <List dense>
-          {documentStatus.map((doc, index) => {
-            const source = selectedSourceByDoc[doc.name] || '';
-            const currentDoc = source === 'drive' ? doc.driveDoc : source === 'profile' ? doc.profileDoc : null;
-            const isVerified = currentDoc?.verificationStatus === 'Verified';
+        {requiresDocuments && (
+          <Stack spacing={1.5} sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              Required Documents
+            </Typography>
 
-            return (
-              <ListItem 
-                key={`doc-status-${doc.name}`}
-                sx={{ 
-                  py: 1.5,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-                secondaryAction={
-                  <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
-                    <Tooltip 
-                      title={doc.hasProfileDoc ? 'Use reusable profile document' : 'No profile document found for this type'}
-                      disableInteractive={!doc.hasProfileDoc}
-                      slotProps={{
-                        popper: {
-                          modifiers: [
-                            {
-                              name: 'offset',
-                              options: {
-                                offset: [0, -8],
-                              },
-                            },
-                          ],
-                        },
-                      }}
-                    >
-                      <span>
-                        <Button
-                          variant={source === 'profile' ? 'contained' : 'outlined'}
-                          size="small"
-                          onClick={() => setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'profile' }))}
-                          disabled={!doc.hasProfileDoc}
-                          sx={{ textTransform: 'none' }}
-                        >
-                          Use Profile
-                        </Button>
-                      </span>
-                    </Tooltip>
+            {documentStatus.map((doc) => {
+              const source = selectedSourceByDoc[doc.name] || '';
+              const currentDoc = source === 'drive' ? doc.driveDoc : source === 'profile' ? doc.profileDoc : null;
+              const isVerified = currentDoc?.verificationStatus === 'Verified';
+              const isReady = Boolean(source && currentDoc);
+              const statusLabel = !isReady
+                ? 'Action needed'
+                : isVerified
+                  ? 'Verified'
+                  : 'Uploaded';
 
-                    <input
-                      ref={el => fileInputsRef.current[doc.name] = el}
-                      type="file"
-                      hidden
-                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                      onChange={(e) => handleFileSelect(doc.name, e)}
-                    />
-                    <Button
-                      variant={source === 'drive' ? 'contained' : 'outlined'}
-                      size="small"
-                      startIcon={uploadingDocs[doc.name] ? <CircularProgress size={16} color="inherit" /> : <UploadIcon />}
-                      onClick={() => {
-                        setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'drive' }));
-                        fileInputsRef.current[doc.name]?.click();
-                      }}
-                      disabled={uploadingDocs[doc.name]}
-                      sx={{ textTransform: 'none' }}
-                    >
-                      {uploadingDocs[doc.name] ? 'Uploading...' : doc.hasDriveDoc ? 'Replace Drive Doc' : 'Upload Drive Doc'}
-                    </Button>
-
-                    {source && currentDoc && (
-                      <Chip
-                        label={isVerified ? 'Verified' : 'Uploaded'}
-                        color={isVerified ? 'success' : 'warning'}
-                        size="small"
-                      />
-                    )}
-                  </Stack>
-                }
-              >
-                <ListItemIcon>
-                  {source && currentDoc ? (
-                    <CheckCircle color={isVerified ? 'success' : 'warning'} />
-                  ) : (
-                    <Warning color="error" />
-                  )}
-                </ListItemIcon>
-                <ListItemText
-                  primary={doc.name}
-                  secondary={source && currentDoc
-                    ? `${source === 'profile' ? 'Using profile document' : 'Using drive-specific document'}${isVerified ? ' (Verified)' : ' (Pending Verification)'}`
-                    : 'Choose Profile or upload Drive-specific document'}
+              return (
+                <Paper
+                  key={`doc-status-${doc.name}`}
+                  variant="outlined"
                   sx={{
-                    '& .MuiListItemText-primary': {
-                      fontWeight: 500,
-                      color: 'text.primary'
-                    },
-                    '& .MuiListItemText-secondary': {
-                      color: 'text.secondary',
-                      fontSize: '0.875rem',
-                      lineHeight: 1.4
-                    }
+                    p: 1.5,
+                    borderRadius: 2,
+                    borderColor: isReady ? 'success.light' : 'divider',
+                    bgcolor: (t) => (t.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(248,250,252,0.9)')
                   }}
-                />
-              </ListItem>
-            );
-          })}
-        </List>
+                >
+                  <Stack spacing={1.25}>
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'space-between',
+                        gap: 1,
+                        flexWrap: 'wrap'
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0, flex: '1 1 220px' }}>
+                        {isReady ? (
+                          <CheckCircle color={isVerified ? 'success' : 'warning'} sx={{ mt: 0.2 }} />
+                        ) : (
+                          <Warning color="error" sx={{ mt: 0.2 }} />
+                        )}
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                            {doc.name}
+                          </Typography>
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ mt: 0.25, overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+                          >
+                            {isReady
+                              ? `${source === 'profile' ? 'Using profile document' : 'Using drive-specific document'}${isVerified ? ' (Verified)' : ' (Pending Verification)'}`
+                              : 'Choose a profile document or upload a drive-specific file'}
+                          </Typography>
+                        </Box>
+                      </Box>
+
+                      <Chip
+                        label={statusLabel}
+                        color={isReady ? (isVerified ? 'success' : 'warning') : 'default'}
+                        size="small"
+                        sx={{ fontWeight: 700 }}
+                      />
+                    </Box>
+
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      flexWrap="wrap"
+                      sx={{ pl: { xs: 0, sm: 4 } }}
+                    >
+                      <Tooltip
+                        title={doc.hasProfileDoc ? 'Use reusable profile document' : 'No profile document found for this type'}
+                      >
+                        <span>
+                          <Button
+                            variant={source === 'profile' ? 'contained' : 'outlined'}
+                            size="small"
+                            onClick={() => setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'profile' }))}
+                            disabled={!doc.hasProfileDoc}
+                            sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
+                          >
+                            Use Profile
+                          </Button>
+                        </span>
+                      </Tooltip>
+
+                      <input
+                        ref={(el) => { fileInputsRef.current[doc.name] = el; }}
+                        type="file"
+                        hidden
+                        accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                        onChange={(e) => handleFileSelect(doc.name, e)}
+                      />
+                      <Button
+                        variant={source === 'drive' ? 'contained' : 'outlined'}
+                        size="small"
+                        startIcon={uploadingDocs[doc.name] ? <CircularProgress size={16} color="inherit" /> : <UploadIcon />}
+                        onClick={() => {
+                          setSelectedSourceByDoc((prev) => ({ ...prev, [doc.name]: 'drive' }));
+                          fileInputsRef.current[doc.name]?.click();
+                        }}
+                        disabled={uploadingDocs[doc.name]}
+                        sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
+                      >
+                        {uploadingDocs[doc.name]
+                          ? 'Uploading...'
+                          : doc.hasDriveDoc
+                            ? 'Replace Drive Doc'
+                            : 'Upload Drive Doc'}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Paper>
+              );
+            })}
+          </Stack>
+        )}
 
         <Divider sx={{ my: 2 }} />
 
-        <ListItem sx={{ px: 0, alignItems: 'flex-start' }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
           <Checkbox
             checked={agreedToTerms}
             onChange={(e) => setAgreedToTerms(e.target.checked)}
-            sx={{ mt: 0.5 }}
+            sx={{ mt: 0.25 }}
           />
-          <ListItemText
-            primary={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                <span>I agree to the </span>
-                <Link
-                  component="button"
-                  variant="body2"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setShowTermsModal(true);
-                  }}
-                  sx={{ textDecoration: 'underline' }}
-                >
-                  terms and conditions
-                </Link>
-              </Box>
-            }
-            secondary="I confirm that all information is correct."
-            sx={{
-              '& .MuiListItemText-primary': {
-                lineHeight: 1.5,
-                display: 'flex',
-                alignItems: 'center'
-              },
-              '& .MuiListItemText-secondary': {
-                mt: 0.5,
-                lineHeight: 1.4
-              }
-            }}
-          />
-        </ListItem>
+          <Box sx={{ pt: 0.75 }}>
+            <Typography variant="body2" sx={{ lineHeight: 1.5 }}>
+              I agree to the{' '}
+              <Link
+                component="button"
+                type="button"
+                variant="body2"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setShowTermsModal(true);
+                }}
+                sx={{ textDecoration: 'underline', verticalAlign: 'baseline' }}
+              >
+                terms and conditions
+              </Link>
+              .
+            </Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              I confirm that all information is correct.
+            </Typography>
+          </Box>
+        </Box>
       </DialogContent>
 
-      <DialogActions>
+      <DialogActions sx={{ px: 3, py: 2, gap: 1, flexWrap: 'wrap' }}>
         <Button onClick={onClose} disabled={isLoading}>
           Cancel
         </Button>
         <Button
           variant="contained"
           onClick={handleApply}
-          disabled={
-            !agreedToTerms || 
-            !allDocumentsReady ||
-            isLoading
-          }
+          disabled={!agreedToTerms || !allDocumentsReady || isLoading}
         >
           {isLoading ? 'Submitting...' : 'Confirm Application'}
         </Button>
       </DialogActions>
 
-      {/* Terms and Conditions Modal */}
       <Dialog
         open={showTermsModal}
         onClose={() => setShowTermsModal(false)}
@@ -455,34 +417,22 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
           </Typography>
           <List dense>
             <ListItem>
-              <ListItemText 
-                primary="1. All provided information is accurate and truthful"
-              />
+              <ListItemText primary="1. All provided information is accurate and truthful" />
             </ListItem>
             <ListItem>
-              <ListItemText 
-                primary="2. Uploaded documents are authentic and belong to you"
-              />
+              <ListItemText primary="2. Uploaded documents are authentic and belong to you" />
             </ListItem>
             <ListItem>
-              <ListItemText 
-                primary="3. You meet all eligibility criteria for this drive"
-              />
+              <ListItemText primary="3. You meet all eligibility criteria for this drive" />
             </ListItem>
             <ListItem>
-              <ListItemText 
-                primary="4. You will attend all scheduled rounds if shortlisted"
-              />
+              <ListItemText primary="4. You will attend all scheduled rounds if shortlisted" />
             </ListItem>
             <ListItem>
-              <ListItemText 
-                primary="5. You accept the company's hiring policies and procedures"
-              />
+              <ListItemText primary="5. You accept the company's hiring policies and procedures" />
             </ListItem>
             <ListItem>
-              <ListItemText 
-                primary="6. Violation of these terms may result in disqualification"
-              />
+              <ListItemText primary="6. Violation of these terms may result in disqualification" />
             </ListItem>
           </List>
         </DialogContent>
@@ -490,7 +440,6 @@ const ApplyModal = ({ open, onClose, drive, onApply, isLoading }) => {
           <Button onClick={() => setShowTermsModal(false)}>Close</Button>
         </DialogActions>
       </Dialog>
-
     </Dialog>
   );
 };

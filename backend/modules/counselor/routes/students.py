@@ -13,12 +13,14 @@ import os
 from shared.middleware.auth import require_counselor
 from shared.core.database import users, profiles, applications, drives, documents
 from shared.core.onboarding_contract import STUDENT_ONBOARDING_STATUS
+from shared.utils.application_status import normalize_application_status
 
 router = APIRouter(prefix="/api/counselor/students")
 
 
 def normalize_status(status: str) -> str:
-    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
+    """O4 — shared application status normalizer (unknown values stay lowercased)."""
+    return normalize_application_status(status)
 
 
 def build_application_match_query(email: str):
@@ -152,25 +154,62 @@ async def get_assigned_students(
 
     students = list(profiles.find(query))
     
-    # Enrich with application data
+    # Enrich with application data + academic filters
     result = []
     for student in students:
         student_email = student.get("email")
+        meta = student.get("studentEmailMeta") if isinstance(student.get("studentEmailMeta"), dict) else {}
+        admission_year = student.get("admissionYear") or meta.get("admissionYear")
+        try:
+            admission_year = int(admission_year) if admission_year is not None and admission_year != "" else None
+        except Exception:
+            admission_year = None
+
+        year_label = student.get("year") or student.get("currentYear") or ""
+        year_number = None
+        if isinstance(year_label, str) and year_label:
+            lowered = year_label.lower()
+            if "first" in lowered or lowered.startswith("1"):
+                year_number = 1
+            elif "second" in lowered or lowered.startswith("2"):
+                year_number = 2
+            elif "third" in lowered or lowered.startswith("3"):
+                year_number = 3
+            elif "final" in lowered or "fourth" in lowered or lowered.startswith("4"):
+                year_number = 4
+        if year_number is None and admission_year:
+            from datetime import datetime
+            now = datetime.utcnow()
+            anchor = now.year if now.month >= 7 else now.year - 1
+            year_number = max(1, min(4, anchor - admission_year + 1))
+            labels = {1: "First Year", 2: "Second Year", 3: "Third Year", 4: "Final Year"}
+            if not year_label:
+                year_label = labels.get(year_number, "Final Year")
+
+        program_code = student.get("programCode") or meta.get("programCode") or student.get("branch")
+        branch_name = student.get("branchName") or meta.get("branchName") or student.get("branch")
         
         # Count applications
         app_count = applications.count_documents({"email": student_email})
         
         result.append({
             "id": str(student["_id"]),
-            "rollNumber": student.get("rollNumber"),
+            "rollNumber": student.get("rollNumber") or student.get("rollno"),
             "firstName": student.get("firstName"),
             "lastName": student.get("lastName"),
+            "name": f"{student.get('firstName') or ''} {student.get('lastName') or ''}".strip() or student.get("name"),
             "email": student.get("email"),
-            "branch": student.get("branch"),
+            "branch": program_code or student.get("branch"),
+            "programCode": program_code,
+            "branchName": branch_name,
+            "section": student.get("section"),
             "batch": student.get("batch"),
+            "year": year_label,
+            "yearNumber": year_number,
+            "admissionYear": admission_year,
             "cgpa": student.get("cgpa"),
             "placementStatus": student.get("placementStatus", "active"),
-            "appliedDrives": app_count
+            "appliedDrives": app_count,
         })
     
     return {
@@ -180,25 +219,48 @@ async def get_assigned_students(
     }
 
 
+def _find_assigned_student_profile(counselor: dict, student_key: str):
+    """Resolve profile by Mongo id or roll number; enforce assignment."""
+    key = str(student_key or "").strip()
+    if not key:
+        return None
+
+    student = None
+    if ObjectId.is_valid(key):
+        student = profiles.find_one({"_id": ObjectId(key)})
+
+    if not student:
+        student = profiles.find_one({
+            "$or": [
+                {"rollNumber": {"$regex": f"^{re.escape(key)}$", "$options": "i"}},
+                {"rollno": {"$regex": f"^{re.escape(key)}$", "$options": "i"}},
+            ]
+        })
+
+    if not student:
+        return None
+
+    ensure_student_assigned_to_counselor(counselor, student)
+    return student
+
+
 @router.get("/{student_id}")
 async def get_student_details(
     student_id: str,
     current_user: dict = Depends(require_counselor)
 ):
     """
-    Get detailed student profile (only if assigned to counselor)
+    Get detailed student profile (only if assigned to counselor).
+    `student_id` may be profile ObjectId or roll number.
     """
     counselor_id = current_user.get("sub")
     
     # Verify student is assigned to counselor
     counselor = get_counselor_or_404(counselor_id)
     
-    student = profiles.find_one({"_id": ObjectId(student_id)})
+    student = _find_assigned_student_profile(counselor, student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
-    
-    # Check if student is assigned to this counselor
-    ensure_student_assigned_to_counselor(counselor, student)
 
     student_user = users.find_one(
         {
@@ -348,11 +410,9 @@ async def download_student_profile_document_for_counselor(
     counselor_id = current_user.get("sub")
     counselor = get_counselor_or_404(counselor_id)
 
-    student = profiles.find_one({"_id": ObjectId(student_id)})
+    student = _find_assigned_student_profile(counselor, student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
-
-    ensure_student_assigned_to_counselor(counselor, student)
 
     if not ObjectId.is_valid(document_id):
         raise HTTPException(400, "Invalid document ID")
@@ -406,11 +466,10 @@ async def get_student_applications_for_counselor(
     counselor_id = current_user.get("sub")
     counselor = get_counselor_or_404(counselor_id)
 
-    student = profiles.find_one({"_id": ObjectId(student_id)})
+    student = _find_assigned_student_profile(counselor, student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    ensure_student_assigned_to_counselor(counselor, student)
     student_email = str(student.get("email") or "").strip().lower()
 
     query = build_application_match_query(student_email)
@@ -442,21 +501,58 @@ async def get_student_applications_for_counselor(
                         "eligibilityCriteria": drive.get("eligibilityCriteria", {}),
                         "driveDate": drive.get("postedDate", None),
                         "lastDate": drive.get("deadline", None),
-                        "jobDescription": drive.get("description", "N/A")
+                        "jobDescription": drive.get("description", "N/A"),
+                        "applyType": str(drive.get("applyType") or "INTERNAL").upper(),
+                        "externalApplyUrl": drive.get("externalApplyUrl") or "",
+                        "requiresProof": bool(drive.get("requiresProof") or False),
                     }
+                    # Enrich from external track when present
+                    try:
+                        from shared.core.database import external_application_tracks
+                        track = external_application_tracks.find_one(
+                            {"driveId": str(drive_id), "email": student_email}
+                        )
+                        if track and not app.get("externalTrackStatus"):
+                            app["externalTrackStatus"] = track.get("currentStatus")
+                        if track and str(drive.get("applyType") or "").upper() == "EXTERNAL":
+                            app["applyMode"] = "external"
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        # also merge track-only if somehow application missing fields
+        if not app.get("externalTrackStatus") and drive_id:
+            try:
+                from shared.core.database import external_application_tracks
+                track = external_application_tracks.find_one(
+                    {"driveId": str(drive_id), "email": student_email}
+                )
+                if track:
+                    app["externalTrackStatus"] = track.get("currentStatus")
+                    app["applyMode"] = "external"
             except Exception:
                 pass
 
         formatted_apps.append({
             "id": str(app.get("_id")),
             "driveId": str(drive_id) if drive_id else None,
+            "company": company_name,
             "companyName": company_name,
+            "position": role,
             "role": role,
             "package": package,
             "status": app.get("status", "pending"),
             "appliedDate": app.get("appliedDate", datetime.utcnow()),
+            "appliedAt": app.get("appliedAt") or app.get("appliedDate"),
             "driveCode": app.get("driveCode", "N/A"),
-            "driveInfo": drive_info
+            "driveInfo": drive_info,
+            "applyMode": app.get("applyMode") or (
+                "external" if (drive_info or {}).get("applyType") == "EXTERNAL" else "internal"
+            ),
+            "externalTrackStatus": app.get("externalTrackStatus"),
+            "externalApplyUrl": (drive_info or {}).get("externalApplyUrl") or "",
+            "requiresProof": bool((drive_info or {}).get("requiresProof") or False),
         })
 
     return {
@@ -482,11 +578,10 @@ async def get_student_round_results_for_counselor(
     counselor_id = current_user.get("sub")
     counselor = get_counselor_or_404(counselor_id)
 
-    student = profiles.find_one({"_id": ObjectId(student_id)})
+    student = _find_assigned_student_profile(counselor, student_id)
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    ensure_student_assigned_to_counselor(counselor, student)
     student_email = str(student.get("email") or "").strip().lower()
 
     if not ObjectId.is_valid(drive_id):
@@ -498,8 +593,9 @@ async def get_student_round_results_for_counselor(
 
     all_apps = list(applications.find({"driveId": drive_id}))
     selection_process = drive.get("selectionProcess", [])
-    if not selection_process:
-        selection_process = ["Online Test", "Technical Interview", "HR Interview"]
+    if not isinstance(selection_process, list):
+        selection_process = []
+    # Do not invent fake rounds when drive has none configured
 
     current_student_app = next(
         (
@@ -529,7 +625,7 @@ async def get_student_round_results_for_counselor(
 
         if value == "selected":
             return "Selected"
-        if value == "rejected":
+        if value in {"rejected", "failed"}:
             return "Rejected"
         if value == "withdrawn":
             return "Withdrawn"

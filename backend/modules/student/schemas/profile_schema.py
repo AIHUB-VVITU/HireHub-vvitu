@@ -125,6 +125,7 @@ class ProfileUpdateSchema(BaseModel):
     firstName: Optional[str] = None
     lastName: Optional[str] = None
     phone: Optional[str] = None
+    gender: Optional[str] = None
     counselorId: Optional[str] = None
 
     branch: Optional[str] = None

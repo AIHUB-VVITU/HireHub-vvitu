@@ -5,7 +5,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Container,
   Divider,
   IconButton,
   Paper,
@@ -30,7 +29,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import NewReleasesIcon from '@mui/icons-material/NewReleases';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useQueryClient } from '@tanstack/react-query';
-import { pageBackgroundStyle, elevatedSurfaceStyle, heroSectionStyle } from '../../theme/designSystem';
+import { pageBackgroundStyle, elevatedSurfaceStyle, heroSectionStyle, pageShellSx } from '../../theme/designSystem';
 import { getApprovedMeetings, getUnreadMeetingCount, markMeetingRead } from '../../services/meetingService';
 
 const normalizeMeetings = (response) => {
@@ -137,47 +136,46 @@ const MeetingInfo = () => {
   };
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="lg" sx={{ py: { xs: 1.5, sm: 2.25, md: 3 } }}>
-        <Box sx={{ ...heroSectionStyle(theme), mb: { xs: 1.5, sm: 2 }, p: { xs: 2.5, sm: 3 } }}>
-          <Stack direction="row" spacing={1.75} alignItems="center" flexWrap="wrap">
-            <Box sx={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(8px)' }}>
-              <GroupsIcon sx={{ fontSize: 36, color: '#fff' }} />
-            </Box>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant="h4" sx={{ color: '#fff', fontWeight: 800, fontSize: { xs: '1.5rem', sm: '1.9rem' } }}>Meeting Info</Typography>
-              <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)', maxWidth: 900 }}>
-                Approved meetings are visible here automatically. Open one to mark it as read.
-              </Typography>
-              <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
-                {unreadCount > 0 ? (
-                  <Chip icon={<NewReleasesIcon sx={{ fontSize: 16 }} />} label={`${unreadCount} New`} size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
-                ) : (
-                  <Chip label="Up to date" size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
-                )}
-              </Stack>
-            </Box>
-          </Stack>
-        </Box>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
+      <Box sx={{ ...heroSectionStyle(theme) }}>
+        <Stack direction="row" spacing={1.75} alignItems="center" flexWrap="wrap" sx={{ position: 'relative', zIndex: 1 }}>
+          <Box sx={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(8px)' }}>
+            <GroupsIcon sx={{ fontSize: 36, color: '#fff' }} />
+          </Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography variant="h4" sx={{ color: '#fff', fontWeight: 800, fontSize: { xs: '1.5rem', sm: '1.9rem' } }}>Meeting Info</Typography>
+            <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)', maxWidth: 900 }}>
+              Approved meetings are visible here automatically. Open one to mark it as read.
+            </Typography>
+            <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
+              {unreadCount > 0 ? (
+                <Chip icon={<NewReleasesIcon sx={{ fontSize: 16 }} />} label={`${unreadCount} New`} size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+              ) : (
+                <Chip label="Up to date" size="small" sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,0.18)' }} />
+              )}
+            </Stack>
+          </Box>
+        </Stack>
+      </Box>
 
-        <Paper sx={elevatedSurfaceStyle(theme)}>
-          <Box p={{ xs: 1.75, sm: 2.5 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1.5, flexWrap: 'wrap' }}>
-              <Typography variant="h6" sx={{ fontWeight: 800 }}>Approved Meetings</Typography>
-              <Chip label={`${meetings.length} items`} variant="outlined" />
+      <Paper sx={{ ...elevatedSurfaceStyle(theme), width: '100%', boxSizing: 'border-box' }}>
+        <Box p={{ xs: 1.75, sm: 2.5 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1.5, flexWrap: 'wrap' }}>
+            <Typography variant="h6" sx={{ fontWeight: 800 }}>Approved Meetings</Typography>
+            <Chip label={`${meetings.length} items`} variant="outlined" />
+          </Box>
+
+          <Divider sx={{ mb: 1.5 }} />
+
+          {loading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+              <CircularProgress />
             </Box>
-
-            <Divider sx={{ mb: 1.5 }} />
-
-            {loading ? (
-              <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
-                <CircularProgress />
-              </Box>
-            ) : error ? (
-              <Alert severity="error">{error}</Alert>
-            ) : meetings.length === 0 ? (
-              <Alert severity="info">No approved meetings are available yet.</Alert>
-            ) : (
+          ) : error ? (
+            <Alert severity="error">{error}</Alert>
+          ) : meetings.length === 0 ? (
+            <Alert severity="info">No approved meetings are available yet.</Alert>
+          ) : (
               <TableContainer>
                 <Table size="small">
                   <TableHead>
@@ -281,7 +279,6 @@ const MeetingInfo = () => {
             )}
           </Box>
         </Paper>
-      </Container>
     </Box>
   );
 };

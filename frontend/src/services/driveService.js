@@ -27,6 +27,20 @@ export const driveService = {
       body: JSON.stringify(data),
     }),
 
+  logExternalRedirect: (id) =>
+    fetchClient(`/api/student/drives/${id}/external/redirect`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  confirmExternalApplication: (id, data) =>
+    fetchClient(`/api/student/drives/${id}/external/confirm`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  getExternalTrack: (id) => fetchClient(`/api/student/drives/${id}/external/track`),
+
   // Add active drives fetcher for dashboard
   getActiveDrives: () => fetchClient('/api/student/drives/active'),
 

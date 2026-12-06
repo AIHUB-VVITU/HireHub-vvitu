@@ -5,7 +5,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Container,
   Dialog,
   DialogActions,
   DialogContent,
@@ -40,7 +39,7 @@ import SchoolIcon from '@mui/icons-material/School';
 import CancelIcon from '@mui/icons-material/Cancel';
 import toast from 'react-hot-toast';
 import { createMeeting, deleteMeeting, getMyMeetings, updateMeeting } from '../../services/meetingService';
-import { elevatedSurfaceStyle, heroSectionStyle, pageBackgroundStyle } from '../../theme/designSystem';
+import { elevatedSurfaceStyle, heroSectionStyle, pageBackgroundStyle, pageShellSx } from '../../theme/designSystem';
 
 const BRANCH_OPTIONS = ['CSE', 'ECE', 'EEE', 'ME', 'CE', 'IT', 'CSM', 'CSD', 'AID', 'AIDS', 'AIML'];
 const YEAR_OPTIONS = ['1', '2', '3', '4'];
@@ -253,9 +252,8 @@ const MeetingInfo = () => {
   };
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="lg" sx={{ py: { xs: 1.5, sm: 2.25, md: 3 } }}>
-        <Box sx={{ ...heroSectionStyle(theme), mb: { xs: 1.5, sm: 2 }, p: { xs: 2.5, sm: 3 } }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: { xs: 1.5, sm: 2.25, md: 3 } }}>
+        <Box sx={{ ...heroSectionStyle(theme) }}>
           <Stack direction="row" spacing={1.75} alignItems="center" flexWrap="wrap">
             <Box sx={{ width: 64, height: 64, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.18)', backdropFilter: 'blur(8px)' }}>
               <GroupsIcon sx={{ fontSize: 36, color: '#fff' }} />
@@ -463,7 +461,6 @@ const MeetingInfo = () => {
             </Button>
           </DialogActions>
         </Dialog>
-      </Container>
     </Box>
   );
 };

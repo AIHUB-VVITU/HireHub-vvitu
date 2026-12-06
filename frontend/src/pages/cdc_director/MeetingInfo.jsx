@@ -6,7 +6,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Container,
   Dialog,
   DialogActions,
   DialogContent,
@@ -43,7 +42,7 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
-import { pageBackgroundStyle, elevatedSurfaceStyle, heroSectionStyle } from '../../theme/designSystem';
+import { pageBackgroundStyle, pageShellSx, elevatedSurfaceStyle, heroSectionStyle } from '../../theme/designSystem';
 import { approveMeeting, getApprovedMeetings, getPendingMeetings, getRejectedMeetings, rejectMeeting } from '../../services/meetingService';
 import { notificationService } from '../../services/notificationService';
 
@@ -302,9 +301,8 @@ const MeetingInfo = () => {
   };
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="xl" sx={{ py: { xs: 1.5, sm: 2.25, md: 3 } }}>
-        <Box sx={{ ...heroSectionStyle(theme), mb: { xs: 1.5, sm: 2 }, p: { xs: 2.25, sm: 3 } }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: { xs: 1.5, sm: 2.25, md: 3 } }}>
+        <Box sx={{ ...heroSectionStyle(theme) }}>
           <Stack direction="row" spacing={1.75} alignItems="center" flexWrap="wrap">
             <Avatar sx={{ width: 64, height: 64, bgcolor: 'rgba(255,255,255,0.18)' }}>
               <GroupsIcon sx={{ fontSize: 34, color: '#fff' }} />
@@ -479,7 +477,6 @@ const MeetingInfo = () => {
             </Button>
           </DialogActions>
         </Dialog>
-      </Container>
     </Box>
   );
 };

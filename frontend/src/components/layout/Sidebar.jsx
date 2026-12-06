@@ -43,7 +43,7 @@ import { useQuery } from '@tanstack/react-query';
 import { notificationService } from '../../services/notificationService';
 import { meetingService, getPendingMeetings } from '../../services/meetingService';
 import { getPendingApprovals } from '../../services/directorDashboardService';
-import { getAssignedStudents, getCounselorDashboard } from '../../services/counselorService';
+import { getCounselorDashboard } from '../../services/counselorService';
 import { fetchClient } from '../../services/apiClient';
 
 // Student Navigation Items
@@ -272,7 +272,6 @@ const COUNSELOR_NAVIGATION_ITEMS = [
     path: '/counselor/students',
     icon: <PeopleIcon />,
     section: 'main',
-    badge: true
   },
   {
     title: 'Student Applications',
@@ -300,6 +299,24 @@ const COUNSELOR_ONBOARDING_NAVIGATION_ITEMS = [
   {
     title: 'Counselor Onboarding',
     path: '/counselor/onboarding',
+    icon: <VerifiedUserIcon />,
+    section: 'main'
+  }
+];
+
+const CDC_ONBOARDING_NAVIGATION_ITEMS = [
+  {
+    title: 'CDS Onboarding',
+    path: '/cdc/onboarding',
+    icon: <VerifiedUserIcon />,
+    section: 'main'
+  }
+];
+
+const CDC_DIRECTOR_ONBOARDING_NAVIGATION_ITEMS = [
+  {
+    title: 'Director Onboarding',
+    path: '/director/onboarding',
     icon: <VerifiedUserIcon />,
     section: 'main'
   }
@@ -451,22 +468,19 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
           notificationService.getUnreadCount(),
         ]);
         return {
-          '/director/pending-approvals': (pendingDrives?.data || []).length,
+          '/director/pending-approvals': (
+            pendingDrives?.data?.pendingApprovals
+            || pendingDrives?.data?.approvals
+            || (Array.isArray(pendingDrives?.data) ? pendingDrives.data : [])
+            || []
+          ).length,
           '/director/meeting-approvals': unreadNotifications?.count || (pendingMeetings?.data || []).length,
         };
       }
 
       if (user.role === 'counselor') {
-        // Sidebar should reflect the same counts shown on the 'My Counselees' page
-        const [assignedStudentsResponse, dashboard] = await Promise.all([
-          getAssignedStudents(),
-          getCounselorDashboard(),
-        ]);
-        const assigned = Array.isArray(assignedStudentsResponse?.students)
-          ? assignedStudentsResponse.students.length
-          : (assignedStudentsResponse?.total || 0);
+        const dashboard = await getCounselorDashboard();
         return {
-          '/counselor/students': assigned || 0,
           '/counselor/approvals': dashboard?.stats?.activeApplications || 0,
         };
       }
@@ -479,12 +493,18 @@ const Sidebar = ({ drawerWidth, mobileOpen, onDrawerToggle, collapsed, onToggleC
   const studentOnboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
   const studentIsFullyVerified = user?.role === 'student' && ['verified', 'active'].includes(studentOnboardingStatus) && user?.isOnboardingComplete;
   const studentRestrictedNav = user?.role === 'student' && !studentIsFullyVerified;
+  const cdcStatus = String(user?.onboardingStatus || '').toLowerCase();
+  const cdcOnboardingIncomplete =
+    ['cdc_member', 'cdc_director'].includes(user?.role) &&
+    (cdcStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive);
 
   // Determine which navigation items to use based on user role
   const NAVIGATION_ITEMS = 
-    user?.role === 'cdc_member' ? CDC_NAVIGATION_ITEMS :
-    user?.role === 'cdc_director' ? CDC_DIRECTOR_NAVIGATION_ITEMS :
-    user?.role === 'hod' ? HOD_NAVIGATION_ITEMS :
+    user?.role === 'cdc_member'
+      ? (cdcOnboardingIncomplete ? CDC_ONBOARDING_NAVIGATION_ITEMS : CDC_NAVIGATION_ITEMS)
+    : user?.role === 'cdc_director'
+      ? (cdcOnboardingIncomplete ? CDC_DIRECTOR_ONBOARDING_NAVIGATION_ITEMS : CDC_DIRECTOR_NAVIGATION_ITEMS)
+    : user?.role === 'hod' ? HOD_NAVIGATION_ITEMS :
     user?.role === 'counselor' ? (counselorIsActive ? COUNSELOR_NAVIGATION_ITEMS : COUNSELOR_ONBOARDING_NAVIGATION_ITEMS) :
     user?.role === 'parent' ? PARENT_NAVIGATION_ITEMS :
     user?.role === 'alumni' ? ALUMNI_NAVIGATION_ITEMS :

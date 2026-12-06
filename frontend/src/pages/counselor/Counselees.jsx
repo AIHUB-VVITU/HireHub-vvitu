@@ -42,7 +42,7 @@ const Counselees = () => {
   return (
     <Box sx={pageBackgroundStyle(theme)}>
       <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 } }}>
-        <Box sx={{ ...heroSectionStyle(theme), mb: 2.5 }}>
+        <Box sx={{ ...heroSectionStyle(theme) }}>
           <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
             <Box sx={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.16)' }}>
               <GroupIcon sx={{ fontSize: 38, color: '#fff' }} />

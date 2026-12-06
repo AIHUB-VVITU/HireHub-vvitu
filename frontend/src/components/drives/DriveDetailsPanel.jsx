@@ -20,21 +20,16 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
   const [applyModalOpen, setApplyModalOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
 
-  // Helper updated for Task #5 to catch "All Genders" variants
+  // Helper for gender display on student drive details
   const formatGenderEligibility = (genderEligibility) => {
     if (Array.isArray(genderEligibility)) {
-      if (genderEligibility.length === 0) return 'M, F & T';
-      
-      const joined = genderEligibility.join(', ').toLowerCase();
-      if (joined.includes('all') || (joined.includes('male') && joined.includes('female'))) {
-        return 'M, F & T';
-      }
+      if (genderEligibility.length === 0) return 'All Genders';
       return genderEligibility.join(', ');
     }
 
     const normalized = String(genderEligibility || '').trim().toLowerCase();
     if (!normalized || normalized === 'all' || normalized === 'all genders' || normalized === 'any') {
-      return 'M, F & T';
+      return 'All Genders';
     }
 
     return genderEligibility;
@@ -53,8 +48,12 @@ const DriveDetailsPanel = ({ drive, isExpanded }) => {
   const student = {
     branch: profile?.branch,
     cgpa: profile?.cgpa,
-    backlogs: profile?.backlogs,
-    year: profile?.year
+    backlogs: profile?.backlogs ?? profile?.totalBacklogs ?? 0,
+    activeBacklogs: profile?.activeBacklogs ?? 0,
+    year: profile?.currentYear || profile?.year,
+    currentYear: profile?.currentYear || profile?.year,
+    gender: profile?.gender || profile?.sex,
+    sex: profile?.sex || profile?.gender,
   };
 
   const eligibility = checkEligibility(student, drive.eligibilityCriteria);

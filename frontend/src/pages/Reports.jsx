@@ -55,6 +55,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useQuery } from '@tanstack/react-query';
 import api from '../services/api'; 
+import { getApiBaseUrl } from '../config/apiBase';
 import toast from 'react-hot-toast';
 import {
   pageContainerStyle,
@@ -144,7 +145,7 @@ const Reports = () => {
 
       if (targetFormat !== 'json') {
         // Trigger file download via browser for CSV/Excel
-        const downloadUrl = `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/reports/generate?${queryParams}`;
+        const downloadUrl = `${getApiBaseUrl()}/api/reports/generate?${queryParams}`;
         window.open(downloadUrl, '_blank');
         toast.success(`Exporting ${targetFormat.toUpperCase()}...`);
         return;

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
   Box,
-  Container,
   Paper,
   Typography,
   Table,
@@ -40,6 +39,7 @@ import toast from 'react-hot-toast';
 import { getPendingApprovals, getApprovedDrives, getRejectedDrives, approveDrive, rejectDrive } from '../../services/directorDashboardService';
 import {
   pageBackgroundStyle,
+  pageShellSx,
   heroSectionStyle,
   elevatedSurfaceStyle,
 } from '../../theme/designSystem';
@@ -62,7 +62,7 @@ const PendingApprovals = () => {
   const [stats, setStats] = useState({
     pending: 0,
     approved: 0,
-    rejected: 0
+    rejected: 0,
   });
 
   const tableSurfaceSx = {
@@ -93,7 +93,7 @@ const PendingApprovals = () => {
       const [pendingRes, approvedRes, rejectedRes] = await Promise.all([
         getPendingApprovals(),
         getApprovedDrives(),
-        getRejectedDrives()
+        getRejectedDrives(),
       ]);
 
       const pending = pendingRes?.data?.pendingApprovals || [];
@@ -107,7 +107,7 @@ const PendingApprovals = () => {
       setStats({
         pending: pending.length,
         approved: approved.length,
-        rejected: rejected.length
+        rejected: rejected.length,
       });
     } catch (err) {
       console.error('Error fetching drives:', err);
@@ -198,6 +198,15 @@ const PendingApprovals = () => {
     });
   };
 
+  const formatRequestType = (value) => {
+    const raw = String(value || 'create').trim().toLowerCase();
+    if (raw === 'director_create') return 'Director create';
+    if (raw === 'create') return 'Create';
+    if (raw === 'update') return 'Edit';
+    if (raw === 'close') return 'Close';
+    return raw.replace(/_/g, ' ');
+  };
+
   const fieldLabels = {
     company: 'Company',
     jobRole: 'Job Role',
@@ -261,20 +270,17 @@ const PendingApprovals = () => {
 
   if (isLoading) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="xl" sx={{ py: 4 }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
           <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '70vh' }}>
             <CircularProgress size={60} />
           </Box>
-        </Container>
       </Box>
     );
   }
 
   if (error) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
-        <Container maxWidth="xl" sx={{ py: 4 }}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
           <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3 }}>
             <Alert severity="error" action={
               <Button color="inherit" size="small" onClick={fetchDriveData}>
@@ -284,20 +290,16 @@ const PendingApprovals = () => {
               {error}
             </Alert>
           </Paper>
-        </Container>
       </Box>
     );
   }
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-    <Container maxWidth="xl" sx={{ py: 4 }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: 4 }}>
       {/* Gradient Hero Section */}
       <Box
         sx={{
           ...heroSectionStyle(theme),
-          px: { xs: 2.5, sm: 3 },
-          py: { xs: 2.5, sm: 3 },
           position: 'relative',
           '&::before': {
             ...heroSectionStyle(theme)['&::before'],
@@ -337,7 +339,7 @@ const PendingApprovals = () => {
               Review, approve, and manage placement drives
             </Typography>
             <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={`Pending: ${stats.pending}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+              <Chip label={`Pending: ${pendingDrives.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               <Chip label={`Approved: ${stats.approved}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
               <Chip label={`Rejected: ${stats.rejected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
             </Box>
@@ -394,6 +396,9 @@ const PendingApprovals = () => {
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {drive.company}
                             </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip size="small" label="External" sx={{ height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
+                            )}
                           </Stack>
                         </TableCell>
                         <TableCell>{drive.jobRole}</TableCell>
@@ -477,17 +482,17 @@ const PendingApprovals = () => {
         {activeTab === 1 && (
           <>
             <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 800 }}>
-              Previously Approved Drives
+              Approved Decisions (all versions)
             </Typography>
 
             {approvedDrives.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 8 }}>
                 <ApproveIcon sx={{ fontSize: 64, color: 'success.main', mb: 2 }} />
                 <Typography variant="h6" color="text.secondary">
-                  No approved drives yet
+                  No approved decisions yet
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Drives approved will appear here
+                  Every approve action will be listed here with before/after content
                 </Typography>
               </Box>
             ) : (
@@ -497,10 +502,10 @@ const PendingApprovals = () => {
                     <TableRow>
                       <TableCell><strong>Company</strong></TableCell>
                       <TableCell><strong>Role</strong></TableCell>
-                      <TableCell><strong>Created By</strong></TableCell>
-                      <TableCell><strong>Submitted On</strong></TableCell>
-                      <TableCell><strong>Deadline</strong></TableCell>
-                      <TableCell><strong>Status</strong></TableCell>
+                      <TableCell><strong>Request</strong></TableCell>
+                      <TableCell><strong>Submitted By</strong></TableCell>
+                      <TableCell><strong>Decided On</strong></TableCell>
+                      <TableCell><strong>By</strong></TableCell>
                       <TableCell align="right"><strong>Actions</strong></TableCell>
                     </TableRow>
                   </TableHead>
@@ -513,27 +518,32 @@ const PendingApprovals = () => {
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {drive.company}
                             </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip size="small" label="External" sx={{ height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
+                            )}
                           </Stack>
                         </TableCell>
                         <TableCell>{drive.jobRole}</TableCell>
                         <TableCell>
-                          <Stack direction="row" alignItems="center" spacing={1}>
-                            <PersonIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                            <Typography variant="body2">{drive.cdcMember || 'N/A'}</Typography>
-                          </Stack>
+                          <Chip
+                            size="small"
+                            label={formatRequestType(drive.approvalRequest?.requestType)}
+                            color="info"
+                            variant="outlined"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Typography variant="body2">{drive.cdcMember || drive.approvalRequest?.submittedBy || 'N/A'}</Typography>
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" color="text.secondary">
-                            {formatDate(drive.createdAt)}
+                            {formatDate(drive.decidedAt || drive.updatedAt)}
                           </Typography>
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" color="text.secondary">
-                            {formatDate(drive.applicationDeadline)}
+                            {drive.decidedBy || 'N/A'}
                           </Typography>
-                        </TableCell>
-                        <TableCell>
-                          <Chip label="Active" color="success" size="small" variant="filled" />
                         </TableCell>
                         <TableCell align="right">
                           <Button
@@ -542,7 +552,7 @@ const PendingApprovals = () => {
                             startIcon={<ViewIcon />}
                             onClick={() => handleViewDetails(drive)}
                           >
-                            View
+                            Before / After
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -557,17 +567,17 @@ const PendingApprovals = () => {
         {activeTab === 2 && (
           <>
             <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 800 }}>
-              Rejected Drives
+              Rejected Decisions (all versions)
             </Typography>
 
             {rejectedDrives.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 8 }}>
                 <RejectIcon sx={{ fontSize: 64, color: 'error.main', mb: 2 }} />
                 <Typography variant="h6" color="text.secondary">
-                  No rejected drives
+                  No rejected decisions yet
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Rejected drives will appear here
+                  Every reject action will be listed here with before/after content
                 </Typography>
               </Box>
             ) : (
@@ -577,10 +587,10 @@ const PendingApprovals = () => {
                     <TableRow>
                       <TableCell><strong>Company</strong></TableCell>
                       <TableCell><strong>Role</strong></TableCell>
-                      <TableCell><strong>Created By</strong></TableCell>
-                      <TableCell><strong>Submitted On</strong></TableCell>
-                      <TableCell><strong>Deadline</strong></TableCell>
-                      <TableCell><strong>Status</strong></TableCell>
+                      <TableCell><strong>Request</strong></TableCell>
+                      <TableCell><strong>Reason</strong></TableCell>
+                      <TableCell><strong>Decided On</strong></TableCell>
+                      <TableCell><strong>By</strong></TableCell>
                       <TableCell align="right"><strong>Actions</strong></TableCell>
                     </TableRow>
                   </TableHead>
@@ -593,27 +603,36 @@ const PendingApprovals = () => {
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {drive.company}
                             </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip size="small" label="External" sx={{ height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
+                            )}
                           </Stack>
                         </TableCell>
                         <TableCell>{drive.jobRole}</TableCell>
                         <TableCell>
-                          <Stack direction="row" alignItems="center" spacing={1}>
-                            <PersonIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                            <Typography variant="body2">{drive.cdcMember || 'N/A'}</Typography>
-                          </Stack>
+                          <Chip
+                            size="small"
+                            label={formatRequestType(drive.approvalRequest?.requestType)}
+                            color="warning"
+                            variant="outlined"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Tooltip title={drive.decisionReason || drive.rejectionReason || ''} arrow>
+                            <Typography variant="body2" noWrap sx={{ maxWidth: 180 }}>
+                              {drive.decisionReason || drive.rejectionReason || '—'}
+                            </Typography>
+                          </Tooltip>
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" color="text.secondary">
-                            {formatDate(drive.createdAt)}
+                            {formatDate(drive.decidedAt || drive.updatedAt)}
                           </Typography>
                         </TableCell>
                         <TableCell>
                           <Typography variant="body2" color="text.secondary">
-                            {formatDate(drive.applicationDeadline)}
+                            {drive.decidedBy || 'N/A'}
                           </Typography>
-                        </TableCell>
-                        <TableCell>
-                          <Chip label="Rejected" color="error" size="small" variant="filled" />
                         </TableCell>
                         <TableCell align="right">
                           <Button
@@ -622,7 +641,7 @@ const PendingApprovals = () => {
                             startIcon={<ViewIcon />}
                             onClick={() => handleViewDetails(drive)}
                           >
-                            View
+                            Before / After
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -693,6 +712,21 @@ const PendingApprovals = () => {
                 <Typography variant="body2" sx={{ color: 'success.dark' }}>
                   Role: {selectedDrive.jobRole}
                 </Typography>
+                {String(selectedDrive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                  <>
+                    <Chip size="small" label="External apply" sx={{ mt: 1, height: 20, bgcolor: '#F5C542', color: '#111111', fontWeight: 700, border: 'none', '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 } }} />
+                    {selectedDrive.externalApplyUrl ? (
+                      <Typography variant="caption" display="block" sx={{ mt: 1, color: 'success.dark' }}>
+                        URL: {selectedDrive.externalApplyUrl}
+                      </Typography>
+                    ) : null}
+                    {selectedDrive.externalInstructions ? (
+                      <Typography variant="caption" display="block" sx={{ mt: 0.5, color: 'success.dark', whiteSpace: 'pre-wrap' }}>
+                        {selectedDrive.externalInstructions}
+                      </Typography>
+                    ) : null}
+                  </>
+                )}
               </Box>
               <Alert severity="info" sx={{ mt: 2 }}>
                 Once approved, this drive will become active and visible to all eligible students.
@@ -717,7 +751,13 @@ const PendingApprovals = () => {
       </Dialog>
 
       <Dialog open={detailsDialogOpen} onClose={handleDetailsClose} maxWidth="lg" fullWidth>
-        <DialogTitle>Drive Approval Details</DialogTitle>
+        <DialogTitle>
+          {selectedDrive?.decisionAction === 'reject'
+            ? 'Rejected Decision — Before / After'
+            : selectedDrive?.decisionAction === 'approve'
+              ? 'Approved Decision — Before / After'
+              : 'Drive Approval Details'}
+        </DialogTitle>
         <DialogContent>
           {selectedDrive && (
             <Box sx={{ pt: 1 }}>
@@ -729,7 +769,7 @@ const PendingApprovals = () => {
                   <Chip
                     size="small"
                     color="info"
-                    label={`Request: ${selectedDrive.approvalRequest?.requestType || selectedDrive.pendingAction || 'N/A'}`}
+                    label={`Request: ${formatRequestType(selectedDrive.approvalRequest?.requestType || selectedDrive.pendingAction)}`}
                   />
                   <Chip
                     size="small"
@@ -739,8 +779,22 @@ const PendingApprovals = () => {
                   <Chip
                     size="small"
                     color="warning"
-                    label={`Submitted on: ${formatDate(selectedDrive.approvalRequest?.submittedAt || selectedDrive.updatedAt || selectedDrive.createdAt)}`}
+                    label={`Submitted on: ${formatDate(selectedDrive.approvalRequest?.submittedAt || selectedDrive.createdAt)}`}
                   />
+                  {selectedDrive.decidedAt ? (
+                    <Chip
+                      size="small"
+                      color="default"
+                      label={`Decided on: ${formatDate(selectedDrive.decidedAt)}`}
+                    />
+                  ) : null}
+                  {selectedDrive.decisionReason || selectedDrive.rejectionReason ? (
+                    <Chip
+                      size="small"
+                      color="error"
+                      label={`Reason: ${selectedDrive.decisionReason || selectedDrive.rejectionReason}`}
+                    />
+                  ) : null}
                   <Chip
                     size="small"
                     color="success"
@@ -795,7 +849,6 @@ const PendingApprovals = () => {
           <Button onClick={handleDetailsClose}>Close</Button>
         </DialogActions>
       </Dialog>
-    </Container>
     </Box>
   );
 };

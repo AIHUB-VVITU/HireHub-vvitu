@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { hirehubDocsPlugin } from './vite.docsPlugin.js'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -7,6 +8,7 @@ export default defineConfig({
     react({
       jsxImportSource: '@emotion/react',
     }),
+    hirehubDocsPlugin(),
   ],
   optimizeDeps: {
     include: [

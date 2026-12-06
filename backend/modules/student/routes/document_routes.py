@@ -34,6 +34,21 @@ def normalize_status(status: str) -> str:
     return status or "Uploaded"
 
 
+def _require_roll(user: dict) -> str:
+    roll = user.get("rollNumber")
+    if roll:
+        return roll
+    from shared.core.database import profiles
+    profile = profiles.find_one({"email": user.get("email")}) or {}
+    roll = profile.get("rollNumber") or profile.get("rollNo") or profile.get("rollno")
+    if not roll:
+        raise HTTPException(
+            400,
+            "Roll number missing on profile. Complete onboarding / profile before managing documents.",
+        )
+    return roll
+
+
 def serialize_document(doc):
     return {
         "id": str(doc["_id"]),
@@ -59,9 +74,7 @@ def get_documents(
     driveId: Optional[str] = None,  # ✅ NEW: Optional filter by drive
     user=Depends(student_auth)
 ):
-    roll = user.get("rollNumber")
-    if not roll:
-        raise HTTPException(401, "Invalid token")
+    roll = _require_roll(user)
 
     query = {"rollNumber": roll}
     
@@ -83,9 +96,7 @@ def get_documents_for_drive(
     user=Depends(student_auth)
 ):
     """Get all documents uploaded for a specific drive"""
-    roll = user.get("rollNumber")
-    if not roll:
-        raise HTTPException(401, "Invalid token")
+    roll = _require_roll(user)
 
     docs = documents.find({
         "rollNumber": roll,
@@ -105,9 +116,7 @@ def upload_document(
     driveId: Optional[str] = Form(None),  # ✅ NEW: Optional drive association
     user=Depends(student_auth)
 ):
-    roll = user.get("rollNumber")
-    if not roll:
-        raise HTTPException(401, "Invalid token")
+    roll = _require_roll(user)
 
     if not file.filename:
         raise HTTPException(400, "No file selected")
@@ -269,7 +278,7 @@ def cdc_view_document(id: str, cdc_user=Depends(require_cdc_member)):
 # -------------------------------------------------
 @router.delete("/{id}")
 def delete_document(id: str, user=Depends(student_auth)):
-    roll = user.get("rollNumber")
+    roll = _require_roll(user)
 
     try:
         oid = ObjectId(id)
@@ -295,7 +304,7 @@ def delete_document(id: str, user=Depends(student_auth)):
 
 @router.get("/has-resume")
 def has_resume(user=Depends(student_auth)):
-    roll = user.get("rollNumber")
+    roll = _require_roll(user)
 
     doc = documents.find_one({
         "rollNumber": roll,

@@ -4,6 +4,7 @@ Utility functions for automatic calendar event creation
 """
 from datetime import datetime, timedelta
 from shared.core.database import calendar_events, profiles
+from shared.utils.eligibility import is_eligible
 from typing import List, Dict
 
 
@@ -78,39 +79,26 @@ def create_calendar_events_for_drive(drive_data: Dict, eligible_student_emails: 
 
 def get_eligible_students(eligibility_criteria: Dict) -> List[str]:
     """
-    Get list of student emails who match the eligibility criteria
-    
-    Args:
-        eligibility_criteria: Dict with branches, minCGPA, maxBacklogs, year
-        
-    Returns:
-        List of student email addresses
+    A2 — same eligibility rules as student apply (shared is_eligible),
+    including gender / years / branch aliases. Placement status must be active.
     """
-    query = {}
-    
-    # Branch filter
-    if eligibility_criteria.get("branches"):
-        query["branch"] = {"$in": eligibility_criteria["branches"]}
-    
-    # CGPA filter
-    if eligibility_criteria.get("minCGPA"):
-        query["cgpa"] = {"$gte": eligibility_criteria["minCGPA"]}
-    
-    # Backlog filter
-    if "maxBacklogs" in eligibility_criteria:
-        query["activeBacklogs"] = {"$lte": eligibility_criteria["maxBacklogs"]}
-    
-    # Year filter
-    if eligibility_criteria.get("year"):
-        query["year"] = {"$in": eligibility_criteria["year"]}
-    
-    # Placement status (active only)
-    query["placementStatus"] = "Active"
-    
-    # Get emails
-    eligible_students = profiles.find(query, {"email": 1})
-    emails = [student["email"] for student in eligible_students]
-    
+    candidates = list(profiles.find({
+        "$or": [
+            {"rollNo": {"$exists": True, "$nin": [None, ""]}},
+            {"rollno": {"$exists": True, "$nin": [None, ""]}},
+            {"email": {"$exists": True, "$nin": [None, ""]}},
+        ]
+    }))
+
+    emails = []
+    for profile in candidates:
+        placement = str(profile.get("placementStatus") or "active").strip().lower()
+        if placement not in {"active", "unplaced", ""}:
+            continue
+        if is_eligible(profile, eligibility_criteria or {}):
+            email = profile.get("email")
+            if email:
+                emails.append(email)
     return emails
 
 

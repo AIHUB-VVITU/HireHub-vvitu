@@ -3,11 +3,10 @@ import { Box, CircularProgress, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { decodeJWT } from '../../utils/jwtUtils';
-import { getRoleRedirectPath } from '../../utils/authRedirects';
+import { resolvePostAuthPath } from '../../utils/authRedirects';
 
 const safeParseUser = (value) => {
   if (!value) return null;
-
   try {
     return JSON.parse(value);
   } catch {
@@ -50,6 +49,8 @@ const OAuthCallbackPage = () => {
       department: decoded?.department,
       childEmail: decoded?.childEmail,
       branch: decoded?.branch,
+      programCode: decoded?.programCode,
+      branchName: decoded?.branchName,
       admissionYear: decoded?.admissionYear,
       passoutYear: decoded?.passoutYear,
       studentType: decoded?.studentType,
@@ -68,50 +69,7 @@ const OAuthCallbackPage = () => {
     sessionStorage.setItem('access_token', accessToken);
     sessionStorage.setItem('user_info', JSON.stringify(userInfo));
 
-    // Student onboarding flow:
-    // - pending_login_approval without counselor mapping -> choose counselor first
-    // - pending_login_approval with counselor mapping -> pending approval
-    // - login_approved / pending_profile_verification -> profile completion
-    // - verified / active -> drives
-    if (userInfo?.onboardingStatus === 'pending_login_approval') {
-      if (!userInfo?.counselorId && !userInfo?.counselorEmail) {
-        window.location.replace('/student/onboarding');
-      } else {
-        window.location.replace('/pending-approval');
-      }
-      return;
-    }
-
-    if (userInfo?.role === 'student') {
-      const statusKey = String(userInfo?.onboardingStatus || '').toLowerCase();
-      if (statusKey === 'pending_profile_verification') {
-        window.location.replace('/pending-approval');
-        return;
-      }
-      if (statusKey === 'login_approved') {
-        window.location.replace('/student/profile');
-        return;
-      }
-    }
-
-    // Counselors must complete their onboarding form before landing on approvals.
-    if (
-      (userInfo?.role === 'counselor' || role === 'counselor')
-      && userInfo?.onboardingStatus !== 'active'
-    ) {
-      window.location.replace('/counselor/onboarding');
-      return;
-    }
-
-    if (['cdc_member', 'cdc_director'].includes(userInfo?.role || role)) {
-      const statusKey = String(userInfo?.onboardingStatus || '').toLowerCase();
-      if (statusKey !== 'active' || !userInfo?.isOnboardingComplete || !userInfo?.isActive) {
-        window.location.replace('/cdc/onboarding');
-        return;
-      }
-    }
-
-    const targetPath = returnTo || getRoleRedirectPath(userInfo?.role || role);
+    const targetPath = resolvePostAuthPath(userInfo, { returnTo });
     window.location.replace(targetPath);
   }, [navigate, searchParams]);
 
@@ -122,7 +80,7 @@ const OAuthCallbackPage = () => {
         display: 'grid',
         placeItems: 'center',
         bgcolor: 'background.default',
-        px: 2
+        px: 2,
       }}
     >
       <Box sx={{ textAlign: 'center' }}>

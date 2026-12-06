@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, useParams } from "react-router-dom";
 
 import DashboardHome from "./DashboardHome";
 import Statistics from "./Statistics";
@@ -13,12 +13,18 @@ import NotFound from "./NotFound";
 import AlumniTalksPublic from "../alumni/AlumniTalksPublic";
 import Reports from "../Reports";
 
+function EditDriveRoute() {
+  const { id } = useParams();
+  return <CreateJobNotification key={id || "edit-drive"} />;
+}
+
 export default function DirectorRoutes() {
   return (
     <Routes>
       <Route path="dashboard" element={<DashboardHome />} />
         <Route path="drives" element={<ViewJobNotifications />} />
         <Route path="create-job" element={<CreateJobNotification />} />
+        <Route path="edit-job-notification/:id" element={<EditDriveRoute />} />
       <Route path="manage-students" element={<ManageStudents />} />
       <Route path="manage-staff" element={<ManageStaff />} />
       <Route path="profile" element={<Profile />} />

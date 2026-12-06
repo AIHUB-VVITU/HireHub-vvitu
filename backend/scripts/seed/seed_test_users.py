@@ -42,6 +42,8 @@ def seed_test_users():
             "designation": "Placement Officer",
             "password": test_password,
             "role": "cdc_member",
+            "onboardingStatus": "active",
+            "isOnboardingComplete": True,
             "createdAt": datetime.utcnow(),
             "isActive": True
         },
@@ -53,6 +55,8 @@ def seed_test_users():
             "designation": "CDC Director",
             "password": hash_password("director123"),  # Different password for security
             "role": "cdc_director",
+            "onboardingStatus": "active",
+            "isOnboardingComplete": True,
             "createdAt": datetime.utcnow(),
             "updatedAt": datetime.utcnow(),
             "isActive": True
@@ -65,6 +69,8 @@ def seed_test_users():
             "designation": "CDC Director",
             "password": hash_password("director123"),  # Same password
             "role": "cdc_director",
+            "onboardingStatus": "active",
+            "isOnboardingComplete": True,
             "createdAt": datetime.utcnow(),
             "updatedAt": datetime.utcnow(),
             "isActive": True

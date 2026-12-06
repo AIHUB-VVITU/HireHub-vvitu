@@ -1,6 +1,7 @@
 import { fetchClient } from './apiClient';
+import { getApiBaseUrl } from '../config/apiBase';
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+const API_BASE_URL = getApiBaseUrl();
 
 const toIntOrUndefined = (value) => {
   if (value === null || value === undefined || value === '') return undefined;

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>HireHub · Master QA Report</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root { --navy:#1B365D; --blue:#2C5F8D; --bg:#f0f4f8; --card:#fff; --text:#1a2332; --muted:#5c6b7a; --border:#e2e8f0; --ok:#198754; }
+* { box-sizing:border-box; }
+body { margin:0; font-family:Inter,system-ui,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+header { background:linear-gradient(135deg,var(--navy),var(--blue)); color:#fff; padding:2rem 1.5rem; }
+header h1 { margin:0 0 .25rem; font-size:1.75rem; }
+header p { margin:.25rem 0; opacity:.92; }
+.wrap { max-width:1100px; margin:0 auto; padding:1.5rem; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1rem; margin:1.5rem 0; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:1rem 1.25rem; box-shadow:0 2px 8px rgba(27,54,93,.06); }
+.card h2 { margin:0 0 .5rem; font-size:.85rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+.card .num { font-size:2rem; font-weight:800; color:var(--navy); }
+.card .sub { font-size:.85rem; color:var(--muted); }
+.verdict { background:#d1e7dd; border:1px solid #a3cfbb; color:#0f5132; padding:1rem 1.25rem; border-radius:12px; font-weight:700; margin-bottom:1.5rem; }
+.block { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:1.25rem; margin-bottom:1.25rem; }
+.block h2 { margin-top:0; color:var(--navy); font-size:1.15rem; }
+.block h3 { color:var(--blue); font-size:1rem; }
+table { width:100%; border-collapse:collapse; font-size:.9rem; }
+th,td { border:1px solid var(--border); padding:.5rem .65rem; text-align:left; vertical-align:top; }
+th { background:#e8f1fb; color:var(--navy); }
+.ok { color:var(--ok); font-weight:600; }
+.muted { color:var(--muted); font-size:.85rem; }
+.test-list { margin:0; padding-left:1.2rem; }
+.test-list li { margin:.35rem 0; }
+.links a { color:var(--blue); font-weight:600; }
+.flow { background:#f8fafc; padding:1rem; border-radius:8px; font-family:ui-monospace,monospace; font-size:.85rem; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap" style="padding:0">
+    <h1>HireHub · Master QA Report</h1>
+    <p>VVIT Placement Platform — all automated gates</p>
+    <p>Generated 2026-10-23 12:58 IST</p>
+  </div>
+</header>
+<div class="wrap">
+  <div class="verdict">ALL AUTOMATED GATES PASS — 72 checks (54 Python + 18 Playwright)</div>
+  <div class="cards">
+    <div class="card"><h2>Gate A</h2><div class="num">44</div><div class="sub">unit + contract + smoke</div></div>
+    <div class="card"><h2>Gate B</h2><div class="num">9</div><div class="sub">api + integration</div></div>
+    <div class="card"><h2>Python total</h2><div class="num">54</div><div class="sub">full suite</div></div>
+    <div class="card"><h2>Playwright</h2><div class="num">18</div><div class="sub">~78s E2E run</div></div>
+  </div>
+  <section class="block links">
+    <h2>Detailed evidence</h2>
+    <ul>
+      <li><a href="playwright/playwright-report/HireHub-QA-Phase1.html">Phase 1 E2E (screenshots inline)</a></li>
+      <li><a href="playwright/playwright-report/HireHub-QA-Phase2.html">Phase 2 E2E (screenshots inline)</a></li>
+      <li><a href="HireHub-MASTER-QA-REPORT.md">Markdown version of this report</a></li>
+      <li><a href="QA_REPORT.md">QA quick reference</a></li>
+    </ul>
+  </section>
+  <section class="block">
+    <h2>Testing flow</h2>
+    <div class="flow">Gate A (pytest) → Gate B (pytest + Mongo) → seed_phase2_qa.py → Playwright Phase 1 → Playwright Phase 2 → Master report</div>
+  </section>
+  <section class="block">
+    <h2>Playwright Phase 1 (12)</h2>
+    <table><thead><tr><th>QA-ID</th><th>Area</th><th>Flow</th><th>Expected</th><th>Status</th></tr></thead><tbody><tr><td><code>QA-PUB-01</code></td><td>Public</td><td>Landing → Select role</td><td>Four role cards visible</td><td class='ok'>PASS</td></tr><tr><td><code>QA-PUB-02</code></td><td>Docs</td><td>/docs portal</td><td>Documentation shell loads</td><td class='ok'>PASS</td></tr><tr><td><code>QA-PUB-03</code></td><td>Student auth</td><td>Student login</td><td>Microsoft/OAuth messaging</td><td class='ok'>PASS</td></tr><tr><td><code>QA-PUB-04</code></td><td>CDC auth</td><td>CDS login</td><td>Google OAuth CTA</td><td class='ok'>PASS</td></tr><tr><td><code>QA-API-01</code></td><td>API</td><td>GET /docs</td><td>HTTP 200 when API up</td><td class='ok'>PASS</td></tr><tr><td><code>QA-API-02</code></td><td>API</td><td>Applicants without JWT</td><td>401/403/422</td><td class='ok'>PASS</td></tr><tr><td><code>QA-CDC-01</code></td><td>CDC</td><td>/cdc/jobs</td><td>Placement Drives + metrics</td><td class='ok'>PASS</td></tr><tr><td><code>QA-STU-01</code></td><td>Student</td><td>/student/drives</td><td>Placement Drives catalog</td><td class='ok'>PASS</td></tr><tr><td><code>QA-STU-02</code></td><td>Student</td><td>/student/applications</td><td>My Applications</td><td class='ok'>PASS</td></tr><tr><td><code>QA-DIR-01</code></td><td>Director</td><td>Pending approvals</td><td>Drive Approvals queue</td><td class='ok'>PASS</td></tr><tr><td><code>QA-DIR-02</code></td><td>Director</td><td>/director/drives</td><td>Placement drives list</td><td class='ok'>PASS</td></tr><tr><td><code>QA-CDC-02</code></td><td>CDC</td><td>/cdc/create-job</td><td>Create drive form loads</td><td class='ok'>PASS</td></tr></tbody></table>
+  </section>
+  <section class="block">
+    <h2>Playwright Phase 2 (6)</h2>
+    <table><thead><tr><th>QA-ID</th><th>Area</th><th>Flow</th><th>Expected</th><th>Status</th></tr></thead><tbody><tr><td><code>QA-P2-01</code></td><td>Director</td><td>Approve pending drive</td><td>QA P2 Pending Corp → Active</td><td class='ok'>PASS</td></tr><tr><td><code>QA-P2-02</code></td><td>Student</td><td>Internal apply</td><td>Apply modal + docs → My Applications</td><td class='ok'>PASS</td></tr><tr><td><code>QA-P2-03</code></td><td>Student</td><td>External proof state</td><td>Applied/proof visible on drives</td><td class='ok'>PASS</td></tr><tr><td><code>QA-P2-04</code></td><td>CDC</td><td>Proof column</td><td>Expand drive → Proof on external corp</td><td class='ok'>PASS</td></tr><tr><td><code>QA-P2-05</code></td><td>CDC</td><td>View Final Results</td><td>Dialog with final outcomes</td><td class='ok'>PASS</td></tr><tr><td><code>QA-P2-06</code></td><td>Student</td><td>View Final Results</td><td>My Applications → scoped panel</td><td class='ok'>PASS</td></tr></tbody></table>
+  </section>
+  <section class="block">
+    <h2>Playwright execution log (this run)</h2>
+    <table><thead><tr><th>#</th><th>Test</th><th>Status</th></tr></thead><tbody><tr><td>1</td><td>Step 1–3: Home → Select role → role cards visible (3.3s)</td><td class='ok'>passed</td></tr><tr><td>2</td><td>Step 4–5: Docs portal loads nav and default page (1.6s)</td><td class='ok'>passed</td></tr><tr><td>3</td><td>Step 6: Student login page shows Microsoft OAuth (no password) (1.7s)</td><td class='ok'>passed</td></tr><tr><td>4</td><td>Step 7: CDS login page shows Google OAuth (1.7s)</td><td class='ok'>passed</td></tr><tr><td>5</td><td>Step 1: OpenAPI docs respond when API is up (13ms)</td><td class='ok'>passed</td></tr><tr><td>6</td><td>Step 2: CDC applicants route requires auth (4ms)</td><td class='ok'>passed</td></tr><tr><td>7</td><td>Step 1–4: CDS placement drives list loads (4.4s)</td><td class='ok'>passed</td></tr><tr><td>8</td><td>Step 1–3: Default route → Placement Drives catalog (5.3s)</td><td class='ok'>passed</td></tr><tr><td>9</td><td>Step 4–5: My Applications page loads (4.2s)</td><td class='ok'>passed</td></tr><tr><td>10</td><td>Step 1–3: Pending approvals queue (3.8s)</td><td class='ok'>passed</td></tr><tr><td>11</td><td>Step 4–5: Director can view all placement drives (4.2s)</td><td class='ok'>passed</td></tr><tr><td>12</td><td>Step 1–2: Create job notification form loads (4.1s)</td><td class='ok'>passed</td></tr><tr><td>13</td><td>QA-P2-01: Approve pending QA drive (4.5s)</td><td class='ok'>passed</td></tr><tr><td>14</td><td>QA-P2-02: Apply to internal QA drive (5.1s)</td><td class='ok'>passed</td></tr><tr><td>15</td><td>QA-P2-03: Student sees external applied state (proof via seed) (4.0s)</td><td class='ok'>passed</td></tr><tr><td>16</td><td>QA-P2-04: CDS views proof on expanded drive (4.9s)</td><td class='ok'>passed</td></tr><tr><td>17</td><td>QA-P2-05: CDC View Final Results (4.7s)</td><td class='ok'>passed</td></tr><tr><td>18</td><td>QA-P2-06: Student View Final Results on application (4.8s)</td><td class='ok'>passed</td></tr></tbody></table>
+  </section>
+  <section class="block">
+    <h2>Python tests by area</h2>
+    <section class='block'><h3>Unit tests (36)</h3><ul class='test-list'><li><span class='ok'>passed</span> <strong>test_normalize_known_statuses</strong> <span class='muted'>tests/unit/test_application_status</span></li><li><span class='ok'>passed</span> <strong>test_normalize_placement_status</strong> <span class='muted'>tests/unit/test_application_status</span></li><li><span class='ok'>passed</span> <strong>test_normalize_selection_process_list_and_arrow_string</strong> <span class='muted'>tests/unit/test_application_status</span></li><li><span class='ok'>passed</span> <strong>test_status_to_round_result_final</strong> <span class='muted'>tests/unit/test_application_status</span></li><li><span class='ok'>passed</span> <strong>test_build_approval_snapshot_normalizes_fields</strong> <span class='muted'>tests/unit/test_approval_snapshots</span></li><li><span class='ok'>passed</span> <strong>test_serialize_approval_decision_director_create</strong> <span class='muted'>tests/unit/test_approval_snapshots</span></li><li><span class='ok'>passed</span> <strong>test_build_approval_history_entry_approve</strong> <span class='muted'>tests/unit/test_approval_snapshots</span></li><li><span class='ok'>passed</span> <strong>test_canonicalize_branch_upper</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_canonicalize_year_aliases</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_canonicalize_gender</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_eligible_student_passes</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_ineligible_low_cgpa</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_ineligible_branch</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_invalid_criteria_string_fails_closed</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_missing_profile_fails</strong> <span class='muted'>tests/unit/test_eligibility</span></li><li><span class='ok'>passed</span> <strong>test_elevate_status_never_downgrades</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_is_external_drive</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_link_click_does_not_create_application</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_confirm_applied_creates_application_self_reported</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_confirm_with_email_proof_is_proof_submitted</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_confirm_not_yet_stays_clicked</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_confirm_wont_apply_dismisses</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_internal_apply_blocked_on_external_helpers</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_csv_import_company_confirmed_overrides_self_report</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_csv_import_unmatched_roll_reported</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_funnel_counts_clicked_vs_self_reported</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_job_notification_create_requires_external_url</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_job_notification_create_external_ok</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_tracked_url_includes_hh_ref</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_confirm_reminder_24h</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_manual_status_and_employer_token</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_ats_webhook_and_funnel_analytics</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_ats_webhook_rejects_bad_secret</strong> <span class='muted'>tests/unit/test_external_tracking</span></li><li><span class='ok'>passed</span> <strong>test_access_token_lifetime_is_at_least_eight_hours</strong> <span class='muted'>tests/unit/test_jwt_config</span></li><li><span class='ok'>passed</span> <strong>test_require_onboarding_complete_blocked</strong> <span class='muted'>tests/unit/test_onboarding_gate</span></li><li><span class='ok'>passed</span> <strong>test_require_onboarding_complete_allowed</strong> <span class='muted'>tests/unit/test_onboarding_gate</span></li></ul></section><section class='block'><h3>Smoke / release gates (4)</h3><ul class='test-list'><li><span class='ok'>passed</span> <strong>test_frontend_docs_plugin_exists</strong> <span class='muted'>tests/smoke/test_release_gates</span></li><li><span class='ok'>passed</span> <strong>test_docker_frontend_copies_docs</strong> <span class='muted'>tests/smoke/test_release_gates</span></li><li><span class='ok'>passed</span> <strong>test_nginx_serves_doc_files</strong> <span class='muted'>tests/smoke/test_release_gates</span></li><li><span class='ok'>passed</span> <strong>test_access_token_env_example_is_eight_hours</strong> <span class='muted'>tests/smoke/test_release_gates</span></li></ul></section><section class='block'><h3>API tests (9)</h3><ul class='test-list'><li><span class='ok'>passed</span> <strong>test_approval_decisions_requires_director</strong> <span class='muted'>tests/api/test_drive_approvals_api</span></li><li><span class='ok'>passed</span> <strong>test_approval_decisions_approve_list_shape</strong> <span class='muted'>tests/api/test_drive_approvals_api</span></li><li><span class='ok'>passed</span> <strong>test_pending_approvals_endpoint</strong> <span class='muted'>tests/api/test_drive_approvals_api</span></li><li><span class='ok'>passed</span> <strong>test_external_redirect_confirm_funnel_import</strong> <span class='muted'>tests/api/test_external_tracking_api</span></li><li><span class='ok'>passed</span> <strong>test_external_v2_v3_endpoints</strong> <span class='muted'>tests/api/test_external_tracking_api</span></li><li><span class='ok'>passed</span> <strong>test_external_endpoints_require_auth</strong> <span class='muted'>tests/api/test_external_tracking_api</span></li><li><span class='ok'>passed</span> <strong>test_openapi_exposes_critical_hirehub_paths</strong> <span class='muted'>tests/api/test_openapi_and_auth_refresh</span></li><li><span class='ok'>passed</span> <strong>test_auth_refresh_requires_bearer</strong> <span class='muted'>tests/api/test_openapi_and_auth_refresh</span></li><li><span class='ok'>passed</span> <strong>test_auth_refresh_with_valid_token</strong> <span class='muted'>tests/api/test_openapi_and_auth_refresh</span></li></ul></section>
+  </section>
+</div>
+</body>
+</html>

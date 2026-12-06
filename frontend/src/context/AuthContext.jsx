@@ -1,12 +1,14 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { authService } from '../services/authService';
-import { decodeJWT, isTokenExpired } from '../utils/jwtUtils';
+import { refreshAccessToken } from '../services/apiClient';
+import { decodeJWT, isTokenExpired, shouldRefreshToken } from '../utils/jwtUtils';
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const refreshBusyRef = useRef(false);
 
   const updateUser = (patch) => {
     setUser((current) => {
@@ -16,7 +18,30 @@ export const AuthProvider = ({ children }) => {
     });
   };
 
-  // ✅ Restore login on refresh with JWT decode
+  const trySilentRefresh = useCallback(async () => {
+    const token = sessionStorage.getItem('access_token');
+    if (!token || refreshBusyRef.current) return;
+
+    if (isTokenExpired(token)) {
+      sessionStorage.removeItem('access_token');
+      sessionStorage.removeItem('user_info');
+      setUser(null);
+      return;
+    }
+
+    if (!shouldRefreshToken(token)) return;
+
+    refreshBusyRef.current = true;
+    try {
+      await refreshAccessToken();
+    } catch {
+      // Keep session until the token actually expires / next API 401
+    } finally {
+      refreshBusyRef.current = false;
+    }
+  }, []);
+
+  // Restore login on refresh with JWT decode
   useEffect(() => {
     const token = sessionStorage.getItem('access_token');
     const userInfo = sessionStorage.getItem('user_info');
@@ -46,7 +71,6 @@ export const AuthProvider = ({ children }) => {
         isActive: storedUser?.isActive,
       });
     } else {
-      // Clear expired token
       sessionStorage.removeItem('access_token');
       sessionStorage.removeItem('user_info');
     }
@@ -54,8 +78,30 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
+  // Silent refresh: poll + on tab focus / visibility (≈1 min before 8h expiry)
+  useEffect(() => {
+    if (!user) return undefined;
+
+    trySilentRefresh();
+    const intervalId = window.setInterval(trySilentRefresh, 30_000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        trySilentRefresh();
+      }
+    };
+
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [user, trySilentRefresh]);
+
   const login = async (email, password, role = 'student') => {
-    // ⚠️ FORCE CLEAR OLD SESSION before login
     sessionStorage.removeItem('access_token');
     sessionStorage.removeItem('user_info');
     setUser(null);
@@ -66,18 +112,13 @@ export const AuthProvider = ({ children }) => {
       throw new Error('Invalid login response');
     }
 
-    console.log('[AUTH] New token received:', res.access_token.substring(0, 50) + '...');
-    console.log('[AUTH] User role from response:', res.user?.role);
-
-    // ✅ STORE TOKEN
     sessionStorage.setItem('access_token', res.access_token);
     
-    // ✅ STORE USER INFO
     const userInfo = {
       email: res.user?.email || email,
       firstName: res.user?.firstName,
       lastName: res.user?.lastName,
-      name: res.user?.name, // For director
+      name: res.user?.name,
       role: res.user?.role || role,
       rollNumber: res.user?.rollNumber,
       profilePicture: res.user?.profilePicture,
@@ -97,8 +138,6 @@ export const AuthProvider = ({ children }) => {
     };
     
     sessionStorage.setItem('user_info', JSON.stringify(userInfo));
-
-    // ✅ UPDATE AUTH STATE
     setUser(userInfo);
 
     return { success: true, user: userInfo };
@@ -122,7 +161,7 @@ export const AuthProvider = ({ children }) => {
 
   const isAuthenticated = !!user;
 
-  if (loading) return null; // avoid flicker
+  if (loading) return null;
 
   return (
     <AuthContext.Provider value={{ user, isAuthenticated, login, signup, logout, updateUser }}>

@@ -1,0 +1,32 @@
+{
+  "profiles": [
+    {
+      "email": "eligible.student@vvit.net",
+      "branch": "CSM",
+      "cgpa": 8.5,
+      "currentYear": "Final Year",
+      "gender": "Male",
+      "backlogs": 0
+    },
+    {
+      "email": "low.cgpa@vvit.net",
+      "branch": "CSM",
+      "cgpa": 6.0,
+      "currentYear": "Final Year",
+      "gender": "Female",
+      "backlogs": 0
+    }
+  ],
+  "drives": [
+    {
+      "company": "Fixture Corp",
+      "role": "SDE Intern",
+      "eligibilityCriteria": {
+        "branches": ["CSM", "CIC"],
+        "minCGPA": 7.0,
+        "allowedYears": ["Final Year"],
+        "genderEligibility": "All"
+      }
+    }
+  ]
+}

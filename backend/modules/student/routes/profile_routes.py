@@ -134,6 +134,21 @@ def select_counselor(payload: dict, current_user=Depends(get_current_user)):
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
 
+    # O-09: lock counselor remapping while approval/profile gates are in flight
+    status_key = str(student.get("onboardingStatus") or "").lower()
+    has_counselor = bool(student.get("counselorId") or student.get("counselorEmail"))
+    login_rejected = bool(student.get("lastLoginRejection"))
+    locked_statuses = {
+        "pending_login_approval",
+        "login_approved",
+        "pending_profile_verification",
+    }
+    if has_counselor and status_key in locked_statuses and not login_rejected:
+        raise HTTPException(
+            status_code=403,
+            detail="Counselor is locked after selection until login rejection or admin remap.",
+        )
+
     counselor_ref = str(payload.get("counselorId") or payload.get("counselorEmail") or "").strip()
     if not counselor_ref:
         raise HTTPException(status_code=400, detail="Counselor selection is required")
@@ -314,11 +329,19 @@ def get_profile(user=Depends(student_auth)):
         "phone": user_data.get("phone"),
         "rollNumber": user_data.get("rollNumber"),
 
-        "branch": profile.get("branch") if profile else None,
+        "branch": (profile.get("branch") if profile else None) or user_data.get("branch") or user_data.get("programCode"),
+        "programCode": (profile.get("programCode") if profile else None) or user_data.get("programCode") or ((profile or {}).get("studentEmailMeta") or user_data.get("studentEmailMeta") or {}).get("programCode"),
+        "branchName": (profile.get("branchName") if profile else None) or user_data.get("branchName") or ((profile or {}).get("studentEmailMeta") or user_data.get("studentEmailMeta") or {}).get("branchName"),
+        "collegeName": (profile.get("collegeName") if profile else None) or user_data.get("collegeName") or ((profile or {}).get("studentEmailMeta") or user_data.get("studentEmailMeta") or {}).get("collegeName"),
+        "admissionYear": (profile.get("admissionYear") if profile else None) or user_data.get("admissionYear"),
+        "passoutYear": (profile.get("passoutYear") if profile else None) or user_data.get("passoutYear"),
+        "studentType": (profile.get("studentType") if profile else None) or user_data.get("studentType"),
+        "studentEmailMeta": (profile.get("studentEmailMeta") if profile else None) or user_data.get("studentEmailMeta"),
         "section": profile.get("section") if profile else None,
         "year": profile.get("year") if profile else None,
         "cgpa": profile.get("cgpa") if profile else None,
         "backlogs": profile.get("backlogs") if profile else None,
+        "gender": (profile.get("gender") if profile else None) or (profile.get("sex") if profile else None),
 
         "skills": profile.get("skills", []) if profile else [],
         "address": profile.get("address") if profile else {},
@@ -366,6 +389,16 @@ def update_profile(
     # -----------------------
     # UPDATE USERS COLLECTION
     # -----------------------
+    student_doc = users.find_one({"email": user["email"], "role": "student"}) or {}
+    status_key = str(student_doc.get("onboardingStatus") or "").lower()
+    has_counselor = bool(student_doc.get("counselorId") or student_doc.get("counselorEmail"))
+    login_rejected = bool(student_doc.get("lastLoginRejection"))
+    counselor_locked = (
+        has_counselor
+        and status_key in {"pending_login_approval", "login_approved", "pending_profile_verification"}
+        and not login_rejected
+    )
+
     user_update = {}
     if data.firstName is not None:
         user_update["firstName"] = data.firstName
@@ -374,6 +407,11 @@ def update_profile(
     if data.phone is not None:
         user_update["phone"] = data.phone
     if data.counselorId is not None:
+        if counselor_locked and str(data.counselorId) != str(student_doc.get("counselorId") or ""):
+            raise HTTPException(
+                status_code=403,
+                detail="Counselor cannot be changed while onboarding approval is in progress.",
+            )
         user_update["counselorId"] = data.counselorId
 
     if user_update:
@@ -387,8 +425,12 @@ def update_profile(
     # -----------------------
     profile_update = {}
 
-    if data.branch is not None:
-        profile_update["branch"] = data.branch
+    # O-06/O-07: ignore client attempts to overwrite formula branch identity
+    # Keep branch/programCode server-owned from OAuth email parse.
+    if data.gender is not None:
+        gender_value = str(data.gender).strip()
+        if gender_value:
+            profile_update["gender"] = gender_value
     if data.section is not None:
         profile_update["section"] = data.section
     if data.year is not None:
@@ -408,6 +450,11 @@ def update_profile(
     if data.settings is not None:
         profile_update["settings"] = data.settings.dict()
     if data.counselorId is not None:
+        if counselor_locked and str(data.counselorId) != str(student_doc.get("counselorId") or ""):
+            raise HTTPException(
+                status_code=403,
+                detail="Counselor cannot be changed while onboarding approval is in progress.",
+            )
         counselor_id = str(data.counselorId).strip()
         if counselor_id:
             counselor = None

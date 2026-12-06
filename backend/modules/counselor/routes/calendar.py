@@ -12,6 +12,7 @@ import re
 
 from shared.core.database import db
 from shared.middleware.auth import require_counselor
+from shared.utils.application_status import normalize_application_status
 
 router = APIRouter(prefix="/calendar", tags=["Counselor Calendar"])
 
@@ -25,7 +26,7 @@ drives = db["drives"]
 
 
 def normalize_status(status: str) -> str:
-    return str(status or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return normalize_application_status(status)
 
 
 def parse_datetime(value):

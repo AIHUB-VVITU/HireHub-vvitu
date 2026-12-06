@@ -29,9 +29,28 @@ export * from './typography';
  */
 export const pageBackgroundStyle = (theme) => ({
   bgcolor: theme.palette.mode === 'dark' ? 'background.default' : 'grey.50',
-  minHeight: '100vh',
-  width: '100%'
+  minHeight: '100%',
+  width: '100%',
+  maxWidth: '100%',
+  boxSizing: 'border-box',
 });
+
+/**
+ * Single content-column contract for authenticated app pages.
+ * MainLayout owns the outer maxWidth; pages must NOT nest a second competing maxWidth
+ * around only the hero or only the body.
+ */
+export const PAGE_CONTENT_MAX_WIDTH = '1400px';
+
+export const pageShellSx = {
+  width: '100%',
+  maxWidth: '100%',
+  mx: 'auto',
+  boxSizing: 'border-box',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'stretch',
+};
 
 /**
  * Page Container Style
@@ -39,22 +58,33 @@ export const pageBackgroundStyle = (theme) => ({
  */
 export const pageContainerStyle = {
   width: '100%',
+  maxWidth: '100%',
+  boxSizing: 'border-box',
   py: SPACING.page.py,
-  px: SPACING.page.px
+  px: 0, // MainLayout owns horizontal gutter — avoid double padding
 };
 
 /**
  * Hero Section Style
- * Standard hero section style for dashboards
+ * Uniform height contract across role pages:
+ * - shared vertical padding + minHeight for list/dashboard heroes
+ * - width 100% of page shell; content may grow (e.g. profile actions)
+ * - pages should not override py / mb / p on heroes
  */
 export const heroSectionStyle = (theme) => ({
+  width: '100%',
+  maxWidth: '100%',
+  boxSizing: 'border-box',
+  display: 'flex',
+  alignItems: 'center',
   background: theme.palette.mode === 'dark'
     ? 'linear-gradient(135deg, rgba(96, 165, 250, 0.15) 0%, rgba(52, 211, 153, 0.15) 100%)'
     : 'linear-gradient(135deg, #1B365D 0%, #2C5F8D 100%)',
   borderRadius: 3,
-  pt: 4,
-  pb: 5,
-  mb: 3,
+  px: { xs: 2.5, sm: 3, md: 3.5 },
+  py: { xs: 2.5, md: 3 },
+  minHeight: { xs: 128, md: 140 },
+  mb: 2.5,
   position: 'relative',
   overflow: 'hidden',
   boxShadow: theme.palette.mode === 'dark'

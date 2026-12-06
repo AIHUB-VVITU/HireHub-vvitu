@@ -3,19 +3,18 @@ import {
   Box,
   Button,
   Typography,
-  Paper,
-  Container,
   Stack,
   Chip,
   Divider,
-  Avatar,
   CircularProgress,
   Alert,
   List,
   ListItem,
   ListItemIcon,
   ListItemText,
-  useTheme,
+  Stepper,
+  Step,
+  StepLabel,
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -27,17 +26,19 @@ import {
   Logout as LogoutIcon,
   VerifiedOutlined as VerifiedOutlinedIcon,
   PersonOutline as PersonOutlineIcon,
+  School as SchoolIcon,
+  Edit as EditIcon,
 } from '@mui/icons-material';
 import { authService } from '../../services/authService';
-import Navbar from '../../components/layout/Navbar';
-import Footer from '../../components/common/Footer';
-import { pageBackgroundStyle, elevatedSurfaceStyle, heroSectionStyle } from '../../theme/designSystem';
+import { useAuth } from '../../context/AuthContext';
+import { resolvePostAuthPath } from '../../utils/authRedirects';
+import RoleAuthShell from '../../components/auth/RoleAuthShell';
 
 const PendingApprovalPage = () => {
-  const theme = useTheme();
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const { updateUser, logout } = useAuth();
 
   useEffect(() => {
     let mounted = true;
@@ -46,15 +47,43 @@ const PendingApprovalPage = () => {
       try {
         const res = await authService.getOnboardingStatus();
         if (!mounted) return;
-        setStatus(res);
 
-        // Allow this page to show for either login approval or personal-data verification
         const statusKey = String(res?.onboardingStatus || '').toLowerCase();
-        if (!['pending_login_approval', 'pending_profile_verification'].includes(statusKey)) {
-          sessionStorage.removeItem('access_token');
-          sessionStorage.removeItem('user_info');
-          navigate('/select-role', { replace: true });
+        const patch = {
+          onboardingStatus: res?.onboardingStatus,
+          isOnboardingComplete: Boolean(res?.isOnboardingComplete),
+          isActive: Boolean(res?.isActive),
+          lastLoginRejection: res?.lastLoginRejection,
+          lastPersonalDataRejection: res?.lastPersonalDataRejection,
+          counselorId: res?.counselorId,
+          counselorEmail: res?.counselorEmail,
+        };
+
+        // Personal-data rejection → profile edit (also covers login_approved after BE reject)
+        if (res?.lastPersonalDataRejection && statusKey !== 'pending_login_approval') {
+          updateUser(patch);
+          navigate('/student/profile', { replace: true });
+          return;
         }
+
+        if (!['pending_login_approval', 'pending_profile_verification'].includes(statusKey)) {
+          updateUser(patch);
+
+          let sessionUser = {};
+          try {
+            sessionUser = JSON.parse(sessionStorage.getItem('user_info') || '{}');
+          } catch {
+            sessionUser = {};
+          }
+          navigate(
+            resolvePostAuthPath({ ...sessionUser, role: 'student', ...patch }),
+            { replace: true }
+          );
+          return;
+        }
+
+        updateUser(patch);
+        setStatus(res);
       } catch (err) {
         if (!mounted) return;
         sessionStorage.removeItem('access_token');
@@ -65,39 +94,71 @@ const PendingApprovalPage = () => {
       }
     };
 
-    // initial fetch
     fetchStatus();
-
-    // Poll every 10s for status updates
     const interval = setInterval(fetchStatus, 10000);
 
-    return () => { mounted = false; clearInterval(interval); };
-  }, []);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, [navigate, updateUser]);
 
   const handleLogout = () => {
-    sessionStorage.removeItem('access_token');
-    sessionStorage.removeItem('user_info');
+    if (typeof logout === 'function') {
+      logout();
+    } else {
+      sessionStorage.removeItem('access_token');
+      sessionStorage.removeItem('user_info');
+    }
     navigate('/select-role');
   };
 
   const statusKey = String(status?.onboardingStatus || '').toLowerCase();
   const isLoginPending = statusKey === 'pending_login_approval';
   const isProfilePending = statusKey === 'pending_profile_verification';
-  const rejection = status?.lastLoginRejection || status?.lastPersonalDataRejection;
+  const loginRejection = status?.lastLoginRejection;
+  const personalRejection = status?.lastPersonalDataRejection;
+  const rejection = loginRejection || personalRejection;
+  const needsProfileFix = Boolean(personalRejection);
+  const needsOnboardingFix = Boolean(loginRejection) && !status?.counselorId && !status?.counselorEmail;
+  const journeySteps = ['Login approval', 'Profile verification', 'Verified'];
+  const activeStep = isLoginPending ? 0 : isProfilePending ? 1 : 2;
 
   const statusMeta = useMemo(() => {
     if (isLoginPending) {
       return {
-        label: 'Login approval in progress',
-        title: 'Your counselor is reviewing your login request',
-        subtitle: 'You can return here any time to check the latest status.',
+        label: loginRejection ? 'Login needs attention' : 'Login approval in progress',
+        title: loginRejection
+          ? 'Your counselor rejected this login request'
+          : 'Your counselor is reviewing your login request',
+        subtitle: loginRejection
+          ? 'Read the reason below, then re-select your counselor or wait for a new review.'
+          : 'You can return here any time to check the latest status.',
         icon: HourglassBottomIcon,
-        chipColor: 'warning',
-        badge: 'Awaiting counselor action',
+        chipColor: loginRejection ? 'error' : 'warning',
+        badge: loginRejection ? 'Rejected — fix and continue' : 'Awaiting counselor action',
         step1: 'Submitted login request',
         step2: 'Counselor review',
         step3: 'Access enabled',
-        description: 'Your account is waiting for counselor approval before full access is granted.',
+        description: loginRejection
+          ? 'Your login is still pending. Use the button below to continue onboarding after reading the rejection reason.'
+          : 'Your account is waiting for counselor approval before full access is granted.',
+      };
+    }
+
+    if (needsProfileFix) {
+      return {
+        label: 'Profile needs corrections',
+        title: 'Counselor asked you to update your profile',
+        subtitle: 'Fix the gaps listed below, then resubmit from your profile page.',
+        icon: VerifiedOutlinedIcon,
+        chipColor: 'error',
+        badge: 'Rejected — edit profile to continue',
+        step1: 'Profile submitted once',
+        step2: 'Counselor found gaps',
+        step3: 'Fix, resubmit, get verified',
+        description:
+          'Verification was not approved. Open your profile, complete the missing fields, and submit again for counselor review.',
       };
     }
 
@@ -111,218 +172,179 @@ const PendingApprovalPage = () => {
       step1: 'Profile completed and submitted',
       step2: 'Counselor checks personal details',
       step3: 'Profile access unlocked',
-      description: 'Your personal data is in counselor review. Once verified, your profile flow continues automatically.',
+      description:
+        'Your personal data is in counselor review. Once verified, you continue automatically to the portal.',
     };
-  }, [isLoginPending, isProfilePending]);
+  }, [isLoginPending, needsProfileFix, loginRejection]);
 
-  const StatusIcon = statusMeta.icon;
-
-  if (loading) return (
-    <Box sx={{ ...pageBackgroundStyle(theme), minHeight: '100vh' }}>
-      <Navbar />
-      <Container maxWidth="md" sx={{ pt: { xs: 12, md: 14 }, pb: 10 }}>
-        <Paper sx={{ ...elevatedSurfaceStyle(theme), p: { xs: 3, md: 4 }, borderRadius: 4, textAlign: 'center' }}>
-          <CircularProgress />
-          <Typography variant="h6" sx={{ mt: 2, fontWeight: 800 }}>
-            Checking approval status
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-            We’re loading your current onboarding state.
-          </Typography>
-        </Paper>
-      </Container>
-      <Footer />
-    </Box>
+  const logoutBtn = (
+    <Button
+      size="small"
+      startIcon={<LogoutIcon sx={{ fontSize: 16 }} />}
+      onClick={handleLogout}
+      sx={{ textTransform: 'none', fontWeight: 600 }}
+    >
+      Logout
+    </Button>
   );
 
-  if (!status || !['pending_login_approval', 'pending_profile_verification'].includes(String(status.onboardingStatus || '').toLowerCase())) {
+  if (loading) {
+    return (
+      <RoleAuthShell
+        accent="#0d7377"
+        badge="Student"
+        BadgeIcon={SchoolIcon}
+        title="Checking approval status"
+        subtitle="We’re loading your current onboarding state."
+        showBack={false}
+        wide
+        topRight={logoutBtn}
+      >
+        <Stack alignItems="center" spacing={1.5} sx={{ py: 2 }}>
+          <CircularProgress size={32} />
+          <Typography variant="body2" color="text.secondary">
+            Checking approval status…
+          </Typography>
+        </Stack>
+      </RoleAuthShell>
+    );
+  }
+
+  if (
+    !status ||
+    !['pending_login_approval', 'pending_profile_verification'].includes(
+      String(status.onboardingStatus || '').toLowerCase()
+    )
+  ) {
     return null;
   }
 
   return (
-    <Box sx={{ ...pageBackgroundStyle(theme), minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <Navbar />
+    <RoleAuthShell
+      accent="#0d7377"
+      badge="Student"
+      BadgeIcon={SchoolIcon}
+      title={statusMeta.title}
+      subtitle={statusMeta.subtitle}
+      showBack={false}
+      wide
+      topRight={logoutBtn}
+    >
+      <Stack spacing={2.5}>
+        <Chip
+          label={statusMeta.label}
+          size="small"
+          color={statusMeta.chipColor}
+          sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
+        />
 
-      <Box sx={{ flex: 1, pt: { xs: 11, md: 13 }, pb: { xs: 10, md: 12 } }}>
-        <Container maxWidth="lg">
-          <Box sx={{ ...heroSectionStyle(theme), mb: 3 }}>
-            <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" sx={{ position: 'relative', zIndex: 1 }}>
-              <Avatar sx={{ width: 72, height: 72, bgcolor: 'rgba(255,255,255,0.16)', color: '#fff' }}>
-                <StatusIcon sx={{ fontSize: 36 }} />
-              </Avatar>
-              <Box sx={{ flex: 1 }}>
-                <Chip
-                  label={statusMeta.label}
-                  size="small"
-                  color={statusMeta.chipColor}
-                  sx={{ mb: 1, fontWeight: 700 }}
-                />
-                <Typography variant="h4" sx={{ color: '#fff', fontWeight: 900, lineHeight: 1.1 }}>
-                  {statusMeta.title}
-                </Typography>
-                <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)', mt: 0.75, maxWidth: 760 }}>
-                  {statusMeta.subtitle}
-                </Typography>
-              </Box>
-            </Stack>
-          </Box>
+        <Box>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1.5 }}>
+            Your onboarding journey
+          </Typography>
+          <Stepper activeStep={activeStep} alternativeLabel>
+            {journeySteps.map((label) => (
+              <Step key={label}>
+                <StepLabel>{label}</StepLabel>
+              </Step>
+            ))}
+          </Stepper>
+        </Box>
 
-          <Paper sx={{ ...elevatedSurfaceStyle(theme), borderRadius: 4, overflow: 'hidden' }}>
-            <Box sx={{ p: { xs: 2.5, md: 4 } }}>
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between">
-                <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap">
-                  <Chip
-                    icon={<AccessTimeIcon />}
-                    label={statusMeta.badge}
-                    color={isLoginPending ? 'warning' : 'info'}
-                    variant="outlined"
-                    sx={{ fontWeight: 700 }}
-                  />
-                  <Chip
-                    icon={<LockOutlinedIcon />}
-                    label="Access temporarily limited"
-                    variant="outlined"
-                    sx={{ fontWeight: 700 }}
-                  />
-                </Stack>
+        {rejection?.rejectionReason && (
+          <Alert severity="error">
+            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+              Rejection reason
+            </Typography>
+            <Typography variant="body2">{rejection.rejectionReason}</Typography>
+          </Alert>
+        )}
 
-                <Button variant="outlined" color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
-                  Log out
-                </Button>
-              </Stack>
-
-              <Typography variant="h5" sx={{ mt: 2.5, fontWeight: 900 }}>
-                {isLoginPending ? 'Login approval pending' : 'Personal data verification pending'}
-              </Typography>
-              <Typography variant="body1" color="text.secondary" sx={{ mt: 1.25, maxWidth: 840, lineHeight: 1.8 }}>
-                {statusMeta.description}
-              </Typography>
-
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                spacing={1.5}
-                sx={{ mt: 2.5 }}
-                useFlexGap
-                flexWrap="wrap"
+        {(needsProfileFix || needsOnboardingFix || loginRejection) && (
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
+            {needsProfileFix && (
+              <Button
+                variant="contained"
+                size="large"
+                startIcon={<EditIcon />}
+                onClick={() => navigate('/student/profile', { replace: true })}
               >
-                {rejection && (
-                  <Alert severity="warning" sx={{ width: '100%', borderRadius: 3 }} icon={<InfoOutlinedIcon />}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
-                      Rejection reason provided by counselor
-                    </Typography>
-                    <Typography variant="body2" sx={{ mt: 0.5 }}>
-                      {rejection.rejectionReason || rejection.reason || 'No reason provided'}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-                      Reviewed by {rejection.rejectedBy || rejection.by || 'counselor'} on {rejection.rejectedAt ? new Date(rejection.rejectedAt).toLocaleString() : 'unknown date'}
-                    </Typography>
-                  </Alert>
-                )}
-              </Stack>
+                Fix profile & resubmit
+              </Button>
+            )}
+            {(needsOnboardingFix || (loginRejection && !needsProfileFix)) && (
+              <Button
+                variant="contained"
+                size="large"
+                startIcon={<EditIcon />}
+                onClick={() =>
+                  navigate(
+                    needsOnboardingFix ? '/student/onboarding' : '/pending-approval',
+                    { replace: true }
+                  )
+                }
+              >
+                {needsOnboardingFix ? 'Re-select counselor' : 'Continue'}
+              </Button>
+            )}
+          </Stack>
+        )}
 
-              <Divider sx={{ my: 3 }} />
+        <Box>
+          <Chip label={statusMeta.badge} size="small" sx={{ mb: 1.5, fontWeight: 700 }} />
+          <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
+            {statusMeta.description}
+          </Typography>
+          <Divider sx={{ mb: 2 }} />
+          <List dense>
+            <ListItem>
+              <ListItemIcon>
+                <CheckCircleOutlineIcon color="success" />
+              </ListItemIcon>
+              <ListItemText primary={statusMeta.step1} />
+            </ListItem>
+            <ListItem>
+              <ListItemIcon>
+                <AccessTimeIcon color="warning" />
+              </ListItemIcon>
+              <ListItemText primary={statusMeta.step2} />
+            </ListItem>
+            <ListItem>
+              <ListItemIcon>
+                <LockOutlinedIcon color="disabled" />
+              </ListItemIcon>
+              <ListItemText primary={statusMeta.step3} />
+            </ListItem>
+          </List>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}
+          >
+            <InfoOutlinedIcon sx={{ fontSize: 16 }} />
+            {needsProfileFix
+              ? 'After you fix and resubmit, you will return here until the counselor approves.'
+              : 'This page refreshes every 10 seconds. When approved, you continue without signing out.'}
+          </Typography>
+        </Box>
 
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2 }}>
-                {[
-                  { title: statusMeta.step1, helper: isLoginPending ? 'Your request has been received.' : 'Your profile submission is complete.', icon: CheckCircleOutlineIcon, done: true },
-                  { title: statusMeta.step2, helper: 'A counselor is reviewing the submission.', icon: AccessTimeIcon, done: false },
-                  { title: statusMeta.step3, helper: 'Access unlocks once approved.', icon: VerifiedOutlinedIcon, done: false },
-                ].map((item, index) => (
-                  <Paper
-                    key={item.title}
-                    variant="outlined"
-                    sx={{
-                      p: 2.25,
-                      borderRadius: 3,
-                      bgcolor: item.done ? (theme.palette.mode === 'dark' ? 'rgba(96,165,250,0.08)' : 'rgba(27,54,93,0.04)') : 'background.paper',
-                    }}
-                  >
-                    <Stack direction="row" spacing={1.25} alignItems="center">
-                      <Avatar sx={{ width: 38, height: 38, bgcolor: item.done ? 'success.main' : 'primary.main' }}>
-                        <item.icon sx={{ fontSize: 20 }} />
-                      </Avatar>
-                      <Box>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
-                          Step {index + 1}
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                          {item.title}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25, lineHeight: 1.6 }}>
-                      {item.helper}
-                    </Typography>
-                  </Paper>
-                ))}
-              </Box>
-
-              <Divider sx={{ my: 3 }} />
-
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.15fr 0.85fr' }, gap: 2.5 }}>
-                <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, bgcolor: 'background.paper' }}>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 900, mb: 1.25 }}>
-                    What happens next
-                  </Typography>
-                  <List disablePadding>
-                    {[
-                      'Your submission stays queued until the counselor completes review.',
-                      'If the counselor rejects the profile, you will see the reason here and can edit your details.',
-                      'Once approved, the app will move you forward automatically without extra steps.',
-                    ].map((item) => (
-                      <ListItem key={item} disableGutters sx={{ alignItems: 'flex-start', py: 0.5 }}>
-                        <ListItemIcon sx={{ minWidth: 34, mt: 0.4 }}>
-                          <CheckCircleOutlineIcon color="primary" fontSize="small" />
-                        </ListItemIcon>
-                        <ListItemText
-                          primary={item}
-                          primaryTypographyProps={{ variant: 'body2', sx: { lineHeight: 1.7, color: 'text.primary' } }}
-                        />
-                      </ListItem>
-                    ))}
-                  </List>
-                </Paper>
-
-                <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, bgcolor: 'background.paper' }}>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 900, mb: 1.25 }}>
-                    Quick actions
-                  </Typography>
-                  <Stack spacing={1.2}>
-                    {rejection && (
-                      <Button
-                        fullWidth
-                        variant="contained"
-                        color="secondary"
-                        onClick={() => {
-                          try {
-                            const stored = JSON.parse(sessionStorage.getItem('user_info') || '{}');
-                            stored.lastPersonalDataRejection = rejection;
-                            sessionStorage.setItem('user_info', JSON.stringify(stored));
-                          } catch (err) {
-                            // ignore
-                          }
-                          navigate('/student/profile');
-                        }}
-                      >
-                        Edit details & Resubmit
-                      </Button>
-                    )}
-                    <Button fullWidth variant="outlined" onClick={() => navigate('/select-role')}>
-                      Sign in as different user
-                    </Button>
-                    <Button fullWidth variant="text" onClick={handleLogout}>
-                      Log out
-                    </Button>
-                  </Stack>
-                </Paper>
-              </Box>
-            </Box>
-          </Paper>
-        </Container>
-      </Box>
-
-      <Footer />
-    </Box>
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <PersonOutlineIcon color="primary" />
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
+              What happens next
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {needsProfileFix
+                ? 'Open Complete Profile, fill Phone / Resume / Skills (and any other gaps), then Submit for Verification again.'
+                : isLoginPending
+                  ? 'After login approval you will complete your placement profile, then submit it for personal-data verification.'
+                  : 'After profile verification you unlock drives and applications.'}
+            </Typography>
+          </Box>
+        </Stack>
+      </Stack>
+    </RoleAuthShell>
   );
 };
 

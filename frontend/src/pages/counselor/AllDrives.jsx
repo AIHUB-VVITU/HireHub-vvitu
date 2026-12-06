@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Box,
-  Container,
   Typography,
   CircularProgress,
   Alert,
@@ -24,7 +23,7 @@ import {
   ExpandLess as ExpandLessIcon,
 } from '@mui/icons-material';
 import { driveService } from '../../services/driveService';
-import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
+import { pageBackgroundStyle, pageShellSx, heroSectionStyle, elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 
 const AllDrives = () => {
   const theme = useTheme();
@@ -73,10 +72,9 @@ const AllDrives = () => {
   };
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="xl" sx={{ py: { xs: 2, md: 3 } }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, py: { xs: 2, md: 3 } }}>
         {/* Hero Section */}
-        <Box sx={{ ...heroSectionStyle(theme), mb: 3 }}>
+        <Box sx={{ ...heroSectionStyle(theme) }}>
           <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
             <Box sx={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.16)', backdropFilter: 'blur(8px)' }}>
               <BusinessCenterIcon sx={{ fontSize: 40, color: '#fff' }} />
@@ -167,9 +165,25 @@ const AllDrives = () => {
                       {/* Header */}
                       <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between" sx={{ mb: 1.5 }}>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Typography variant="h6" sx={{ fontWeight: 800, mb: 0.5, fontSize: '1.1rem' }} noWrap title={drive.company}>
-                            {drive.company || 'Unknown Company'}
-                          </Typography>
+                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                            <Typography variant="h6" sx={{ fontWeight: 800, fontSize: '1.1rem' }} noWrap title={drive.company}>
+                              {drive.company || 'Unknown Company'}
+                            </Typography>
+                            {String(drive.applyType || '').toUpperCase() === 'EXTERNAL' && (
+                              <Chip
+                                size="small"
+                                label="External"
+                                sx={{
+                                  height: 20,
+                                  bgcolor: '#F5C542',
+                                  color: '#111111',
+                                  fontWeight: 700,
+                                  border: 'none',
+                                  '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 }
+                                }}
+                              />
+                            )}
+                          </Stack>
                           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 1 }}>
                             {drive.role || 'Position'}
                           </Typography>
@@ -301,7 +315,6 @@ const AllDrives = () => {
             })}
           </Grid>
         )}
-      </Container>
     </Box>
   );
 };

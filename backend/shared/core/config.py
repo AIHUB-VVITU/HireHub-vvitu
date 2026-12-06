@@ -23,16 +23,20 @@ class Settings(BaseSettings):
     # ========================================
     # JWT/AUTHENTICATION (UNIFIED)
     # ========================================
+    # Local/dev may use the default. Production MUST set a strong SECRET_KEY
+    # and ENVIRONMENT=production (or REQUIRE_STRONG_SECRETS=true).
     SECRET_KEY: str = "SUPER_SECRET_KEY_CHANGE_ME"
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
-    
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 480  # 8 hours (silent refresh before expiry)
+    ENVIRONMENT: str = "development"
+    REQUIRE_STRONG_SECRETS: bool = False
+    DEBUG: bool = True
+
     # ========================================
     # SERVER CONFIGURATION
     # ========================================
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8000
-    DEBUG: bool = True
     API_PUBLIC_URL: str = "http://localhost:8000"
     FRONTEND_APP_URL: str = "http://localhost:5173"
 
@@ -70,30 +74,18 @@ class Settings(BaseSettings):
     # CORS CONFIGURATION
     # ========================================
     ALLOWED_ORIGINS: List[str] = [
-        "http://localhost:5173",      # Student frontend
+        "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "http://localhost:5174",      # CDC frontend (if separate)
+        "http://localhost:5174",
         "http://127.0.0.1:5174",
-        "http://localhost:5175",      # Vite default dev port
+        "http://localhost:5175",
         "http://127.0.0.1:5175",
-        "http://localhost:5176",      # Alternative dev ports
-        "http://127.0.0.1:5176",
-        "http://localhost:5177",
-        "http://127.0.0.1:5177",
-        "http://localhost:5178",
-        "http://127.0.0.1:5178",
-        "http://localhost:5179",
-        "http://127.0.0.1:5179",
-        "http://localhost:5180",
-        "http://127.0.0.1:5180",
-        "http://localhost:5181",
-        "http://127.0.0.1:5181",
-        "http://localhost:5182",
-        "http://127.0.0.1:5182",
-        "http://localhost:5183",
-        "http://127.0.0.1:5183",
-        "http://localhost:5184",
-        "http://127.0.0.1:5184",
+        "http://localhost:9080",
+        "http://127.0.0.1:9080",
+        "http://localhost:9020",
+        "http://127.0.0.1:9020",
+        "https://hirehub.aihub-vvitu.social",
+        "http://hirehub.aihub-vvitu.social",
     ]
     
     # ========================================
@@ -122,6 +114,40 @@ class Settings(BaseSettings):
 
 # Create settings instance
 settings = Settings()
+
+_WEAK_SECRETS = {
+    "SUPER_SECRET_KEY_CHANGE_ME",
+    "secret",
+    "changeme",
+    "hirehub",
+}
+_WEAK_PASSKEYS = {"placement@vvit", "HIREHUBCSM2026"}
+
+
+def _assert_production_secrets() -> None:
+    env = str(settings.ENVIRONMENT or "").strip().lower()
+    force = bool(settings.REQUIRE_STRONG_SECRETS)
+    if env not in {"production", "prod"} and not force:
+        return
+    if settings.SECRET_KEY in _WEAK_SECRETS or len(settings.SECRET_KEY or "") < 32:
+        raise RuntimeError(
+            "Refusing to start: set a strong SECRET_KEY (>=32 chars) for production "
+            "(ENVIRONMENT=production or REQUIRE_STRONG_SECRETS=true)."
+        )
+    if settings.CDC_ONBOARDING_PASSKEY in _WEAK_PASSKEYS:
+        raise RuntimeError(
+            "Refusing to start: set CDC_ONBOARDING_PASSKEY to a non-default value in production."
+        )
+    # Counselor passkeys JSON must not be only the known demo key
+    if "HIREHUBCSM2026" in (settings.COUNSELOR_BRANCH_PASSKEYS_JSON or ""):
+        raise RuntimeError(
+            "Refusing to start: replace default COUNSELOR_BRANCH_PASSKEYS_JSON values in production."
+        )
+    if settings.DEBUG:
+        raise RuntimeError("Refusing to start: DEBUG must be false in production.")
+
+
+_assert_production_secrets()
 
 # Export commonly used settings
 SECRET_KEY = settings.SECRET_KEY

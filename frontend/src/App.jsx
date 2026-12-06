@@ -7,6 +7,7 @@ import { UIPreferencesProvider } from './context/UIPreferencesContext';
 
 // Pages
 import HomePage from './pages/students/landing/HomePage';
+import DocsPortal from './pages/docs/DocsPortal';
 import SelectRolePage from './pages/auth/SelectRolePage';
 import Login from './pages/auth/Login';
 import Signup from './pages/auth/Signup';
@@ -71,6 +72,8 @@ const queryClient = new QueryClient({
   },
 });
 
+import { resolvePostAuthPath } from './utils/authRedirects';
+
 /* -----------------------------
    Public Route Guard
 ------------------------------ */
@@ -78,40 +81,7 @@ const PublicRoute = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
 
   if (isAuthenticated) {
-    // Redirect authenticated users away from public pages
-    const role = user?.role;
-      if (role === 'student') {
-      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
-      if (onboardingStatus === 'pending_login_approval') {
-        return <Navigate to={user?.counselorId || user?.counselorEmail ? '/pending-approval' : '/student/onboarding'} replace />;
-      }
-      if (onboardingStatus === 'pending_profile_verification') {
-        return <Navigate to="/pending-approval" replace />;
-      }
-      if (onboardingStatus === 'login_approved') {
-        return <Navigate to="/student/profile" replace />;
-      }
-      return <Navigate to="/student/drives" replace />;
-    }
-    if (role === 'cdc_member') {
-      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
-      if (onboardingStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive) {
-        return <Navigate to="/cdc/onboarding" replace />;
-      }
-      return <Navigate to="/cdc/jobs" replace />;
-    }
-    if (role === 'cdc_director') {
-      const onboardingStatus = String(user?.onboardingStatus || '').toLowerCase();
-      if (onboardingStatus === 'pending_passkey_confirmation' || !user?.isOnboardingComplete || !user?.isActive) {
-        return <Navigate to="/cdc/onboarding" replace />;
-      }
-      return <Navigate to="/director/drives" replace />;
-    }
-    if (role === 'counselor') {
-      return <Navigate to="/counselor/dashboard" replace />;
-    }
-    // Fallback for any other authenticated role
-    return <Navigate to="/" replace />;
+    return <Navigate to={resolvePostAuthPath(user)} replace />;
   }
 
   return children;
@@ -157,6 +127,8 @@ function App() {
               <Routes>
                 {/* ---------- Public ---------- */}
                 <Route path="/" element={<HomePage />} />
+                <Route path="/docs" element={<DocsPortal />} />
+                <Route path="/docs/:section/:slug" element={<DocsPortal />} />
                 <Route path="/select-role" element={<SelectRolePage />} />
                 <Route path="/auth/oauth/callback" element={<OAuthCallbackPage />} />
                 <Route path="/pending-approval" element={<PendingApprovalPage />} />
@@ -242,6 +214,7 @@ function App() {
                     </ProtectedRoute>
                   }
                 >
+                  <Route path="onboarding" element={<CDCOnboarding />} />
                   <Route path="*" element={<DirectorRoutes />} />
                 </Route>
 

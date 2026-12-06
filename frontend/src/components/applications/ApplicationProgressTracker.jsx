@@ -10,13 +10,10 @@ import {
 } from '@mui/material';
 import {
   Assignment as AppliedIcon,
-  Visibility as ReviewIcon,
-  StarHalf as ShortlistIcon,
   Event as InterviewIcon,
   EmojiEvents as ResultIcon,
   CheckCircle as CheckIcon,
   Cancel as CancelIcon,
-  HourglassEmpty as PendingIcon
 } from '@mui/icons-material';
 import { styled } from '@mui/material/styles';
 
@@ -26,7 +23,7 @@ const ColorlibConnector = styled(StepConnector)(({ theme }) => ({
   },
   active: {
     '& .MuiStepConnector-line': {
-      backgroundImage: 'linear-gradient(95deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
+      backgroundImage: 'linear-gradient(95deg, #0d7377 0%, #14919b 50%, #2dd4bf 100%)',
     },
   },
   completed: {
@@ -48,12 +45,12 @@ const ColorlibStepIconRoot = styled('div')(({ theme, ownerState }) => ({
   color: '#fff',
   width: 50,
   height: 50,
-  display: 'flex',
   borderRadius: '50%',
+  display: 'flex',
   justifyContent: 'center',
   alignItems: 'center',
   ...(ownerState.active && {
-    backgroundImage: 'linear-gradient(136deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
+    backgroundImage: 'linear-gradient(136deg, #0d7377 0%, #14919b 50%, #2dd4bf 100%)',
     boxShadow: '0 4px 10px 0 rgba(0,0,0,.25)',
   }),
   ...(ownerState.completed && {
@@ -66,47 +63,94 @@ const ColorlibStepIconRoot = styled('div')(({ theme, ownerState }) => ({
 
 function ColorlibStepIcon(props) {
   const { active, completed, className, icon, error } = props;
-
   const icons = {
     1: <AppliedIcon />,
-    2: <ReviewIcon />,
-    3: <ShortlistIcon />,
-    4: <InterviewIcon />,
-    5: error ? <CancelIcon /> : <ResultIcon />
+    2: <InterviewIcon />,
+    3: <ResultIcon />,
   };
 
   return (
     <ColorlibStepIconRoot ownerState={{ completed, active, error }} className={className}>
-      {completed ? <CheckIcon /> : icons[String(icon)]}
+      {completed ? <CheckIcon /> : (error ? <CancelIcon /> : (icons[String(icon)] || <InterviewIcon />))}
     </ColorlibStepIconRoot>
   );
 }
 
-const ApplicationProgressTracker = ({ status, rejectedAt = null }) => {
-  const steps = [
-    { label: 'Applied', value: 'applied' },
-    { label: 'Under Review', value: 'review' },
-    { label: 'Shortlisted', value: 'shortlisted' },
-    { label: 'Interview', value: 'interview' },
-    { label: 'Result', value: 'result' }
-  ];
+const normalizeRounds = (selectionProcess) => {
+  if (!selectionProcess) return [];
+  if (Array.isArray(selectionProcess)) {
+    return selectionProcess
+      .map((item, index) => {
+        if (typeof item === 'string') return item.trim();
+        if (item && typeof item === 'object') {
+          return String(item.round || item.name || item.title || `Round ${index + 1}`).trim();
+        }
+        return '';
+      })
+      .filter(Boolean);
+  }
+  if (typeof selectionProcess === 'string') {
+    return selectionProcess
+      .split(/\s*(?:→|->)\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
 
-  // Map status to step index
-  const statusMap = {
-    'applied': 0,
-    'pending': 0,
-    'under_review': 1,
-    'review': 1,
-    'shortlisted': 2,
-    'interview': 3,
-    'interview_scheduled': 3,
-    'selected': 4,
-    'rejected': rejectedAt || 4,
-    'withdrawn': rejectedAt || 0
-  };
+/**
+ * Progress tracker aligned to drive selectionProcess (R5).
+ * Falls back to Applied → Result only when no rounds exist.
+ */
+const ApplicationProgressTracker = ({
+  status,
+  selectionProcess = null,
+  roundProgress = null,
+  currentRound = null,
+  rejectedAt = null,
+}) => {
+  const rounds = normalizeRounds(selectionProcess);
+  const steps = rounds.length > 0
+    ? [
+        { label: 'Applied', value: 'applied' },
+        ...rounds.map((name, idx) => ({ label: name, value: `round_${idx}`, roundIndex: idx })),
+        { label: 'Result', value: 'result' },
+      ]
+    : [
+        { label: 'Applied', value: 'applied' },
+        { label: 'In Process', value: 'process' },
+        { label: 'Result', value: 'result' },
+      ];
 
-  const currentStatus = (status || 'applied').toLowerCase();
-  const activeStep = statusMap[currentStatus] ?? 0;
+  const currentStatus = String(status || 'applied').toLowerCase().replace(/[-\s]/g, '_');
+  const progress = Array.isArray(roundProgress) ? roundProgress : [];
+
+  let activeStep = 0;
+  if (currentStatus === 'applied' || currentStatus === 'pending') {
+    activeStep = 0;
+  } else if (currentStatus === 'selected' || currentStatus === 'rejected' || currentStatus === 'withdrawn') {
+    activeStep = steps.length - 1;
+  } else if (rounds.length > 0) {
+    let roundIdx = -1;
+    if (currentRound) {
+      const target = String(currentRound).trim().toLowerCase();
+      roundIdx = rounds.findIndex((r) => r.toLowerCase() === target);
+    }
+    if (roundIdx < 0 && progress.length) {
+      const latest = [...progress].sort((a, b) => Number(b.roundIndex || 0) - Number(a.roundIndex || 0))[0];
+      roundIdx = Number(latest?.roundIndex ?? -1);
+    }
+    if (roundIdx < 0) {
+      if (currentStatus === 'interview') roundIdx = Math.min(rounds.length - 1, Math.max(0, rounds.length - 2));
+      else if (currentStatus === 'shortlisted') roundIdx = 0;
+      else roundIdx = 0;
+    }
+    // steps: [Applied, ...rounds, Result] → round i is step i+1
+    activeStep = Math.min(steps.length - 2, roundIdx + 1);
+  } else {
+    activeStep = currentStatus === 'interview' || currentStatus === 'shortlisted' ? 1 : 0;
+  }
+
   const isRejected = currentStatus === 'rejected' || currentStatus === 'withdrawn';
   const isSelected = currentStatus === 'selected';
 
@@ -118,64 +162,33 @@ const ApplicationProgressTracker = ({ status, rejectedAt = null }) => {
         </Typography>
         <Chip 
           label={
-            isRejected ? '❌ Rejected' : 
-            isSelected ? '✅ Selected' : 
-            '⏳ In Progress'
+            isSelected ? 'Selected' :
+            isRejected ? (currentStatus === 'withdrawn' ? 'Withdrawn' : 'Rejected') :
+            String(status || 'Applied')
           }
-          color={
-            isRejected ? 'error' : 
-            isSelected ? 'success' : 
-            'primary'
-          }
-          sx={{ fontWeight: 600 }}
+          color={isSelected ? 'success' : isRejected ? 'error' : 'primary'}
+          size="small"
         />
       </Box>
 
-      <Stepper 
-        activeStep={activeStep} 
-        alternativeLabel 
-        connector={<ColorlibConnector />}
-      >
+      <Stepper alternativeLabel activeStep={activeStep} connector={<ColorlibConnector />}>
         {steps.map((step, index) => {
-          const isStepCompleted = index < activeStep || (index === activeStep && isSelected);
-          const isStepError = isRejected && index === activeStep;
-
+          const stepError = isRejected && index === steps.length - 1;
+          const completed = index < activeStep || (isSelected && index === steps.length - 1);
           return (
-            <Step key={step.label} completed={isStepCompleted}>
+            <Step key={`${step.value}-${index}`} completed={completed}>
               <StepLabel
-                StepIconComponent={ColorlibStepIcon}
-                StepIconProps={{ error: isStepError }}
+                error={stepError}
+                StepIconComponent={(props) => (
+                  <ColorlibStepIcon {...props} error={stepError} />
+                )}
               >
-                <Typography variant="caption" sx={{ fontWeight: 500 }}>
-                  {step.label}
-                </Typography>
+                {step.label}
               </StepLabel>
             </Step>
           );
         })}
       </Stepper>
-
-      {isRejected && (
-        <Box sx={{ mt: 3, p: 2, bgcolor: 'error.lighter', borderRadius: 1, textAlign: 'center' }}>
-          <Typography variant="body2" color="error.main" sx={{ fontWeight: 500 }}>
-            Unfortunately, your application was not successful at the {steps[activeStep]?.label} stage.
-          </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            Keep applying! Every application is a learning opportunity.
-          </Typography>
-        </Box>
-      )}
-
-      {isSelected && (
-        <Box sx={{ mt: 3, p: 2, bgcolor: 'success.lighter', borderRadius: 1, textAlign: 'center' }}>
-          <Typography variant="body2" color="success.main" sx={{ fontWeight: 600, fontSize: '1rem' }}>
-            🎉 Congratulations! You've been selected!
-          </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            Check your email for next steps and offer details.
-          </Typography>
-        </Box>
-      )}
     </Paper>
   );
 };

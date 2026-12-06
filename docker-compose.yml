@@ -1,38 +1,68 @@
-version: "3.9"
-
 services:
   backend:
     image: hirehub-backend
     build:
       context: ./backend
+      dockerfile: Dockerfile
     env_file:
       - .env
     environment:
-      SECRET_KEY: ${SECRET_KEY:-change-me}
+      # Core
+      SECRET_KEY: ${SECRET_KEY:?set-secret-key}
       ALGORITHM: ${ALGORITHM:-HS256}
-      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
-      # Point to your existing MongoDB instance
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+      DEBUG: ${DEBUG:-false}
+
+      # External MongoDB (do not run Mongo in this compose file)
       MONGO_URL: ${MONGO_URL:?set-external-mongo-url}
       DB_NAME: ${DB_NAME:-hirehub_db}
-      # Azure AD Configuration
-      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
-      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
-      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+
+      # Public URLs used by OAuth redirects / emails
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-https://hirehub.aihub-vvitu.social}
+      FRONTEND_APP_URL: ${FRONTEND_APP_URL:-https://hirehub.aihub-vvitu.social}
+
+      # Google OAuth
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
+      # Microsoft OAuth
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
     ports:
-      - "9020:8000"
+      - "${BACKEND_HOST_PORT:-9020}:8000"
+    healthcheck:
+      # FastAPI OpenAPI (not the React /docs portal — that is on the frontend)
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
     restart: unless-stopped
 
   frontend:
     image: hirehub-frontend
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-/api}
+        # Empty string = same-origin calls (/api, /auth, /queries via nginx → backend).
+        # Do NOT set this to "/api" — endpoints already include their full paths.
+        # Local Vite (non-Docker) leaves this unset so code defaults to http://localhost:8000.
+        VITE_API_URL: ${VITE_API_URL:-}
     ports:
-      - "9080:80"
+      - "${FRONTEND_HOST_PORT:-9080}:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
 
 networks:
   default:
+    name: hirehub-net

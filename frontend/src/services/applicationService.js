@@ -17,11 +17,22 @@ export const applicationService = {
     }
   },
 
-  createApplication: (applicationData) =>
-    fetchClient('/api/student/applications', {
+  /**
+   * P2 — Applications are created via drive apply:
+   * POST /api/student/drives/{driveId}/apply
+   * Kept as a thin alias that requires driveId in the payload.
+   */
+  createApplication: (applicationData) => {
+    const driveId = applicationData?.driveId || applicationData?.drive_id;
+    if (!driveId) {
+      return Promise.reject(new Error('createApplication requires driveId — use drive apply endpoint'));
+    }
+    const { driveId: _d1, drive_id: _d2, ...body } = applicationData || {};
+    return fetchClient(`/api/student/drives/${driveId}/apply`, {
       method: 'POST',
-      body: JSON.stringify(applicationData),
-    }),
+      body: JSON.stringify(body),
+    });
+  },
 
   withdrawApplication: (id, reason) =>
     fetchClient(`/api/student/applications/${id}/withdraw`, {

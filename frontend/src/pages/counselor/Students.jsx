@@ -1,97 +1,76 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  Box,
-  Typography,
-  Paper,
-  Grid,
-  Avatar,
-  Divider,
-  Chip,
-  Stack,
-  Link,
-  Button,
-  CircularProgress,
   Alert,
-  TextField,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
   MenuItem,
-  Menu,
-  IconButton,
-  Tooltip,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TableSortLabel,
+  TextField,
+  Typography,
   useTheme,
 } from '@mui/material';
 import {
-  Email,
-  Phone,
-  School,
-  LocationOn,
-  LinkedIn,
-  GitHub,
-  Language,
-  Twitter,
-  Code,
-  YouTube,
-  Description,
-  OpenInNew,
-  FamilyRestroom,
-  Assignment,
-  Person as PersonIcon,
-  Download,
+  Groups as GroupsIcon,
+  Visibility as VisibilityIcon,
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
-import {
-  getAssignedStudents,
-  getStudentDetails,
-  downloadCounselorStudentProfileDocument,
-  getCounselorStudentRoundResults,
-} from '../../services/counselorService';
-import EducationTimeline from '../../components/profile/EducationTimeline';
-import SkillsManager from '../../components/profile/SkillsManager';
-import ProjectsSection from '../../components/profile/ProjectsSection';
-import ExperienceSection from '../../components/profile/ExperienceSection';
-import AchievementsCertifications from '../../components/profile/AchievementsCertifications';
+import { getAssignedStudents } from '../../services/counselorService';
 import {
   pageBackgroundStyle,
+  pageShellSx,
   heroSectionStyle,
   elevatedSurfaceStyle,
-  interactiveLiftStyle,
 } from '../../theme/designSystem';
-import { downloadCounselorOfficialWorkbook } from '../../services/officialWorkbookExports';
 
-const InfoRow = ({ icon: Icon, label, value }) => {
-  if (!value) return null;
+const YEAR_OPTIONS = [
+  { value: 'all', label: 'All years' },
+  { value: '1', label: 'I Year' },
+  { value: '2', label: 'II Year' },
+  { value: '3', label: 'III Year' },
+  { value: '4', label: 'IV Year' },
+];
 
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
-      <Icon fontSize="small" color="action" />
-      <Box>
-        <Typography variant="caption" color="text.secondary" display="block">
-          {label}
-        </Typography>
-        <Typography variant="body2">{value}</Typography>
-      </Box>
-    </Box>
-  );
+const branchLabel = (student) => {
+  const name = student.branchName;
+  const code = student.programCode || student.branch;
+  if (name && code && name !== code) return `${name} (${code})`;
+  return name || code || '—';
 };
 
-const normalizeUrl = (url) => {
-  if (!url) return '';
-  const val = String(url).trim();
-  if (!val) return '';
-  return val.startsWith('http') ? val : `https://${val}`;
-};
+const studentName = (student) =>
+  student.name ||
+  `${student.firstName || ''} ${student.lastName || ''}`.trim() ||
+  'Student';
 
-const noop = () => {};
+const detailPathFor = (student) => {
+  const key = encodeURIComponent(String(student.rollNumber || student.id || '').trim());
+  return `/counselor/students/${key}`;
+};
 
 export default function CounselorStudents() {
   const theme = useTheme();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState([]);
-  const [selectedStudentId, setSelectedStudentId] = useState('');
-  const [selectedStudentData, setSelectedStudentData] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState(null);
   const [emptyStateMessage, setEmptyStateMessage] = useState('');
-  const [downloadAnchorEl, setDownloadAnchorEl] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [branchFilter, setBranchFilter] = useState('all');
+  const [sectionFilter, setSectionFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('rollNumber');
+  const [sortDir, setSortDir] = useState('asc');
 
   useEffect(() => {
     const loadStudents = async () => {
@@ -101,13 +80,12 @@ export default function CounselorStudents() {
         if (response?.success) {
           const list = Array.isArray(response.students) ? response.students : [];
           setStudents(list);
-          setEmptyStateMessage(response.message || (list.length === 0 ? 'No verified counselees are available yet. Students will appear here after counselor verification is completed.' : ''));
-          if (list.length > 0) {
-            setSelectedStudentId(list[0].id);
-          } else {
-            setSelectedStudentId('');
-            setSelectedStudentData(null);
-          }
+          setEmptyStateMessage(
+            response.message ||
+              (list.length === 0
+                ? 'No verified counselees are available yet. Students appear here after counselor verification.'
+                : '')
+          );
         }
       } catch (err) {
         setError(err?.message || 'Failed to load assigned students');
@@ -120,105 +98,97 @@ export default function CounselorStudents() {
     loadStudents();
   }, []);
 
-  useEffect(() => {
-    const loadDetails = async () => {
-      if (!selectedStudentId) {
-        setSelectedStudentData(null);
-        return;
-      }
-      try {
-        setDetailLoading(true);
-        const response = await getStudentDetails(selectedStudentId);
-        if (response?.success) {
-          setSelectedStudentData(response);
-          setError(null);
+  const branchOptions = useMemo(() => {
+    const set = new Set(
+      students
+        .map((s) => String(s.programCode || s.branch || '').trim())
+        .filter(Boolean)
+    );
+    return ['all', ...Array.from(set).sort()];
+  }, [students]);
+
+  const sectionOptions = useMemo(() => {
+    const set = new Set(
+      students.map((s) => String(s.section || '').trim().toUpperCase()).filter(Boolean)
+    );
+    return ['all', ...Array.from(set).sort()];
+  }, [students]);
+
+  const yearCounts = useMemo(() => {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    students.forEach((s) => {
+      const n = Number(s.yearNumber);
+      if (counts[n] !== undefined) counts[n] += 1;
+    });
+    return counts;
+  }, [students]);
+
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    let list = students.filter((s) => {
+      const branch = String(s.programCode || s.branch || '').trim();
+      const section = String(s.section || '').trim().toUpperCase();
+      const yearNum = String(s.yearNumber || '');
+      if (branchFilter !== 'all' && branch !== branchFilter) return false;
+      if (sectionFilter !== 'all' && section !== sectionFilter) return false;
+      if (yearFilter !== 'all' && yearNum !== yearFilter) return false;
+      if (!q) return true;
+      const hay = [
+        studentName(s),
+        s.email,
+        s.rollNumber,
+        branchLabel(s),
+        s.section,
+        s.year,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+
+    const dir = sortDir === 'asc' ? 1 : -1;
+    list = [...list].sort((a, b) => {
+      const pick = (row) => {
+        switch (sortBy) {
+          case 'name':
+            return studentName(row).toLowerCase();
+          case 'branch':
+            return branchLabel(row).toLowerCase();
+          case 'year':
+            return Number(row.yearNumber) || 0;
+          case 'section':
+            return String(row.section || '').toLowerCase();
+          case 'cgpa':
+            return Number(row.cgpa) || 0;
+          case 'appliedDrives':
+            return Number(row.appliedDrives) || 0;
+          case 'rollNumber':
+          default:
+            return String(row.rollNumber || '').toLowerCase();
         }
-      } catch (err) {
-        const message = err?.message || 'Failed to load student details';
-        setError(message);
-        toast.error(message);
-      } finally {
-        setDetailLoading(false);
-      }
-    };
+      };
+      const av = pick(a);
+      const bv = pick(b);
+      if (av < bv) return -1 * dir;
+      if (av > bv) return 1 * dir;
+      return 0;
+    });
 
-    loadDetails();
-  }, [selectedStudentId]);
+    return list;
+  }, [students, searchQuery, yearFilter, branchFilter, sectionFilter, sortBy, sortDir]);
 
-  const student = selectedStudentData?.student || {};
-  const parent = selectedStudentData?.parent || {};
-  const profileDocuments = Array.isArray(selectedStudentData?.profileDocuments) ? selectedStudentData.profileDocuments : [];
-  const appStats = selectedStudentData?.applicationStats || {};
-
-  const initials = useMemo(() => {
-    const parts = `${student.firstName || ''} ${student.lastName || ''}`.trim().split(/\s+/).filter(Boolean);
-    return `${parts[0]?.[0] || ''}${parts[1]?.[0] || ''}`.toUpperCase() || 'SP';
-  }, [student.firstName, student.lastName]);
-
-  const socialLinks = [
-    { key: 'linkedin', label: 'LinkedIn', value: student.linkedinUrl || student.socialLinks?.linkedin, icon: LinkedIn, cta: 'View Profile' },
-    { key: 'github', label: 'GitHub', value: student.githubUrl || student.socialLinks?.github, icon: GitHub, cta: 'View Profile' },
-    { key: 'portfolio', label: 'Portfolio', value: student.portfolioUrl || student.socialLinks?.portfolio, icon: Language, cta: 'Visit Website' },
-    { key: 'twitter', label: 'Twitter/X', value: student.socialLinks?.twitter, icon: Twitter, cta: 'View Profile' },
-    { key: 'leetcode', label: 'LeetCode', value: student.socialLinks?.leetcode, icon: Code, cta: 'View Profile' },
-    { key: 'youtube', label: 'YouTube', value: student.socialLinks?.youtube, icon: YouTube, cta: 'View Channel' },
-  ]
-    .map((item) => ({ ...item, value: normalizeUrl(item.value) }))
-    .filter((item) => !!item.value);
-
-  const profileCompletionPercent = Math.min(
-    100,
-    Math.round(
-      ((Array.isArray(student.skills) && student.skills.length > 0 ? 55 : 35) +
-        (Array.isArray(student.projects) ? student.projects.length * 8 : 0) +
-        (Array.isArray(student.experience) ? student.experience.length * 8 : 0))
-    )
-  );
-
-  const openProfileDocument = async (doc) => {
-    const docId = doc?.id || doc?._id;
-    if (!docId || !selectedStudentId) return;
-
-    try {
-      const response = await downloadCounselorStudentProfileDocument(selectedStudentId, docId);
-      const blob = await response.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank', 'noopener,noreferrer');
-      window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
-    } catch {
-      toast.error('Unable to open document');
+  const handleSort = (column) => {
+    if (sortBy === column) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      return;
     }
-  };
-
-  const handleDownloadMenuOpen = (event) => {
-    setDownloadAnchorEl(event.currentTarget);
-  };
-
-  const handleDownloadMenuClose = () => {
-    setDownloadAnchorEl(null);
-  };
-
-  const handleExportOfficialCsv = async () => {
-    try {
-      await downloadCounselorOfficialWorkbook({
-        title: 'Counselor Assigned Students BI Workbook',
-        selectedStudentData,
-        students,
-        fetchStudentDetails: getStudentDetails,
-        fetchRoundResults: getCounselorStudentRoundResults,
-      });
-      toast.success('Assigned students BI workbook downloaded');
-    } catch (err) {
-      console.error('Failed to export assigned students Excel:', err);
-      toast.error(err.message || 'Failed to export assigned students workbook');
-    } finally {
-      handleDownloadMenuClose();
-    }
+    setSortBy(column);
+    setSortDir('asc');
   };
 
   if (loading) {
     return (
-      <Box sx={pageBackgroundStyle(theme)}>
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
           <CircularProgress />
         </Box>
@@ -227,304 +197,180 @@ export default function CounselorStudents() {
   }
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: { xs: 2, md: 3 }, pb: 5 }}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, pb: 5 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
             {error}
           </Alert>
         )}
 
-        <Box sx={heroSectionStyle(theme)}>
-          <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
+        <Box sx={{ ...heroSectionStyle(theme) }}>
+          <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
             <Box
               sx={{
-                width: 80,
-                height: 80,
+                width: 72,
+                height: 72,
                 borderRadius: '50%',
-                background: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.2)' : 'rgba(255, 255, 255, 0.25)',
-                backdropFilter: 'blur(10px)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                border: theme.palette.mode === 'dark' ? '2px solid rgba(96, 165, 250, 0.3)' : '2px solid rgba(255, 255, 255, 0.3)',
+                display: 'grid',
+                placeItems: 'center',
+                bgcolor: 'rgba(255,255,255,0.16)',
               }}
             >
-              <PersonIcon sx={{ fontSize: 40, color: '#fff' }} />
+              <GroupsIcon sx={{ fontSize: 36, color: '#fff' }} />
             </Box>
-
-            <Box sx={{ flex: 1 }}>
-              <Typography variant="h4" sx={{ fontWeight: 800, color: '#fff', mb: 0.3 }}>
+            <Box sx={{ flex: 1, minWidth: 220 }}>
+              <Typography variant="h4" sx={{ fontWeight: 800, color: '#fff' }}>
                 My Counselees
               </Typography>
               <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)' }}>
-                Select a student to view complete profile and parent details.
+                Browse all verified students assigned to you. Filter by year, branch, or section, then open a profile.
               </Typography>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
+                <Chip label={`Total: ${students.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`I: ${yearCounts[1]}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff' }} />
+                <Chip label={`II: ${yearCounts[2]}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff' }} />
+                <Chip label={`III: ${yearCounts[3]}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff' }} />
+                <Chip label={`IV: ${yearCounts[4]}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff' }} />
+              </Stack>
             </Box>
-
-            <Box sx={{ minWidth: { xs: '100%', md: 420 } }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Select Student"
-                  value={selectedStudentId}
-                  onChange={(e) => setSelectedStudentId(e.target.value)}
-                  disabled={students.length === 0}
-                  sx={{
-                    '& .MuiInputLabel-root': { color: 'rgba(255,255,255,0.9)' },
-                    '& .MuiOutlinedInput-root': {
-                      color: '#fff',
-                      bgcolor: 'rgba(255,255,255,0.08)',
-                      '& fieldset': { borderColor: 'rgba(255,255,255,0.35)' },
-                    },
-                  }}
-                  SelectProps={{
-                    MenuProps: {
-                      PaperProps: {
-                        sx: { maxHeight: 360 },
-                      },
-                    },
-                  }}
-                >
-                  {students.map((s) => (
-                    <MenuItem key={s.id} value={s.id}>
-                      {`${s.firstName || ''} ${s.lastName || ''}`.trim()} ({s.rollNumber || 'N/A'})
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <Tooltip title="Download">
-                  <span>
-                    <IconButton
-                      onClick={handleDownloadMenuOpen}
-                      disabled={!selectedStudentId || detailLoading}
-                      sx={{
-                        color: '#fff',
-                        bgcolor: 'rgba(255,255,255,0.16)',
-                        border: '1px solid rgba(255,255,255,0.35)',
-                        '&:hover': { bgcolor: 'rgba(255,255,255,0.24)' },
-                      }}
-                    >
-                      <Download />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-                <Menu
-                  anchorEl={downloadAnchorEl}
-                  open={Boolean(downloadAnchorEl)}
-                  onClose={handleDownloadMenuClose}
-                >
-                  <MenuItem onClick={handleExportOfficialCsv}>Export BI Workbook</MenuItem>
-                </Menu>
-              </Box>
-            </Box>
-          </Box>
-
-          {selectedStudentId && (
-            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.6 }}>
-              <Chip label={`Total Applications: ${appStats.total || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Shortlisted: ${appStats.shortlisted || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Interviews: ${appStats.interviews || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Selected: ${appStats.selected || 0}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip
-                icon={<Assignment sx={{ color: '#fff !important' }} />}
-                label="Open Applications"
-                size="small"
-                clickable
-                onClick={() => selectedStudentId && (window.location.href = `/counselor/applications?studentId=${selectedStudentId}`)}
-                sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }}
-              />
-            </Stack>
-          )}
+          </Stack>
         </Box>
+
+        <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 2, borderRadius: 3, mb: 2 }}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+            <TextField
+              size="small"
+              label="Search"
+              placeholder="Name, roll, email…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              select
+              size="small"
+              label="Year"
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              sx={{ minWidth: { md: 140 } }}
+            >
+              {YEAR_OPTIONS.map((opt) => (
+                <MenuItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              size="small"
+              label="Branch"
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              sx={{ minWidth: { md: 160 } }}
+            >
+              {branchOptions.map((opt) => (
+                <MenuItem key={opt} value={opt}>
+                  {opt === 'all' ? 'All branches' : opt}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              size="small"
+              label="Section"
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              sx={{ minWidth: { md: 130 } }}
+            >
+              {sectionOptions.map((opt) => (
+                <MenuItem key={opt} value={opt}>
+                  {opt === 'all' ? 'All sections' : opt}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+        </Paper>
 
         {students.length === 0 ? (
           <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3, borderRadius: 3 }}>
-            <Alert severity="info">{emptyStateMessage || 'No verified counselees are available yet. Students will appear here after counselor verification is completed.'}</Alert>
+            <Alert severity="info">
+              {emptyStateMessage ||
+                'No verified counselees are available yet. Students appear here after counselor verification.'}
+            </Alert>
           </Paper>
-        ) : detailLoading ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}>
-            <CircularProgress />
-          </Box>
         ) : (
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12 }}>
-              <Paper sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), p: { xs: 2, md: 2.5 }, borderRadius: 3 }}>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, gap: 2, flexWrap: 'wrap' }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.2, flexWrap: 'wrap' }}>
-                    <Avatar
-                      src={student.profilePhoto || ''}
-                      sx={{
-                        width: 84,
-                        height: 84,
-                        fontSize: 34,
-                        border: '2px solid',
-                        borderColor: 'divider',
-                      }}
-                    >
-                      {initials}
-                    </Avatar>
-
-                    <Box>
-                      <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.3 }}>
-                        {`${student.firstName || ''} ${student.lastName || ''}`.trim() || 'Student Profile'}
+          <TableContainer component={Paper} sx={{ ...elevatedSurfaceStyle(theme), borderRadius: 3 }}>
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  {[
+                    { id: 'rollNumber', label: 'Roll No' },
+                    { id: 'name', label: 'Name' },
+                    { id: 'branch', label: 'Branch' },
+                    { id: 'year', label: 'Year' },
+                    { id: 'section', label: 'Section' },
+                    { id: 'cgpa', label: 'CGPA' },
+                    { id: 'appliedDrives', label: 'Applied Drives' },
+                  ].map((col) => (
+                    <TableCell key={col.id} sortDirection={sortBy === col.id ? sortDir : false}>
+                      <TableSortLabel
+                        active={sortBy === col.id}
+                        direction={sortBy === col.id ? sortDir : 'asc'}
+                        onClick={() => handleSort(col.id)}
+                      >
+                        {col.label}
+                      </TableSortLabel>
+                    </TableCell>
+                  ))}
+                  <TableCell align="right">Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {filteredStudents.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8}>
+                      <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                        No students match the current filters.
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                        {student.branch || 'Branch'} • {student.batch || student.currentYear || 'Year'}
-                      </Typography>
-                      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                        <Chip label={`CGPA: ${student.cgpa || 'N/A'}`} size="small" />
-                        <Chip label={`Roll: ${student.rollNumber || student.rollno || 'N/A'}`} size="small" />
-                        <Chip label={`Profile Completion: ${profileCompletionPercent}%`} size="small" />
-                        <Chip label="Read-only" size="small" color="info" variant="outlined" />
-                      </Stack>
-                    </Box>
-                  </Box>
-                </Box>
-              </Paper>
-            </Grid>
-
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Paper sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), p: { xs: 2, md: 2.5 }, borderRadius: 3, height: '100%' }}>
-                <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5 }}>
-                  Contact Information
-                </Typography>
-                <Divider sx={{ mb: 1.5 }} />
-                <InfoRow icon={Email} label="Email" value={student.email} />
-                <InfoRow icon={Phone} label="Phone" value={student.phone} />
-                <InfoRow icon={School} label="Roll Number" value={student.rollNumber || student.rollno} />
-                <InfoRow
-                  icon={LocationOn}
-                  label="Address"
-                  value={
-                    student?.address
-                      ? `${student.address.city || ''}${student.address.city && student.address.state ? ', ' : ''}${student.address.state || ''}`
-                      : null
-                  }
-                />
-              </Paper>
-            </Grid>
-
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Paper sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), p: { xs: 2, md: 2.5 }, borderRadius: 3, height: '100%' }}>
-                <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <FamilyRestroom color="primary" />
-                  Parent / Guardian Details
-                </Typography>
-                <Divider sx={{ mb: 1.5 }} />
-                <InfoRow icon={School} label="Name" value={parent.name} />
-                <InfoRow icon={Email} label="Email" value={parent.email} />
-                <InfoRow icon={Phone} label="Phone" value={parent.phone} />
-                <InfoRow icon={FamilyRestroom} label="Relation" value={parent.relation} />
-                {parent.email && (
-                  <Button variant="outlined" size="small" startIcon={<Email />} href={`mailto:${parent.email}`} sx={{ mt: 0.8 }}>
-                    Contact Parent
-                  </Button>
-                )}
-              </Paper>
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-              <Paper sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), p: { xs: 2, md: 2.5 }, borderRadius: 3 }}>
-                <Typography variant="h6" sx={{ fontWeight: 600, mb: 1 }}>Social Links</Typography>
-                <Divider sx={{ mb: 1.5 }} />
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.2 }}>
-                  {socialLinks.length > 0 ? socialLinks.map(({ key, label, value, icon: Icon, cta }) => (
-                    <Link
-                      key={key}
-                      href={value}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      sx={{ display: 'flex', alignItems: 'center', gap: 1.2, textDecoration: 'none', p: 1.1, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}
-                    >
-                      <Icon color="primary" />
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          {label}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredStudents.map((student) => (
+                    <TableRow key={student.id || student.rollNumber} hover>
+                      <TableCell sx={{ fontWeight: 700 }}>{student.rollNumber || '—'}</TableCell>
+                      <TableCell>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                          {studentName(student)}
                         </Typography>
-                        <Typography variant="body2">{cta}</Typography>
-                      </Box>
-                    </Link>
-                  )) : (
-                    <Typography variant="body2" color="text.secondary">No social links added yet</Typography>
-                  )}
-                </Box>
-              </Paper>
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-              <Paper sx={{ ...elevatedSurfaceStyle(theme), ...interactiveLiftStyle(theme), p: { xs: 2, md: 2.5 }, borderRadius: 3 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Description color="primary" />
-                    Profile Documents
-                  </Typography>
-                  <Chip size="small" label="Read-only" color="info" variant="outlined" />
-                </Box>
-                <Divider sx={{ mb: 1.8 }} />
-
-                <Grid container spacing={1.2}>
-                  {profileDocuments.length > 0 ? profileDocuments.map((doc) => (
-                    <Grid key={doc.id || doc._id} size={{ xs: 12, md: 6, lg: 4 }}>
-                      <Paper variant="outlined" sx={{ p: 1.2, borderRadius: 2, height: '100%' }}>
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }} noWrap>
-                          {doc.documentType || 'Document'}
+                        <Typography variant="caption" color="text.secondary">
+                          {student.email || ''}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.1 }}>
-                          {doc.name || doc.fileName || 'Profile Document'}
-                        </Typography>
+                      </TableCell>
+                      <TableCell>{branchLabel(student)}</TableCell>
+                      <TableCell>
+                        {student.year || (student.yearNumber ? `Year ${student.yearNumber}` : '—')}
+                      </TableCell>
+                      <TableCell>{student.section || '—'}</TableCell>
+                      <TableCell>{student.cgpa ?? '—'}</TableCell>
+                      <TableCell>{student.appliedDrives ?? 0}</TableCell>
+                      <TableCell align="right">
                         <Button
                           size="small"
                           variant="outlined"
-                          startIcon={<OpenInNew fontSize="small" />}
-                          onClick={() => openProfileDocument(doc)}
+                          startIcon={<VisibilityIcon />}
+                          onClick={() => navigate(detailPathFor(student))}
+                          disabled={!student.rollNumber && !student.id}
                         >
                           View
                         </Button>
-                      </Paper>
-                    </Grid>
-                  )) : (
-                    <Grid size={{ xs: 12 }}>
-                      <Typography variant="body2" color="text.secondary">No profile documents available yet.</Typography>
-                    </Grid>
-                  )}
-                </Grid>
-              </Paper>
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-              <EducationTimeline education={student.education || {}} readOnly />
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-              <SkillsManager skills={student.skills || []} onSkillsChange={noop} readOnly />
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-              <ProjectsSection projects={student.projects || []} onAdd={noop} onUpdate={noop} onDelete={noop} readOnly />
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-              <ExperienceSection experience={student.experience || []} onAdd={noop} onUpdate={noop} onDelete={noop} readOnly />
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-              <AchievementsCertifications
-                achievements={student.achievements || []}
-                certifications={student.certifications || []}
-                onAddAchievement={noop}
-                onUpdateAchievement={noop}
-                onDeleteAchievement={noop}
-                onAddCertification={noop}
-                onUpdateCertification={noop}
-                onDeleteCertification={noop}
-                readOnly
-              />
-            </Grid>
-          </Grid>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
-      </Box>
     </Box>
   );
 }

@@ -48,6 +48,7 @@ import { useAuth } from '../../../context/AuthContext';
 
 // Import components
 import ProfileEdit from '../../../components/profile/ProfileEdit';
+import { deriveAcademicProgress } from '../../../utils/academicYear';
 import ResumeUpload from '../../../components/profile/ResumeUpload';
 import SkillsManager from '../../../components/profile/SkillsManager';
 import ProfilePhotoUpload from '../../../components/profile/ProfilePhotoUpload';
@@ -62,6 +63,7 @@ import {
   heroSectionStyle,
   elevatedSurfaceStyle,
   interactiveLiftStyle,
+  pageShellSx,
 } from '../../../theme/designSystem';
 
 const InfoRow = ({ icon: Icon, label, value }) => {
@@ -521,6 +523,33 @@ const ProfileView = () => {
     { key: 'optional', label: 'Optional Info', completed: !!completionCategories.optional?.completed },
   ];
 
+  const hasCounselorDetails = Boolean(
+    student?.counselorDetails &&
+    (student.counselorDetails.name || student.counselorDetails.email || student.counselorDetails.phone)
+  );
+
+  const hasParentDetails = Boolean(
+    student?.parentDetails &&
+    (student.parentDetails.name || student.parentDetails.email || student.parentDetails.phone || student.parentDetails.relation || student.parentDetails.relationship || student.parentDetails.department || student.parentDetails.guardianName || student.parentDetails.guardianEmail)
+  );
+
+  const counselorReviewChecklist = [
+    { key: 'phone', label: 'Phone', ok: Boolean(student?.phone) },
+    { key: 'gender', label: 'Gender', ok: Boolean(student?.gender || student?.sex) },
+    { key: 'section', label: 'Section', ok: Boolean(student?.section) },
+    { key: 'branch', label: 'Branch', ok: Boolean(student?.branch || student?.programCode) },
+    { key: 'cgpa', label: 'CGPA', ok: student?.cgpa !== null && student?.cgpa !== undefined && student?.cgpa !== '' },
+    { key: 'resume', label: 'Resume', ok: Boolean(student?.resume || student?.resumeUrl) },
+    { key: 'education', label: 'Education', ok: Boolean(student?.education && Object.keys(student.education || {}).length > 0) },
+    { key: 'skills', label: 'Skills', ok: Array.isArray(student?.skills) && student.skills.length > 0 },
+    {
+      key: 'parent',
+      label: 'Parent contact',
+      ok: Boolean(student?.parentDetails?.email || student?.parentDetails?.phone),
+    },
+  ];
+  const counselorReviewMissing = counselorReviewChecklist.filter((item) => !item.ok);
+
   const completionTooltipContent = (
     <Box sx={{ maxWidth: 320, p: 0.5 }}>
       <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.75 }}>
@@ -586,6 +615,36 @@ const ProfileView = () => {
 
       <Divider sx={{ my: 1.25, borderColor: 'rgba(255,255,255,0.12)' }} />
       <Typography variant="caption" sx={{ display: 'block', mb: 0.75, color: 'rgba(255,255,255,0.85)' }}>
+        Counselor review checks:
+      </Typography>
+      <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mb: 1 }}>
+        {counselorReviewChecklist.map((item) => (
+          <Chip
+            key={item.key}
+            size="small"
+            color={item.ok ? 'success' : 'warning'}
+            variant={item.ok ? 'filled' : 'outlined'}
+            label={`${item.ok ? '✓' : '!'} ${item.label}`}
+            sx={{
+              height: 22,
+              color: item.ok ? '#0F172A' : '#fff',
+              borderColor: 'rgba(255,255,255,0.35)',
+            }}
+          />
+        ))}
+      </Stack>
+      {counselorReviewMissing.length > 0 ? (
+        <Typography variant="caption" sx={{ display: 'block', mb: 1, color: 'rgba(255,255,255,0.85)' }}>
+          Still missing for counselor review: {counselorReviewMissing.map((i) => i.label).join(', ')}
+        </Typography>
+      ) : (
+        <Typography variant="caption" sx={{ display: 'block', mb: 1, color: 'rgba(255,255,255,0.85)' }}>
+          All counselor review checks look complete.
+        </Typography>
+      )}
+
+      <Divider sx={{ my: 1.25, borderColor: 'rgba(255,255,255,0.12)' }} />
+      <Typography variant="caption" sx={{ display: 'block', mb: 0.75, color: 'rgba(255,255,255,0.85)' }}>
         Optional recommendation:
       </Typography>
       <Chip
@@ -601,24 +660,41 @@ const ProfileView = () => {
       />
     </Box>
   );
-
-  const hasCounselorDetails = Boolean(
-    student?.counselorDetails &&
-    (student.counselorDetails.name || student.counselorDetails.email || student.counselorDetails.phone)
+  const academicProgress = deriveAcademicProgress(
+    student?.admissionYear || student?.studentEmailMeta?.admissionYear
   );
-
-  const hasParentDetails = Boolean(
-    student?.parentDetails &&
-    (student.parentDetails.name || student.parentDetails.email || student.parentDetails.phone || student.parentDetails.relation || student.parentDetails.relationship || student.parentDetails.department || student.parentDetails.guardianName || student.parentDetails.guardianEmail)
-  );
+  const displayYearOfStudy = student?.year || academicProgress.yearLabel || 'Year';
+  const displayBranch =
+    student?.branchName
+      ? `${student.branchName}${student.programCode || student.branch ? ` (${student.programCode || student.branch})` : ''}`
+      : (student?.branch || student?.programCode || 'Branch');
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
+      {(student?.lastPersonalDataRejection?.rejectionReason || student?.lastLoginRejection?.rejectionReason) && (
+        <Alert
+          severity="error"
+          sx={{
+            borderRadius: 2,
+            mb: 2,
+            width: '100%',
+            boxSizing: 'border-box',
+          }}
+        >
+          <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+            Counselor rejection — please fix and resubmit
+          </Typography>
+          <Typography variant="body2">
+            {student?.lastPersonalDataRejection?.rejectionReason ||
+              student?.lastLoginRejection?.rejectionReason}
+          </Typography>
+        </Alert>
+      )}
+
       {/* Hero Header with Gradient */}
       <Box 
         sx={{ 
           ...heroSectionStyle(theme),
-          px: 3,
           position: 'relative',
           '&::before': {
             ...heroSectionStyle(theme)['&::before'],
@@ -628,7 +704,7 @@ const ProfileView = () => {
           }
         }}
       >
-        <Box sx={{ maxWidth: '1400px', mx: 'auto', px: 3, position: 'relative', zIndex: 1 }}>
+        <Box sx={{ position: 'relative', zIndex: 1, width: '100%' }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, flexWrap: 'wrap', gap: 2 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.2, flexWrap: 'wrap' }}>
               <Box sx={{ position: 'relative' }}>
@@ -667,7 +743,7 @@ const ProfileView = () => {
                   {student?.firstName} {student?.lastName}
                 </Typography>
                 <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)', mb: 1 }}>
-                  {student?.branch || 'Branch'} • {student?.section || 'Section'} • {student?.year || 'Year'}
+                  {displayBranch} • {student?.section || 'Section'} • {displayYearOfStudy}
                 </Typography>
                 <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                   <Chip label={`CGPA: ${student?.cgpa || 'N/A'}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
@@ -677,12 +753,14 @@ const ProfileView = () => {
                     arrow
                     placement="bottom-start"
                     enterTouchDelay={0}
-                    leaveTouchDelay={3000}
+                    leaveTouchDelay={4000}
+                    describeChild
                     componentsProps={{
                       tooltip: {
                         sx: {
                           bgcolor: '#111827',
                           color: '#fff',
+                          maxWidth: 360,
                           border: '1px solid rgba(255,255,255,0.12)',
                           boxShadow: '0 16px 40px rgba(15, 23, 42, 0.35)',
                         }
@@ -692,7 +770,26 @@ const ProfileView = () => {
                       }
                     }}
                   >
-                    <Stack direction="row" spacing={0.5} alignItems="center" sx={{ bgcolor: 'rgba(255,255,255,0.18)', borderRadius: 999, px: 1, py: 0.35 }}>
+                    <Stack
+                      direction="row"
+                      spacing={0.5}
+                      alignItems="center"
+                      role="button"
+                      tabIndex={0}
+                      aria-label="Profile completion details"
+                      sx={{
+                        bgcolor: 'rgba(255,255,255,0.18)',
+                        borderRadius: 999,
+                        px: 1,
+                        py: 0.35,
+                        cursor: 'help',
+                        outline: 'none',
+                        '&:hover': { bgcolor: 'rgba(255,255,255,0.26)' },
+                        '&:focus-visible': {
+                          boxShadow: '0 0 0 2px rgba(255,255,255,0.55)',
+                        },
+                      }}
+                    >
                       <Chip label={`Profile Completion: ${profileCompletionPercent}%`} size="small" sx={{ bgcolor: 'transparent', color: '#fff', px: 0, '& .MuiChip-label': { px: 0 } }} />
                       <InfoOutlined sx={{ fontSize: 18, color: '#fff' }} />
                     </Stack>
@@ -717,7 +814,7 @@ const ProfileView = () => {
                   }
                 }}
               >
-                Edit Profile
+                {isProfileReadyForSubmission ? 'Edit Profile' : 'Complete Profile'}
               </Button>
 
               <Tooltip
@@ -796,7 +893,7 @@ const ProfileView = () => {
         </Box>
       </Box>
 
-      <Box sx={{ maxWidth: '1400px', mx: 'auto', px: { xs: 2, md: 3 }, pb: 5 }}>
+      <Box sx={{ width: '100%', pb: 5 }}>
       <Grid container spacing={2}>
 
         {/* Contact + Social Links */}
@@ -819,6 +916,7 @@ const ProfileView = () => {
                   <Box sx={{ flex: 1 }}>
                     <InfoRow icon={Email} label="Email" value={student?.email} />
                     <InfoRow icon={Phone} label="Phone" value={student?.phone} />
+                    <InfoRow icon={Person} label="Gender" value={student?.gender || student?.sex} />
                     <InfoRow icon={School} label="Roll Number" value={student?.rollNumber} />
                     <InfoRow
                       icon={LocationOn}
@@ -1160,6 +1258,7 @@ const ProfileView = () => {
         profile={student}
         onSave={handleProfileSave}
         isLoading={updateMutation.isPending || submitForVerificationMutation.isPending}
+        completionMode={!isProfileReadyForSubmission}
       />
 
       <ResumeUpload

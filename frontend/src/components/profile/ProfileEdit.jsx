@@ -17,25 +17,59 @@ import {
   useTheme,
   Autocomplete,
   CircularProgress,
-  Alert
+  Alert,
+  Chip,
+  Stack,
+  Divider,
+  InputAdornment,
 } from '@mui/material';
+import { Lock as LockIcon } from '@mui/icons-material';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { profileUpdateSchema } from '../../utils/validators';
 import { useDebounce } from '../../utils/hooks/useDebounce';
 import { educationLookupService } from '../../services/educationLookupService';
 import { studentService } from '../../services/studentService';
+import { deriveAcademicProgress } from '../../utils/academicYear';
+import {
+  SOCIAL_PLATFORMS,
+  socialLinksToFormValues,
+  socialFormValuesToPayload,
+} from '../../utils/socialLinks';
 
-const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
+const ProfileEdit = ({ open, onClose, profile, onSave, isLoading, completionMode = false }) => {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const studentEmailMeta = profile?.studentEmailMeta || {};
-  const normalizedMetaProgram = String(studentEmailMeta.programCode || '').trim();
+  const normalizedMetaProgram = String(
+    profile?.programCode || studentEmailMeta.programCode || ''
+  ).trim();
   const normalizedProfileBranch = String(profile?.branch || '').trim();
-  const derivedBranch = normalizedProfileBranch || normalizedMetaProgram;
-  const derivedCollege = String(studentEmailMeta.collegeName || 'VVIT').trim();
-  const derivedAdmissionYear = studentEmailMeta.admissionYear || '';
-  const derivedPassoutYear = studentEmailMeta.passoutYear || '';
+  const derivedProgramCode = normalizedMetaProgram || normalizedProfileBranch;
+  const derivedBranchName = String(
+    profile?.branchName || studentEmailMeta.branchName || ''
+  ).trim();
+  const derivedBranchLabel = derivedBranchName
+    ? `${derivedBranchName}${derivedProgramCode ? ` (${derivedProgramCode})` : ''}`
+    : derivedProgramCode;
+  const derivedBranch = derivedProgramCode;
+  const derivedCollege = String(
+    profile?.collegeName || studentEmailMeta.collegeName || 'VVIT'
+  ).trim();
+  const derivedAdmissionYear =
+    profile?.admissionYear || studentEmailMeta.admissionYear || '';
+  const academic = deriveAcademicProgress(derivedAdmissionYear);
+  const derivedPassoutYear =
+    profile?.passoutYear || studentEmailMeta.passoutYear || academic.passoutYear || '';
+  const derivedYearLabel = academic.yearLabel || '';
+  const hasSyncedPhone = Boolean(String(profile?.phone || '').trim());
+  const hasSyncedName = Boolean(
+    String(profile?.firstName || '').trim() || String(profile?.lastName || '').trim()
+  );
+  const missingFieldDetails = Array.isArray(profile?.profileCompletion?.missingFieldDetails)
+    ? profile.profileCompletion.missingFieldDetails
+    : [];
+  const isCompletingProfile = Boolean(completionMode) || missingFieldDetails.length > 0;
 
   const {
     register,
@@ -51,6 +85,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
       firstName: '',
       lastName: '',
       phone: '',
+      gender: '',
       counselorId: '',
       branch: '',
       section: '',
@@ -127,10 +162,11 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
         firstName: profile.firstName || '',
         lastName: profile.lastName || '',
         phone: profile.phone || '',
+        gender: profile.gender || profile.sex || '',
         counselorId: profile?.counselorDetails?.id || profile?.counselorId || '',
         branch: derivedBranch,
         section: profile?.section || '',
-        year: typeof profile.year === 'string' ? profile.year : '',
+        year: derivedYearLabel || (typeof profile.year === 'string' ? profile.year : ''),
         cgpa: profile.cgpa ?? '',
         backlogs: profile.backlogs ?? '',
         address: {
@@ -143,14 +179,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
           pincode: profile.address?.pincode || '',
           country: profile.address?.country || 'India'
         },
-        socialLinks: {
-          linkedin: profile.socialLinks?.linkedin || '',
-          github: profile.socialLinks?.github || '',
-          portfolio: profile.socialLinks?.portfolio || '',
-          twitter: profile.socialLinks?.twitter || '',
-          leetcode: profile.socialLinks?.leetcode || '',
-          youtube: profile.socialLinks?.youtube || ''
-        },
+        socialLinks: socialLinksToFormValues(profile.socialLinks || {}),
         parentDetails: {
           name: profile.parentDetails?.name || '',
           email: profile.parentDetails?.email || '',
@@ -176,8 +205,8 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
           graduation: {
             college: profile.education?.graduation?.college || derivedCollege,
             branch: profile.education?.graduation?.branch || derivedBranch,
-            startYear: profile.education?.graduation?.startYear || derivedAdmissionYear,
-            expectedGraduation: profile.education?.graduation?.expectedGraduation || derivedPassoutYear,
+            startYear: profile.education?.graduation?.startYear || derivedAdmissionYear || academic.joiningYear,
+            expectedGraduation: profile.education?.graduation?.expectedGraduation || derivedPassoutYear || academic.passoutYear,
             currentCgpa: profile.education?.graduation?.currentCgpa || '',
             activeBacklogs: profile.education?.graduation?.activeBacklogs || '',
             clearedBacklogs: profile.education?.graduation?.clearedBacklogs || '',
@@ -192,13 +221,13 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
         graduation: profile.education?.graduation?.imageUrl || ''
       });
     }
-  }, [open, profile, reset]);
+  }, [open, profile, reset, derivedBranch, derivedCollege, derivedAdmissionYear, derivedPassoutYear, derivedYearLabel, academic.joiningYear, academic.passoutYear]);
 
 
   const branches = ['CSE', 'ECE', 'EEE', 'MECH', 'CIVIL', 'IT'];
   const sections = ['A', 'B', 'C', 'D', 'Other'];
-  const years = ['First Year', 'Second Year', 'Third Year', 'Final Year'];
   const streams = ['Science', 'Commerce', 'Arts', 'Vocational', 'Other'];
+  const genderOptions = ['Male', 'Female', 'Other'];
 
   const [collegeOptions, setCollegeOptions] = useState([]);
   const [collegeLoading, setCollegeLoading] = useState(false);
@@ -223,7 +252,22 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
   const twelfthSchoolQuery = useDebounce(watch('education.twelfth.school') || '', 300);
 
   const onSubmit = (data) => {
-    return onSave(data);
+    return onSave({
+      ...data,
+      year: derivedYearLabel || data.year,
+      socialLinks: socialFormValuesToPayload(data.socialLinks || {}),
+      education: {
+        ...(data.education || {}),
+        graduation: {
+          ...(data.education?.graduation || {}),
+          college: data.education?.graduation?.college || derivedCollege,
+          branch: data.education?.graduation?.branch || derivedBranch,
+          startYear: data.education?.graduation?.startYear || derivedAdmissionYear || academic.joiningYear,
+          expectedGraduation:
+            data.education?.graduation?.expectedGraduation || derivedPassoutYear || academic.passoutYear,
+        },
+      },
+    });
   };
 
   const handleEducationImageSelect = (section, fieldPath) => (event) => {
@@ -457,199 +501,139 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
       aria-labelledby="profile-edit-dialog-title"
       aria-describedby="profile-edit-dialog-description"
     >
-      <DialogTitle id="profile-edit-dialog-title">
-        Edit Profile
+      <DialogTitle id="profile-edit-dialog-title" sx={{ pb: 1 }}>
+        {isCompletingProfile ? 'Complete your profile' : 'Edit profile'}
+        <Typography
+          id="profile-edit-dialog-description"
+          variant="body2"
+          color="text.secondary"
+          sx={{ mt: 0.75, fontWeight: 400 }}
+        >
+          {isCompletingProfile
+            ? 'Fill only what is still missing. Identity details from your Microsoft / VVIT email stay locked.'
+            : 'Update details your counselor needs. Account identity from email stays read-only.'}
+        </Typography>
       </DialogTitle>
 
       <DialogContent dividers>
         <Box component="form" id="profile-form" onSubmit={handleSubmit(onSubmit)}>
+          <Alert severity="info" sx={{ mb: 2 }} icon={<LockIcon fontSize="inherit" />}>
+            Locked rows come from Microsoft / your VVIT email (including joining year → current year of study and pass-out = joining + 4).
+            Fill only the sections below that are still empty.
+          </Alert>
 
-          {/* PERSONAL */}
-          <Typography variant="subtitle1" sx={{ mt: 2, fontWeight: 600 }}>
-            Personal Information
+          {missingFieldDetails.length > 0 && (
+            <Box sx={{ mb: 2 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>
+                Still incomplete for profile completion:
+              </Typography>
+              <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+                {missingFieldDetails.map((field) => (
+                  <Chip key={field.key} size="small" color="warning" variant="outlined" label={field.label} />
+                ))}
+              </Stack>
+            </Box>
+          )}
+
+          {/* 1. LOCKED IDENTITY */}
+          <Typography variant="subtitle1" sx={{ mt: 1, fontWeight: 700 }}>
+            1. From your account (read-only)
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            These are already known from login / VVIT email — shown for review, not editable.
           </Typography>
 
           <Grid container spacing={2}>
+            {hasSyncedName ? (
+              <>
+                <Grid size={6}>
+                  <TextField
+                    fullWidth
+                    label="First Name"
+                    {...register('firstName')}
+                    disabled
+                    InputProps={{ readOnly: true }}
+                  />
+                </Grid>
+                <Grid size={6}>
+                  <TextField
+                    fullWidth
+                    label="Last Name"
+                    {...register('lastName')}
+                    disabled
+                    InputProps={{ readOnly: true }}
+                  />
+                </Grid>
+              </>
+            ) : null}
             <Grid size={6}>
-              <TextField
-                fullWidth
-                label="First Name"
-                {...register('firstName')}
-                disabled
-                error={!!errors.firstName}
-                helperText={errors.firstName?.message || 'Synced from login data'}
-                InputProps={{ readOnly: true }}
-              />
+              <TextField fullWidth label="Email" value={profile?.email || ''} disabled />
             </Grid>
-
-            <Grid size={6}>
-              <TextField
-                fullWidth
-                label="Last Name"
-                {...register('lastName')}
-                error={!!errors.lastName}
-                helperText={errors.lastName?.message || 'Optional - edit only if needed'}
-              />
-            </Grid>
-
-            <Grid size={6}>
-              <TextField
-                fullWidth
-                label="Email"
-                value={profile?.email || ''}
-                disabled
-              />
-            </Grid>
-
-            <Grid size={6}>
-              <TextField
-                fullWidth
-                label="Phone"
-                placeholder="10-digit mobile number"
-                {...register('phone')}
-                disabled
-                error={!!errors.phone}
-                helperText={errors.phone?.message || 'Synced from login data'}
-                InputProps={{ readOnly: true }}
-              />
-            </Grid>
-
-            <Grid size={6}>
-              <TextField
-                fullWidth
-                label="Parent / Guardian Name"
-                {...register('parentDetails.name')}
-                error={!!errors['parentDetails?.name']}
-                helperText={errors.parentDetails?.name?.message || 'Optional but recommended'}
-              />
-            </Grid>
-
-            <Grid size={6}>
-              <TextField
-                fullWidth
-                label="Parent / Guardian Email"
-                {...register('parentDetails.email')}
-                error={!!errors.parentDetails?.email}
-                helperText={errors.parentDetails?.email?.message || ''}
-              />
-            </Grid>
-
-            <Grid size={6}>
-              <TextField
-                fullWidth
-                label="Parent / Guardian Phone"
-                {...register('parentDetails.phone')}
-                error={!!errors.parentDetails?.phone}
-                helperText={errors.parentDetails?.phone?.message || ''}
-              />
-            </Grid>
-
-            <Grid size={6}>
-              <TextField
-                fullWidth
-                label="Relation"
-                {...register('parentDetails.relation')}
-                error={!!errors.parentDetails?.relation}
-                helperText={errors.parentDetails?.relation?.message || ''}
-              />
-            </Grid>
-          </Grid>
-
-          {/* ACADEMIC */}
-          <Typography variant="subtitle1" sx={{ mt: 3, fontWeight: 600 }}>
-            Academic Information
-          </Typography>
-
-          <Grid container spacing={2}>
+            {hasSyncedPhone && (
+              <Grid size={6}>
+                <TextField
+                  fullWidth
+                  label="Phone"
+                  {...register('phone')}
+                  disabled
+                  InputProps={{ readOnly: true }}
+                  helperText="Synced from login"
+                />
+              </Grid>
+            )}
             <Grid size={6}>
               <TextField
                 fullWidth
                 label="Roll Number"
                 value={profile?.rollNumber || ''}
                 disabled
-                helperText="Contact admin to change roll number"
+                helperText="From VVIT email"
               />
             </Grid>
-
             <Grid size={6}>
               <TextField
                 fullWidth
                 label="Branch"
-                value={derivedBranch || ''}
+                value={derivedBranchLabel || ''}
                 disabled
-                helperText="Synced from VVIT email parsing"
+                helperText="From VVIT email (program code)"
               />
             </Grid>
-
-            <Grid size={6}>
-              <Controller
-                name="section"
-                control={control}
-                defaultValue=""
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    select
-                    label="Section"
-                    error={!!errors.section}
-                    helperText={errors.section?.message || 'Used by CDC members for section-wise coordination'}
-                  >
-                    <MenuItem value=""><em>Select section</em></MenuItem>
-                    {sections.map((section) => (
-                      <MenuItem key={section} value={section}>{section}</MenuItem>
-                    ))}
-                  </TextField>
-                )}
-              />
-            </Grid>
-
-            <Grid size={6}>
-              <Controller
-                name="year"
-                control={control}
-                defaultValue=""
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    fullWidth
-                    select
-                    label="Year"
-                    error={!!errors.year}
-                    helperText={errors.year?.message}
-                  >
-                    {years.map(y => (
-                      <MenuItem key={y} value={y}>{y}</MenuItem>
-                    ))}
-                  </TextField>
-                )}
-              />
-            </Grid>
-
             <Grid size={6}>
               <TextField
                 fullWidth
-                label="CGPA"
-                type="number"
-                placeholder="8.5"
-                inputProps={{ min: 0, max: 10, step: 0.01 }}
-                {...register('cgpa', { valueAsNumber: true })}
-                helperText="Current CGPA (0-10 scale)"
+                label="College"
+                value={derivedCollege || 'VVIT'}
+                disabled
               />
             </Grid>
-
             <Grid size={6}>
               <TextField
                 fullWidth
-                label="Backlogs"
-                type="number"
-                placeholder="0"
-                inputProps={{ min: 0 }}
-                {...register('backlogs', { valueAsNumber: true })}
-                helperText="Number of active backlogs"
+                label="Joining / academic year"
+                value={academic.joiningYear || derivedAdmissionYear || ''}
+                disabled
+                helperText="From VVIT email"
               />
             </Grid>
-
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Expected pass-out year"
+                value={derivedPassoutYear || academic.passoutYear || ''}
+                disabled
+                helperText="Joining year + 4"
+              />
+            </Grid>
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Current year of study"
+                value={derivedYearLabel || ''}
+                disabled
+                helperText="Calculated from joining year vs today"
+              />
+            </Grid>
             <Grid size={12}>
               <Controller
                 name="counselorId"
@@ -670,9 +654,8 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        label="Choose Counselor"
-                        placeholder="Selected during onboarding"
-                        helperText="Counselor selection is locked after onboarding"
+                        label="Counselor"
+                        helperText="Selected during onboarding"
                         InputProps={{
                           ...params.InputProps,
                           endAdornment: (
@@ -690,15 +673,190 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
             </Grid>
           </Grid>
 
-          <Typography variant="subtitle1" sx={{ mt: 3, fontWeight: 600 }}>
-            Education Details
+          <Divider sx={{ my: 3 }} />
+
+          {/* 2. CONTACT + ACADEMIC TO COMPLETE */}
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            2. Contact & academics to complete
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            Gender, section, CGPA, and backlogs are not in your email — fill these here.
+          </Typography>
+
+          <Grid container spacing={2}>
+            {!hasSyncedPhone && (
+              <Grid size={6}>
+                <TextField
+                  fullWidth
+                  label="Phone"
+                  placeholder="10-digit mobile number"
+                  {...register('phone')}
+                  error={!!errors.phone}
+                  helperText={errors.phone?.message || 'Required for counselor contact'}
+                />
+              </Grid>
+            )}
+
+            {!hasSyncedName && (
+              <>
+                <Grid size={6}>
+                  <TextField
+                    fullWidth
+                    label="First Name"
+                    {...register('firstName')}
+                    error={!!errors.firstName}
+                    helperText={errors.firstName?.message}
+                  />
+                </Grid>
+                <Grid size={6}>
+                  <TextField
+                    fullWidth
+                    label="Last Name"
+                    {...register('lastName')}
+                    error={!!errors.lastName}
+                    helperText={errors.lastName?.message}
+                  />
+                </Grid>
+              </>
+            )}
+
+            <Grid size={6}>
+              <Controller
+                name="gender"
+                control={control}
+                defaultValue=""
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    fullWidth
+                    select
+                    required
+                    label="Gender"
+                    error={!!errors.gender}
+                    helperText={
+                      errors.gender?.message ||
+                      'Required for drive eligibility matching'
+                    }
+                  >
+                    <MenuItem value=""><em>Select gender</em></MenuItem>
+                    {genderOptions.map((option) => (
+                      <MenuItem key={option} value={option}>{option}</MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <Controller
+                name="section"
+                control={control}
+                defaultValue=""
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    fullWidth
+                    select
+                    label="Section"
+                    error={!!errors.section}
+                    helperText={
+                      errors.section?.message ||
+                      'Required — class section (A/B/C/D). Not taken from email.'
+                    }
+                  >
+                    <MenuItem value=""><em>Select section</em></MenuItem>
+                    {sections.map((section) => (
+                      <MenuItem key={section} value={section}>{section}</MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="CGPA"
+                type="number"
+                placeholder="8.5"
+                inputProps={{ min: 0, max: 10, step: 0.01 }}
+                {...register('cgpa', { valueAsNumber: true })}
+                helperText="Current CGPA (0–10 scale)"
+              />
+            </Grid>
+
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Backlogs"
+                type="number"
+                placeholder="0"
+                inputProps={{ min: 0 }}
+                {...register('backlogs', { valueAsNumber: true })}
+                helperText="Number of active backlogs"
+              />
+            </Grid>
+          </Grid>
+
+          <Divider sx={{ my: 3 }} />
+
+          {/* 3. PARENT */}
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            3. Parent / guardian
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            Recommended for counselor verification.
+          </Typography>
+          <Grid container spacing={2}>
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Parent / Guardian Name"
+                {...register('parentDetails.name')}
+                error={!!errors['parentDetails?.name']}
+                helperText={errors.parentDetails?.name?.message || 'Optional but recommended'}
+              />
+            </Grid>
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Parent / Guardian Email"
+                {...register('parentDetails.email')}
+                error={!!errors.parentDetails?.email}
+                helperText={errors.parentDetails?.email?.message || ''}
+              />
+            </Grid>
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Parent / Guardian Phone"
+                {...register('parentDetails.phone')}
+                error={!!errors.parentDetails?.phone}
+                helperText={errors.parentDetails?.phone?.message || ''}
+              />
+            </Grid>
+            <Grid size={6}>
+              <TextField
+                fullWidth
+                label="Relation"
+                {...register('parentDetails.relation')}
+                error={!!errors.parentDetails?.relation}
+                helperText={errors.parentDetails?.relation?.message || ''}
+              />
+            </Grid>
+          </Grid>
+
+          <Divider sx={{ my: 3 }} />
+
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            4. Education details
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-            Searchable institution fields are live where available. Official source lookups can be swapped via `VITE_EDUCATION_LOOKUP_API`.
+            Fill 10th / 12th yourself. Graduation college, branch, and years stay locked from your VVIT email.
           </Typography>
           {lookupFallbackMode && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              Live lookup is temporarily unavailable. Manual typing is enabled for all education fields.
+              Live lookup is temporarily unavailable. Manual typing is enabled for school fields.
             </Alert>
           )}
 
@@ -1039,8 +1197,12 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
           </Grid>
 
           {/* ADDRESS */}
-          <Typography variant="subtitle1" sx={{ mt: 3, fontWeight: 600 }}>
-            Address
+          <Divider sx={{ my: 3 }} />
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            5. Address
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            Used for placement communication and records.
           </Typography>
 
           <Grid container spacing={2}>
@@ -1180,72 +1342,56 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
           </Grid>
 
           {/* SOCIAL */}
-          <Typography variant="subtitle1" sx={{ mt: 3, fontWeight: 600 }}>
-            Social Links & Profiles
+          <Divider sx={{ my: 3 }} />
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            6. Social links & profiles
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-            Add your professional profiles (all optional)
+            Enter only your username / handle. We attach the base URL automatically (optional).
           </Typography>
 
           <Grid container spacing={2}>
+            {['linkedin', 'github', 'twitter', 'leetcode', 'youtube'].map((key) => {
+              const meta = SOCIAL_PLATFORMS[key];
+              return (
+                <Grid size={6} key={key}>
+                  <TextField
+                    fullWidth
+                    label={meta.label}
+                    placeholder={meta.placeholder}
+                    {...register(`socialLinks.${key}`)}
+                    error={!!errors.socialLinks?.[key]}
+                    helperText={errors.socialLinks?.[key]?.message || `Username only`}
+                    InputProps={{
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                            {meta.prefix}
+                          </Typography>
+                        </InputAdornment>
+                      ),
+                    }}
+                  />
+                </Grid>
+              );
+            })}
             <Grid size={6}>
-              <TextField 
-                fullWidth 
-                label="LinkedIn" 
-                placeholder="https://linkedin.com/in/username"
-                {...register('socialLinks.linkedin')} 
-                error={!!errors.socialLinks?.linkedin}
-                helperText={errors.socialLinks?.linkedin?.message}
-              />
-            </Grid>
-            <Grid size={6}>
-              <TextField 
-                fullWidth 
-                label="GitHub" 
-                placeholder="https://github.com/username"
-                {...register('socialLinks.github')} 
-                error={!!errors.socialLinks?.github}
-                helperText={errors.socialLinks?.github?.message}
-              />
-            </Grid>
-            <Grid size={6}>
-              <TextField 
-                fullWidth 
-                label="Portfolio Website" 
-                placeholder="https://yourportfolio.com"
-                {...register('socialLinks.portfolio')} 
+              <TextField
+                fullWidth
+                label={SOCIAL_PLATFORMS.portfolio.label}
+                placeholder={SOCIAL_PLATFORMS.portfolio.placeholder}
+                {...register('socialLinks.portfolio')}
                 error={!!errors.socialLinks?.portfolio}
-                helperText={errors.socialLinks?.portfolio?.message}
-              />
-            </Grid>
-            <Grid size={6}>
-              <TextField 
-                fullWidth 
-                label="Twitter/X" 
-                placeholder="https://twitter.com/username"
-                {...register('socialLinks.twitter')} 
-                error={!!errors.socialLinks?.twitter}
-                helperText={errors.socialLinks?.twitter?.message}
-              />
-            </Grid>
-            <Grid size={6}>
-              <TextField 
-                fullWidth 
-                label="LeetCode" 
-                placeholder="https://leetcode.com/username"
-                {...register('socialLinks.leetcode')} 
-                error={!!errors.socialLinks?.leetcode}
-                helperText={errors.socialLinks?.leetcode?.message}
-              />
-            </Grid>
-            <Grid size={6}>
-              <TextField 
-                fullWidth 
-                label="YouTube Channel" 
-                placeholder="https://youtube.com/@channel"
-                {...register('socialLinks.youtube')} 
-                error={!!errors.socialLinks?.youtube}
-                helperText={errors.socialLinks?.youtube?.message}
+                helperText={errors.socialLinks?.portfolio?.message || 'Site domain only, e.g. mysite.com'}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <Typography variant="caption" color="text.secondary">
+                        {SOCIAL_PLATFORMS.portfolio.prefix}
+                      </Typography>
+                    </InputAdornment>
+                  ),
+                }}
               />
             </Grid>
           </Grid>
@@ -1262,7 +1408,7 @@ const ProfileEdit = ({ open, onClose, profile, onSave, isLoading }) => {
           variant="contained"
           disabled={isLoading}
         >
-          {isLoading ? 'Saving…' : 'Save Changes'}
+          {isLoading ? 'Saving…' : isCompletingProfile ? 'Save progress' : 'Save changes'}
         </Button>
       </DialogActions>
     </Dialog>

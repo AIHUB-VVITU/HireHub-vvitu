@@ -117,19 +117,24 @@ export const getPendingApprovals = async () => {
 };
 
 /**
- * Get approved drives
- * @returns {Promise} Array of approved drives
+ * Get approved drive decisions (version history — cumulative)
  */
 export const getApprovedDrives = async () => {
-  return fetchClient('/api/cdc/notifications?status=Active');
+  return fetchClient('/api/cdc/notifications/approval-decisions?action=approve');
 };
 
 /**
- * Get rejected drives
- * @returns {Promise} Array of rejected drives
+ * Get rejected drive decisions (version history — cumulative)
  */
 export const getRejectedDrives = async () => {
-  return fetchClient('/api/cdc/notifications?status=Rejected');
+  return fetchClient('/api/cdc/notifications/approval-decisions?action=reject');
+};
+
+/**
+ * Get submission history (every time CDC sent a drive for approval — cumulative)
+ */
+export const getSubmittedDrives = async () => {
+  return fetchClient('/api/cdc/notifications/approval-decisions?action=submit');
 };
 
 /**

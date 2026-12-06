@@ -1,0 +1,418 @@
+:global(body.docs-portal-page) {
+  overflow: hidden;
+  height: 100%;
+  background: #f4f8fb;
+}
+
+:global(html[data-theme="dark"] body.docs-portal-page) {
+  background: #0b1220;
+}
+
+:global(body.docs-portal-page #root) {
+  zoom: 1;
+  height: 100%;
+  overflow: hidden;
+}
+
+.portal {
+  position: relative;
+  z-index: 1;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 240px;
+  background: transparent;
+  color: #0f172a;
+  font-family: "Sora", "Inter", "Segoe UI", sans-serif;
+}
+
+.portalDark {
+  color: #e8eef6;
+  background: #0b1220;
+}
+
+.portalDark .sidebar,
+.portalDark .toc {
+  background: rgba(12, 18, 28, 0.96);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.portalDark .content {
+  background: #0b1220;
+}
+
+.portalDark .brandTitle,
+.portalDark .navItem,
+.portalDark .tocList a,
+.portalDark .markdown h1,
+.portalDark .markdown h2,
+.portalDark .markdown h3 {
+  color: #e8eef6;
+}
+
+.portalDark .navGroupLabel,
+.portalDark .tocLabel,
+.portalDark .contentMeta,
+.portalDark .muted,
+.portalDark .brandSub {
+  color: #94a3b8;
+}
+
+.portalDark .navItem:hover {
+  background: rgba(125, 211, 252, 0.12);
+}
+
+.portalDark .navItemActive {
+  background: #1d4f7c;
+  color: #fff;
+}
+
+.portalDark .backLink {
+  color: #5eead4;
+}
+
+.portalDark .markdown p,
+.portalDark .markdown li {
+  color: #cbd5e1;
+}
+
+.portalDark .markdown a {
+  color: #5eead4;
+}
+
+.portalDark .markdown th {
+  background: rgba(46, 134, 171, 0.28);
+  color: #f8fafc;
+}
+
+.portalDark .markdown table {
+  background: rgba(15, 23, 42, 0.72);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.portalDark .markdown th,
+.portalDark .markdown td {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}
+
+.portalDark .inlineCode {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+}
+
+.portalDark .mermaid {
+  background: #111827;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.portalDark .mermaid :global(svg),
+.portalDark .mermaid :global(.nodeLabel),
+.portalDark .mermaid :global(.edgeLabel),
+.portalDark .mermaid :global(text) {
+  color: #f8fafc !important;
+  fill: #f8fafc !important;
+}
+
+.sidebar {
+  border-right: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.94);
+  padding: 1rem 0.85rem 1.5rem;
+  overflow: auto;
+  backdrop-filter: blur(8px);
+}
+
+.sidebarTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0.35rem 0.85rem;
+}
+
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.brandLogo {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.brandTitle {
+  font-weight: 800;
+  font-size: 1.12rem;
+  line-height: 1.15;
+}
+
+.themeBtn {
+  color: inherit !important;
+}
+
+.backLink {
+  display: inline-block;
+  margin: 0 0.55rem 1rem;
+  color: #0d7377;
+  text-decoration: none;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.navGroup {
+  margin-bottom: 1rem;
+}
+
+.navGroupLabel {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.navItem {
+  display: block;
+  padding: 0.48rem 0.7rem;
+  border-radius: 8px;
+  color: #1e293b;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 550;
+  margin: 0.1rem 0.2rem;
+}
+
+.navItem:hover {
+  background: rgba(13, 115, 119, 0.08);
+}
+
+.navItemActive {
+  background: #0f3d66;
+  color: #fff;
+}
+
+.navItemActive:hover {
+  background: #0f3d66;
+  color: #fff;
+}
+
+.content {
+  overflow: auto;
+  padding: 1.5rem 2.25rem 3.5rem;
+  background: transparent;
+}
+
+.contentMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  color: #94a3b8;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.markdown {
+  width: 100%;
+  max-width: none;
+}
+
+.markdown h1 {
+  font-size: clamp(1.75rem, 2.4vw, 2.25rem);
+  font-weight: 800;
+  margin: 0 0 1rem;
+  letter-spacing: -0.02em;
+}
+
+.markdown h2 {
+  font-size: 1.28rem;
+  font-weight: 750;
+  margin: 1.8rem 0 0.7rem;
+  scroll-margin-top: 1rem;
+}
+
+.markdown h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 1.3rem 0 0.55rem;
+  scroll-margin-top: 1rem;
+}
+
+.markdown p,
+.markdown li {
+  line-height: 1.7;
+  color: #334155;
+  font-size: 0.98rem;
+}
+
+.markdown a {
+  color: #0d7377;
+  font-weight: 600;
+}
+
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0 1.4rem;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.markdown th,
+.markdown td {
+  text-align: left;
+  padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  font-size: 0.92rem;
+}
+
+.markdown th {
+  background: rgba(46, 134, 171, 0.12);
+  font-weight: 750;
+  color: #0f172a;
+}
+
+.inlineCode,
+.markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  background: rgba(15, 23, 42, 0.06);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.markdown pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 1rem 1.1rem;
+  border-radius: 10px;
+  overflow: auto;
+}
+
+.markdown pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.25rem;
+}
+
+.mermaid {
+  margin: 1.1rem 0 1.6rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  overflow-x: auto;
+}
+
+.mermaid :global(svg) {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+.mermaidFallback {
+  margin: 1rem 0;
+  padding: 1rem;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow: auto;
+}
+
+.toc {
+  border-left: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.94);
+  padding: 1.25rem 1rem;
+  overflow: auto;
+  backdrop-filter: blur(8px);
+}
+
+.tocLabel {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 0.8rem;
+}
+
+.tocList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tocList a {
+  display: block;
+  padding: 0.28rem 0;
+  color: #475569;
+  text-decoration: none;
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+
+.tocList a:hover {
+  color: #0d7377;
+}
+
+.tocNested {
+  padding-left: 0.75rem;
+}
+
+.muted {
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+.error {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+@media (max-width: 1100px) {
+  .portal {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+
+  .toc {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .portal {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    max-height: 42vh;
+  }
+
+  .content {
+    padding: 1rem 1.1rem 2rem;
+  }
+
+  .brandLogo {
+    width: 44px;
+    height: 44px;
+  }
+}

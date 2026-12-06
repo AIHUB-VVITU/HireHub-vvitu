@@ -5,7 +5,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Container,
   Divider,
   FormControl,
   Dialog,
@@ -49,7 +48,7 @@ import {
   elevatedSurfaceStyle,
   heroSectionStyle,
   pageBackgroundStyle,
-  pageContainerStyle,
+  pageShellSx,
   SPACING,
   TYPOGRAPHY_SCALE,
 } from '../../theme/designSystem';
@@ -1088,39 +1087,38 @@ export default function TrainingLearningModule({ role = 'student' }) {
   };
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="xl" sx={pageContainerStyle}>
-        <Box sx={{ ...heroSectionStyle(theme), p: { xs: 3, md: SPACING.hero.p }, mb: SPACING.hero.mb }}>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2.25} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between">
-            <Stack direction="row" spacing={2} alignItems="center" sx={{ flex: 1 }}>
-              <Box sx={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', backdropFilter: 'blur(10px)', background: theme.palette.mode === 'dark' ? 'rgba(96,165,250,0.2)' : 'rgba(255,255,255,0.22)', border: theme.palette.mode === 'dark' ? '2px solid rgba(96,165,250,0.3)' : '2px solid rgba(255,255,255,0.3)' }}>
-                <School sx={{ fontSize: 38, color: '#fff' }} />
-              </Box>
-              <Box sx={{ flex: 1 }}>
-                <Typography variant="h4" sx={{ ...TYPOGRAPHY_SCALE.h4, fontWeight: 800, color: '#fff' }}>
-                  Training & Learning
-                </Typography>
-                <Typography variant="body1" sx={{ ...TYPOGRAPHY_SCALE.body1, color: 'rgba(255,255,255,0.9)', mt: 1, maxWidth: 920 }}>
-                  Batch-based placement preparation with technical and non-technical learning, while TrackCoders remains the external coding profile source.
-                </Typography>
-              </Box>
-            </Stack>
-
-            <Button
-              component="a"
-              href={TRACKCODERS_URL}
-              target="_blank"
-              rel="noreferrer"
-              variant="contained"
-              startIcon={<OpenInNew fontSize="small" />}
-              sx={{ textTransform: 'none', borderRadius: 999, fontWeight: 700 }}
-            >
-              Open TrackCoders
-            </Button>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
+      <Box sx={{ ...heroSectionStyle(theme) }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2.25} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between" sx={{ position: 'relative', zIndex: 1 }}>
+          <Stack direction="row" spacing={2} alignItems="center" sx={{ flex: 1 }}>
+            <Box sx={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', backdropFilter: 'blur(10px)', background: theme.palette.mode === 'dark' ? 'rgba(96,165,250,0.2)' : 'rgba(255,255,255,0.22)', border: theme.palette.mode === 'dark' ? '2px solid rgba(96,165,250,0.3)' : '2px solid rgba(255,255,255,0.3)' }}>
+              <School sx={{ fontSize: 38, color: '#fff' }} />
+            </Box>
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="h4" sx={{ ...TYPOGRAPHY_SCALE.h4, fontWeight: 800, color: '#fff' }}>
+                Training & Learning
+              </Typography>
+              <Typography variant="body1" sx={{ ...TYPOGRAPHY_SCALE.body1, color: 'rgba(255,255,255,0.9)', mt: 1, maxWidth: 920 }}>
+                Batch-based placement preparation with technical and non-technical learning, while TrackCoders remains the external coding profile source.
+              </Typography>
+            </Box>
           </Stack>
-        </Box>
 
-        <Paper sx={{ ...elevatedSurfaceStyle(theme), p: { xs: 2, md: 3 }, mb: SPACING.section.mb, borderRadius: 3 }}>
+          <Button
+            component="a"
+            href={TRACKCODERS_URL}
+            target="_blank"
+            rel="noreferrer"
+            variant="contained"
+            startIcon={<OpenInNew fontSize="small" />}
+            sx={{ textTransform: 'none', borderRadius: 999, fontWeight: 700 }}
+          >
+            Open TrackCoders
+          </Button>
+        </Stack>
+      </Box>
+
+      <Paper sx={{ ...elevatedSurfaceStyle(theme), p: { xs: 2, md: 3 }, mb: SPACING.section.mb, borderRadius: 3, width: '100%', boxSizing: 'border-box' }}>
           <SectionHeader
             eyebrow="Batch overview"
             title="Batches and students"
@@ -1268,7 +1266,6 @@ export default function TrainingLearningModule({ role = 'student' }) {
             </Button>
           </DialogActions>
         </Dialog>
-      </Container>
     </Box>
   );
 }

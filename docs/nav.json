@@ -1,0 +1,63 @@
+{
+  "title": "HireHub Docs",
+  "defaultPath": "overview/WHAT_IS_HIREHUB",
+  "sections": [
+    {
+      "id": "overview",
+      "label": "Overview",
+      "items": [
+        { "title": "What is HireHub?", "path": "overview/WHAT_IS_HIREHUB" },
+        { "title": "Roles at a glance", "path": "overview/ROLES" },
+        { "title": "System architecture", "path": "overview/ARCHITECTURE" }
+      ]
+    },
+    {
+      "id": "quickstart",
+      "label": "Quick Start",
+      "items": [
+        { "title": "Student journey", "path": "quickstart/STUDENT" },
+        { "title": "CDS Member journey", "path": "quickstart/CDC_MEMBER" },
+        { "title": "CDS Director journey", "path": "quickstart/CDC_DIRECTOR" },
+        { "title": "Counselor journey", "path": "quickstart/COUNSELOR" }
+      ]
+    },
+    {
+      "id": "workflows",
+      "label": "Workflows",
+      "items": [
+        { "title": "Drive journey (end-to-end)", "path": "workflows/DRIVE_JOURNEY" },
+        { "title": "Onboarding flows", "path": "workflows/ONBOARDING" },
+        { "title": "Auth & session refresh", "path": "workflows/AUTH_SESSION" }
+      ]
+    },
+    {
+      "id": "concepts",
+      "label": "Core Concepts",
+      "items": [
+        { "title": "Drives", "path": "concepts/DRIVES" },
+        { "title": "Applications", "path": "concepts/APPLICATIONS" },
+        { "title": "Approvals", "path": "concepts/APPROVALS" }
+      ]
+    },
+    {
+      "id": "how-to",
+      "label": "How-To Guides",
+      "items": [
+        { "title": "Apply to a drive", "path": "how-to/APPLY_TO_DRIVE" },
+        { "title": "Create a drive", "path": "how-to/CREATE_DRIVE" },
+        { "title": "Approve or reject a drive", "path": "how-to/APPROVE_DRIVE" },
+        { "title": "View final results", "path": "how-to/VIEW_FINAL_RESULTS" }
+      ]
+    },
+    {
+      "id": "features",
+      "label": "Features",
+      "items": [
+        { "title": "Notifications", "path": "features/NOTIFICATIONS" },
+        { "title": "Final Results", "path": "features/FINAL_RESULTS" },
+        { "title": "External application tracking", "path": "features/EXTERNAL_APPLICATION_TRACKING" },
+        { "title": "Docs portal", "path": "features/DOCS_PORTAL" }
+      ]
+    }
+  ]
+}

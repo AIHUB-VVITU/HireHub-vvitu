@@ -5,10 +5,11 @@ from typing import Dict, Any, List
 
 FIELD_DEFINITIONS = [
     # Personal Info (20%)
-    {"key": "firstName", "label": "First name", "section": "personal", "weight": 5, "source": "user"},
-    {"key": "lastName", "label": "Last name", "section": "personal", "weight": 5, "source": "user"},
-    {"key": "phone", "label": "Phone number", "section": "personal", "weight": 5, "source": "user"},
-    {"key": "email", "label": "Email address", "section": "personal", "weight": 5, "source": "user"},
+    {"key": "firstName", "label": "First name", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "lastName", "label": "Last name", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "phone", "label": "Phone number", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "email", "label": "Email address", "section": "personal", "weight": 4, "source": "user"},
+    {"key": "gender", "label": "Gender", "section": "personal", "weight": 4, "source": "profile"},
 
     # Academic Info (20%)
     {"key": "rollNumber", "label": "Roll number", "section": "academic", "weight": 5, "source": "user"},
@@ -42,7 +43,46 @@ def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[st
         }
         for definition in FIELD_DEFINITIONS
     }
-    
+
+    # O-10: pre-seed academic identity from OAuth / email formula when profile lags
+    meta = {}
+    if isinstance(user_data.get("studentEmailMeta"), dict):
+        meta = user_data.get("studentEmailMeta") or {}
+    elif isinstance(profile_data.get("studentEmailMeta"), dict):
+        meta = profile_data.get("studentEmailMeta") or {}
+
+    branch_value = (
+        fields_to_check["branch"]["value"]
+        or profile_data.get("branch")
+        or user_data.get("branch")
+        or user_data.get("programCode")
+        or profile_data.get("programCode")
+        or meta.get("programCode")
+    )
+    fields_to_check["branch"]["value"] = branch_value
+
+    if not fields_to_check["rollNumber"]["value"]:
+        fields_to_check["rollNumber"]["value"] = (
+            user_data.get("rollNumber")
+            or profile_data.get("rollNumber")
+            or profile_data.get("rollno")
+        )
+
+    # Prefer explicit year; otherwise derive from admission year (email formula)
+    if not fields_to_check["year"]["value"]:
+        admission = profile_data.get("admissionYear") or user_data.get("admissionYear") or meta.get("admissionYear")
+        if admission:
+            try:
+                from datetime import datetime
+                joining = int(admission)
+                now = datetime.utcnow()
+                anchor = now.year if now.month >= 7 else now.year - 1
+                year_number = max(1, min(4, anchor - joining + 1))
+                labels = {1: "First Year", 2: "Second Year", 3: "Third Year", 4: "Final Year"}
+                fields_to_check["year"]["value"] = labels.get(year_number, "Final Year")
+            except Exception:
+                fields_to_check["year"]["value"] = admission
+
     total_weight = 100
     achieved_weight = 0
     missing_fields = []
@@ -92,10 +132,16 @@ def calculate_profile_completion(profile_data: Dict, user_data: Dict) -> Dict[st
                 user_data.get("firstName"),
                 user_data.get("lastName"),
                 user_data.get("phone"),
-                user_data.get("email")
+                user_data.get("email"),
+                profile_data.get("gender") or profile_data.get("sex"),
             ]),
-            "percentage": 20 if all([user_data.get("firstName"), user_data.get("lastName"), 
-                                     user_data.get("phone"), user_data.get("email")]) else 0
+            "percentage": 20 if all([
+                user_data.get("firstName"),
+                user_data.get("lastName"),
+                user_data.get("phone"),
+                user_data.get("email"),
+                profile_data.get("gender") or profile_data.get("sex"),
+            ]) else 0
         },
         "academic": {
             "completed": all([

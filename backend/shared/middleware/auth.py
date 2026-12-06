@@ -1,90 +1,133 @@
 """
 Unified Authentication Middleware
-Works with the unified JWT tokens created by the auth system
+Works with the unified JWT tokens created by the auth system.
+Always re-validates role / identity against the users collection.
 """
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 from bson import ObjectId
 from shared.core.config import SECRET_KEY, ALGORITHM
-from shared.core.database import users
+from shared.core.database import users, profiles
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
+def _load_db_user(email: str, preferred_role: str | None = None):
+    if not email:
+        return None
+    query = {"email": email}
+    if preferred_role:
+        query["role"] = preferred_role
+    doc = users.find_one(query)
+    if doc:
+        return doc
+    # Fallback without role preference (legacy tokens)
+    return users.find_one({"email": email})
+
+
 def get_current_user(token: str = Depends(oauth2_scheme)):
     """
-    Base authentication - validates token and returns user info
-    Works for all user types (student, cdc_member, cdc_director)
+    Base authentication — validates JWT then binds identity to DB user.
+    Role always comes from the database when a user record exists.
     """
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
-        sub = payload.get("sub")  # User ID
+        sub = payload.get("sub")
         email = payload.get("email")
-        role = payload.get("role")
-        roll_number = payload.get("rollNumber")
-        department = payload.get("department")
-        specialization = payload.get("specialization")
+        token_role = payload.get("role")
 
         if not email:
             raise HTTPException(401, "Invalid token")
 
+        db_user = None
+        if sub:
+            try:
+                db_user = users.find_one({"_id": ObjectId(sub)})
+            except Exception:
+                db_user = None
+        if not db_user:
+            db_user = _load_db_user(email, token_role)
+
+        if not db_user:
+            raise HTTPException(401, "User not found")
+
+        role = db_user.get("role") or token_role
+        if not role:
+            raise HTTPException(401, "Invalid user role")
+
+        # Prefer profile roll when JWT omits it
+        roll_number = payload.get("rollNumber") or db_user.get("rollNumber")
+        if not roll_number and role == "student":
+            profile = profiles.find_one({"email": email}) or {}
+            roll_number = (
+                profile.get("rollNumber")
+                or profile.get("rollNo")
+                or profile.get("rollno")
+            )
+
         return {
-            "sub": sub,
+            "sub": str(db_user.get("_id") or sub or ""),
             "email": email,
             "role": role,
             "rollNumber": roll_number,
-            "department": department,
-            "specialization": specialization
+            "department": payload.get("department") or db_user.get("department") or db_user.get("branch"),
+            "specialization": payload.get("specialization") or db_user.get("specialization"),
+            "isOnboardingComplete": bool(db_user.get("isOnboardingComplete")),
+            "onboardingStatus": db_user.get("onboardingStatus"),
+            "isActive": db_user.get("isActive"),
         }
 
+    except HTTPException:
+        raise
     except JWTError:
         raise HTTPException(401, "Invalid or expired token")
 
 
+def _require_staff_onboarded(user: dict, roles: set[str]):
+    """CDC / director operational routes require completed onboarding when flagged."""
+    role = user.get("role")
+    if role not in roles:
+        raise HTTPException(403, "Insufficient role")
+    # Directors/members created before flags may lack them — only block explicit incomplete
+    status = str(user.get("onboardingStatus") or "").lower()
+    if status in {"draft", "pending", "pending_passkey", "pending_oauth"}:
+        raise HTTPException(403, "Complete staff onboarding before using this API")
+    if user.get("isOnboardingComplete") is False and status not in {"", "active", "verified", "approved"}:
+        raise HTTPException(403, "Complete staff onboarding before using this API")
+    return user
+
+
 def require_student(token: str = Depends(oauth2_scheme)):
-    """Student authentication - requires student role"""
+    """Student authentication - requires student role from DB"""
     user = get_current_user(token)
-    
     if user.get("role") != "student":
         raise HTTPException(403, "Student access required")
-    
     return user
 
 
 def require_cdc_member(token: str = Depends(oauth2_scheme)):
     """
     CDC Member authentication - requires cdc_member or cdc_director role
-    CDC Directors have all CDC Member permissions plus additional privileges
     """
     user = get_current_user(token)
-    
-    role = user.get("role")
-    if role not in ["cdc_member", "cdc_director"]:
-        raise HTTPException(403, "CDC Member access required")
-    
-    return user
+    return _require_staff_onboarded(user, {"cdc_member", "cdc_director"})
 
 
 def require_cdc_director(token: str = Depends(oauth2_scheme)):
-    """CDC Director authentication - requires cdc_director role (director-only operations)"""
+    """CDC Director authentication"""
     user = get_current_user(token)
-    
-    if user.get("role") != "cdc_director":
-        raise HTTPException(403, "CDC Director access required")
-    
-    return user
+    return _require_staff_onboarded(user, {"cdc_director"})
 
 
 def require_hod(token: str = Depends(oauth2_scheme)):
     """HOD authentication - requires hod role"""
     user = get_current_user(token)
-    
+
     if user.get("role") != "hod":
         raise HTTPException(403, "HOD access required")
 
-    # Fallback for tokens that do not include `sub`/`department`.
     hod_user = None
     sub = user.get("sub")
     if sub:
@@ -109,31 +152,25 @@ def require_hod(token: str = Depends(oauth2_scheme)):
 
     if not user.get("department"):
         raise HTTPException(403, "HOD department mapping missing. Contact administrator.")
-    
+
     return user
 
 
 def require_counselor(token: str = Depends(oauth2_scheme)):
-    """Counselor authentication - requires counselor role"""
+    """Counselor authentication - requires counselor role from DB"""
     user = get_current_user(token)
-    
     if user.get("role") != "counselor":
         raise HTTPException(403, "Counselor access required")
-    
     return user
 
 
 def require_onboarding_complete(token: str = Depends(oauth2_scheme)):
-    """Require that a student has completed onboarding (approved + verified).
-
-    Returns the decoded token user dict on success. Raises 403 with rejection reason when gated.
-    """
+    """Require that a student has completed onboarding (approved + verified)."""
     user = get_current_user(token)
 
     if user.get("role") != "student":
         raise HTTPException(403, "Student access required")
 
-    # Ensure DB record indicates onboarding complete
     try:
         db_user = users.find_one({"email": user.get("email"), "role": "student"})
     except Exception:
@@ -142,11 +179,9 @@ def require_onboarding_complete(token: str = Depends(oauth2_scheme)):
     if not db_user:
         raise HTTPException(404, "Student record not found")
 
-    # If explicitly allowed
     if db_user.get("isOnboardingComplete"):
         return user
 
-    # Otherwise, build informative rejection message
     last_login_rej = db_user.get("lastLoginRejection")
     last_personal_rej = db_user.get("lastPersonalDataRejection")
     reason = None
@@ -164,49 +199,26 @@ def require_onboarding_complete(token: str = Depends(oauth2_scheme)):
 
 def require_parent(token: str = Depends(oauth2_scheme)):
     """Parent authentication - requires parent role and extracts childEmail"""
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    user = get_current_user(token)
+    if user.get("role") != "parent":
+        raise HTTPException(403, "Parent access required")
 
-        sub = payload.get("sub")
-        email = payload.get("email")
-        role = payload.get("role")
-        child_email = payload.get("childEmail")  # Extract childEmail from token
+    child_email = None
+    parent_user = users.find_one({"email": user.get("email"), "role": "parent"})
+    if parent_user:
+        child_email = parent_user.get("childEmail")
+    if isinstance(child_email, str):
+        child_email = child_email.strip().lower()
 
-        if not email or role != "parent":
-            raise HTTPException(403, "Parent access required")
-
-        # Fallback for older tokens that may not carry childEmail.
-        if not child_email:
-            parent_user = None
-            if sub:
-                try:
-                    parent_user = users.find_one({"_id": ObjectId(sub)})
-                except Exception:
-                    parent_user = None
-            if not parent_user:
-                parent_user = users.find_one({"email": email, "role": "parent"})
-            if parent_user:
-                child_email = parent_user.get("childEmail")
-
-        if isinstance(child_email, str):
-            child_email = child_email.strip().lower()
-        
-        return {
-            "sub": sub,
-            "email": email,
-            "role": role,
-            "childEmail": child_email
-        }
-
-    except JWTError:
-        raise HTTPException(401, "Invalid or expired token")
+    return {
+        **user,
+        "childEmail": child_email,
+    }
 
 
 def require_alumni(token: str = Depends(oauth2_scheme)):
     """Alumni authentication - requires alumni role"""
     user = get_current_user(token)
-    
     if user.get("role") != "alumni":
         raise HTTPException(403, "Alumni access required")
-    
     return user

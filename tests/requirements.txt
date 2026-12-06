@@ -1,0 +1,7 @@
+# Dev / pre-production test dependencies for HireHub
+# Install: pip install -r tests/requirements.txt
+# Also needs backend deps: pip install -r backend/requirements.txt
+
+pytest>=7.4.0
+httpx>=0.27.2
+pytest-cov>=4.1.0

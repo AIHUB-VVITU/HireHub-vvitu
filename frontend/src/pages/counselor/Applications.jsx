@@ -1,264 +1,366 @@
-import { useMemo, useState, useEffect } from 'react';
-import { Box, Typography, Chip, useTheme, MenuItem, TextField, Alert, Menu, IconButton, Tooltip } from '@mui/material';
-import { Work as WorkIcon, Download } from '@mui/icons-material';
-import { useQuery } from '@tanstack/react-query';
-import { useLocation } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import { downloadCounselorOfficialWorkbook } from '../../services/officialWorkbookExports';
-import ApplicationsList from '../../components/applications/ApplicationsList';
-import EmptyState from '../../components/common/EmptyState';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  getAssignedStudents,
-  getCounselorStudentApplications,
-  getStudentDetails,
-  getCounselorStudentRoundResults,
-} from '../../services/counselorService';
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  MenuItem,
+  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TableSortLabel,
+  TextField,
+  Typography,
+  useTheme,
+} from '@mui/material';
+import {
+  Work as WorkIcon,
+  Visibility as VisibilityIcon,
+} from '@mui/icons-material';
+import toast from 'react-hot-toast';
+import { getAssignedStudents } from '../../services/counselorService';
 import {
   pageBackgroundStyle,
+  pageShellSx,
   heroSectionStyle,
+  elevatedSurfaceStyle,
 } from '../../theme/designSystem';
 
-const mapApp = (app) => ({
-  id: app?.id,
-  driveId: app?.driveId || app?.driveInfo?.driveId || null,
-  company: app?.companyName || 'Unknown Company',
-  position: app?.role || 'N/A',
-  package: app?.package || 'N/A',
-  status: app?.status || 'pending',
-  appliedDate: app?.appliedDate || app?.createdAt,
-  appliedAt: app?.appliedDate || app?.createdAt,
-  eligibilityCriteria: app?.driveInfo?.eligibilityCriteria || {},
-});
+const YEAR_OPTIONS = [
+  { value: 'all', label: 'All years' },
+  { value: '1', label: 'I Year' },
+  { value: '2', label: 'II Year' },
+  { value: '3', label: 'III Year' },
+  { value: '4', label: 'IV Year' },
+];
+
+const branchLabel = (student) => {
+  const name = student.branchName;
+  const code = student.programCode || student.branch;
+  if (name && code && name !== code) return `${name} (${code})`;
+  return name || code || '—';
+};
+
+const studentName = (student) =>
+  student.name ||
+  `${student.firstName || ''} ${student.lastName || ''}`.trim() ||
+  'Student';
+
+const detailPathFor = (student) => {
+  const key = encodeURIComponent(String(student.rollNumber || student.id || '').trim());
+  return `/counselor/applications/${key}`;
+};
 
 export default function CounselorApplications() {
   const theme = useTheme();
-  const location = useLocation();
-  const [selectedStudentId, setSelectedStudentId] = useState('');
-  const [downloadAnchorEl, setDownloadAnchorEl] = useState(null);
-
-  const { data: studentsResponse, isLoading: loadingStudents } = useQuery({
-    queryKey: ['counselor-assigned-students-for-applications'],
-    queryFn: getAssignedStudents,
-  });
-
-  const students = useMemo(() => {
-    const raw = Array.isArray(studentsResponse?.students) ? studentsResponse.students : [];
-    return raw.map((s) => ({
-      id: s?.id,
-      name: `${s?.firstName || ''} ${s?.lastName || ''}`.trim() || s?.email || 'Student',
-      rollNumber: s?.rollNumber || 'N/A',
-    }));
-  }, [studentsResponse]);
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [students, setStudents] = useState([]);
+  const [error, setError] = useState(null);
+  const [emptyStateMessage, setEmptyStateMessage] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [branchFilter, setBranchFilter] = useState('all');
+  const [sectionFilter, setSectionFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('rollNumber');
+  const [sortDir, setSortDir] = useState('asc');
 
   useEffect(() => {
-    if (students.length === 0) {
-      return;
-    }
+    const loadStudents = async () => {
+      try {
+        setLoading(true);
+        const response = await getAssignedStudents();
+        if (response?.success) {
+          const list = Array.isArray(response.students) ? response.students : [];
+          setStudents(list);
+          setEmptyStateMessage(
+            response.message ||
+              (list.length === 0
+                ? 'No verified counselees are available yet. Students appear here after counselor verification.'
+                : '')
+          );
+        }
+      } catch (err) {
+        setError(err?.message || 'Failed to load assigned students');
+        toast.error('Failed to load assigned students');
+      } finally {
+        setLoading(false);
+      }
+    };
 
-    const queryStudentId = new URLSearchParams(location.search).get('studentId');
-    const hasQueryMatch = queryStudentId && students.some((s) => String(s.id) === String(queryStudentId));
+    loadStudents();
+  }, []);
 
-    if (hasQueryMatch) {
-      setSelectedStudentId(queryStudentId);
-      return;
-    }
+  const branchOptions = useMemo(() => {
+    const set = new Set(
+      students
+        .map((s) => String(s.programCode || s.branch || '').trim())
+        .filter(Boolean)
+    );
+    return ['all', ...Array.from(set).sort()];
+  }, [students]);
 
-    if (!selectedStudentId) {
-      setSelectedStudentId(students[0].id);
-    }
-  }, [students, selectedStudentId, location.search]);
+  const sectionOptions = useMemo(() => {
+    const set = new Set(
+      students.map((s) => String(s.section || '').trim().toUpperCase()).filter(Boolean)
+    );
+    return ['all', ...Array.from(set).sort()];
+  }, [students]);
 
-  const {
-    data: applicationsResponse,
-    isLoading: loadingApplications,
-    isError: applicationsError,
-  } = useQuery({
-    queryKey: ['counselor-student-applications', selectedStudentId],
-    queryFn: () => getCounselorStudentApplications(selectedStudentId),
-    enabled: Boolean(selectedStudentId),
-  });
+  const totalApps = useMemo(
+    () => students.reduce((sum, s) => sum + (Number(s.appliedDrives) || 0), 0),
+    [students]
+  );
 
-  const applications = useMemo(() => {
-    const raw = Array.isArray(applicationsResponse?.applications) ? applicationsResponse.applications : [];
-    return raw.map(mapApp);
-  }, [applicationsResponse]);
-
-  const scopedApplications = useMemo(() => {
-    return applications.filter((app) => {
-      const status = String(app?.status || '').toLowerCase().trim();
-      return !['not_applied', 'unapplied', 'eligible'].includes(status);
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    let list = students.filter((s) => {
+      const branch = String(s.programCode || s.branch || '').trim();
+      const section = String(s.section || '').trim().toUpperCase();
+      const yearNum = String(s.yearNumber || '');
+      if (branchFilter !== 'all' && branch !== branchFilter) return false;
+      if (sectionFilter !== 'all' && section !== sectionFilter) return false;
+      if (yearFilter !== 'all' && yearNum !== yearFilter) return false;
+      if (!q) return true;
+      const hay = [
+        studentName(s),
+        s.email,
+        s.rollNumber,
+        branchLabel(s),
+        s.section,
+        s.year,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
     });
-  }, [applications]);
 
-  const stats = {
-    total: scopedApplications.length,
-    shortlisted: scopedApplications.filter((app) => String(app.status || '').toLowerCase() === 'shortlisted').length,
-    interview: scopedApplications.filter((app) => {
-      const status = String(app.status || '').toLowerCase();
-      return status === 'interview' || status === 'interview_scheduled';
-    }).length,
-    selected: scopedApplications.filter((app) => String(app.status || '').toLowerCase() === 'selected').length,
-  };
+    const dir = sortDir === 'asc' ? 1 : -1;
+    list = [...list].sort((a, b) => {
+      const pick = (row) => {
+        switch (sortBy) {
+          case 'name':
+            return studentName(row).toLowerCase();
+          case 'branch':
+            return branchLabel(row).toLowerCase();
+          case 'year':
+            return Number(row.yearNumber) || 0;
+          case 'section':
+            return String(row.section || '').toLowerCase();
+          case 'appliedDrives':
+            return Number(row.appliedDrives) || 0;
+          case 'rollNumber':
+          default:
+            return String(row.rollNumber || '').toLowerCase();
+        }
+      };
+      const av = pick(a);
+      const bv = pick(b);
+      if (av < bv) return -1 * dir;
+      if (av > bv) return 1 * dir;
+      return 0;
+    });
 
-  const selectedStudent = students.find((s) => s.id === selectedStudentId);
+    return list;
+  }, [students, searchQuery, yearFilter, branchFilter, sectionFilter, sortBy, sortDir]);
 
-  const handleDownloadMenuOpen = (event) => {
-    setDownloadAnchorEl(event.currentTarget);
-  };
-
-  const handleDownloadMenuClose = () => {
-    setDownloadAnchorEl(null);
-  };
-
-  const handleExportOfficialCsv = async () => {
-    try {
-      const selectedStudentData = await getStudentDetails(selectedStudentId);
-      await downloadCounselorOfficialWorkbook({
-        title: 'Counselor Applications BI Workbook',
-        selectedStudentData,
-        students,
-        fetchStudentDetails: getStudentDetails,
-        fetchRoundResults: getCounselorStudentRoundResults,
-      });
-      toast.success('Assigned students BI workbook downloaded');
-    } catch (err) {
-      console.error('Failed to export assigned students Excel:', err);
-      toast.error(err.message || 'Failed to export assigned students workbook');
-    } finally {
-      handleDownloadMenuClose();
+  const handleSort = (column) => {
+    if (sortBy === column) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      return;
     }
+    setSortBy(column);
+    setSortDir('asc');
   };
 
-  return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-          <Box
-            sx={{
-              width: 80,
-              height: 80,
-              borderRadius: '50%',
-              background: theme.palette.mode === 'dark' ? 'rgba(96, 165, 250, 0.2)' : 'rgba(255, 255, 255, 0.25)',
-              backdropFilter: 'blur(10px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: theme.palette.mode === 'dark' ? '2px solid rgba(96, 165, 250, 0.3)' : '2px solid rgba(255, 255, 255, 0.3)',
-            }}
-          >
-            <WorkIcon sx={{ fontSize: 40, color: '#fff' }} />
-          </Box>
-
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 1 }}>
-              Student Applications
-            </Typography>
-            <Typography variant="body1" sx={{ color: 'rgba(255, 255, 255, 0.9)' }}>
-              Track one assigned student at a time with full application progress.
-            </Typography>
-
-            <Box sx={{ mt: 1.5, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Chip label={`Total: ${stats.total}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Shortlisted: ${stats.shortlisted}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Interviews: ${stats.interview}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-              <Chip label={`Selected: ${stats.selected}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
-            </Box>
-          </Box>
-
-          <Box sx={{ minWidth: { xs: '100%', md: 360 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <TextField
-                select
-                fullWidth
-                label="Selected Student"
-                value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                disabled={loadingStudents || students.length === 0}
-                sx={{
-                  '& .MuiInputLabel-root': {
-                    color: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.9)'
-                  },
-                  '& .MuiOutlinedInput-root': {
-                    bgcolor: theme.palette.mode === 'dark' ? 'rgba(26, 31, 46, 0.6)' : 'rgba(255, 255, 255, 0.12)',
-                    color: theme.palette.mode === 'dark' ? '#fff' : '#fff',
-                    backdropFilter: 'blur(10px)',
-                    '& fieldset': {
-                      borderColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.3)'
-                    },
-                    '&:hover fieldset': {
-                      borderColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.5)'
-                    }
-                  },
-                }}
-                SelectProps={{
-                  MenuProps: {
-                    PaperProps: {
-                      sx: {
-                        maxHeight: 360,
-                      },
-                    },
-                  },
-                }}
-              >
-                {students.map((student) => (
-                  <MenuItem key={student.id} value={student.id}>
-                    {student.name} ({student.rollNumber})
-                  </MenuItem>
-                ))}
-              </TextField>
-
-              <Tooltip title="Download">
-                <span>
-                  <IconButton
-                    onClick={handleDownloadMenuOpen}
-                    disabled={!selectedStudentId || loadingApplications}
-                    sx={{
-                      color: '#fff',
-                      bgcolor: 'rgba(255,255,255,0.16)',
-                      border: '1px solid rgba(255,255,255,0.35)',
-                      '&:hover': { bgcolor: 'rgba(255,255,255,0.24)' },
-                    }}
-                  >
-                    <Download />
-                  </IconButton>
-                </span>
-              </Tooltip>
-              <Menu
-                anchorEl={downloadAnchorEl}
-                open={Boolean(downloadAnchorEl)}
-                onClose={handleDownloadMenuClose}
-              >
-                <MenuItem onClick={handleExportOfficialCsv}>Export BI Workbook</MenuItem>
-              </Menu>
-            </Box>
-            {selectedStudent && (
-              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.9)', mt: 0.8, display: 'block' }}>
-                Showing applications for {selectedStudent.name}
-              </Typography>
-            )}
-          </Box>
+  if (loading) {
+    return (
+      <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+          <CircularProgress />
         </Box>
       </Box>
+    );
+  }
 
-      {!loadingStudents && students.length === 0 ? (
-        <EmptyState title="No Assigned Students" message="Assign students to this counselor to view applications." />
-      ) : applicationsError ? (
-        <Alert severity="error" sx={{ mt: 2 }}>
-          Failed to load applications for selected student.
-        </Alert>
-      ) : !loadingApplications && scopedApplications.length === 0 ? (
-        <EmptyState
-          title="No Applications Found"
-          message="No applied drives found yet for the selected student."
-        />
-      ) : (
-        <ApplicationsList
-          applications={scopedApplications}
-          isLoading={loadingStudents || loadingApplications}
-          mode="parent"
-          roundResultsFetcher={(driveId) => getCounselorStudentRoundResults(selectedStudentId, driveId)}
-        />
-      )}
+  return (
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx, pb: 5 }}>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
+            {error}
+          </Alert>
+        )}
+
+        <Box sx={{ ...heroSectionStyle(theme) }}>
+          <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
+            <Box
+              sx={{
+                width: 72,
+                height: 72,
+                borderRadius: '50%',
+                display: 'grid',
+                placeItems: 'center',
+                bgcolor: 'rgba(255,255,255,0.16)',
+              }}
+            >
+              <WorkIcon sx={{ fontSize: 36, color: '#fff' }} />
+            </Box>
+            <Box sx={{ flex: 1, minWidth: 220 }}>
+              <Typography variant="h4" sx={{ fontWeight: 800, color: '#fff' }}>
+                Student Applications
+              </Typography>
+              <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.92)' }}>
+                Browse assigned students, then open one to review their drive applications.
+              </Typography>
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
+                <Chip label={`Students: ${students.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.18)', color: '#fff' }} />
+                <Chip label={`Total apps: ${totalApps}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff' }} />
+                <Chip label={`Showing: ${filteredStudents.length}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.14)', color: '#fff' }} />
+              </Stack>
+            </Box>
+          </Stack>
+        </Box>
+
+        <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 2, borderRadius: 3, mb: 2 }}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+            <TextField
+              size="small"
+              label="Search"
+              placeholder="Name, roll, email…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              select
+              size="small"
+              label="Year"
+              value={yearFilter}
+              onChange={(e) => setYearFilter(e.target.value)}
+              sx={{ minWidth: { md: 140 } }}
+            >
+              {YEAR_OPTIONS.map((opt) => (
+                <MenuItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              size="small"
+              label="Branch"
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              sx={{ minWidth: { md: 160 } }}
+            >
+              {branchOptions.map((opt) => (
+                <MenuItem key={opt} value={opt}>
+                  {opt === 'all' ? 'All branches' : opt}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              size="small"
+              label="Section"
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              sx={{ minWidth: { md: 130 } }}
+            >
+              {sectionOptions.map((opt) => (
+                <MenuItem key={opt} value={opt}>
+                  {opt === 'all' ? 'All sections' : opt}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+        </Paper>
+
+        {students.length === 0 ? (
+          <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3, borderRadius: 3 }}>
+            <Alert severity="info">
+              {emptyStateMessage ||
+                'No verified counselees are available yet. Students appear here after counselor verification.'}
+            </Alert>
+          </Paper>
+        ) : (
+          <TableContainer component={Paper} sx={{ ...elevatedSurfaceStyle(theme), borderRadius: 3 }}>
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  {[
+                    { id: 'rollNumber', label: 'Roll No' },
+                    { id: 'name', label: 'Name' },
+                    { id: 'branch', label: 'Branch' },
+                    { id: 'year', label: 'Year' },
+                    { id: 'section', label: 'Section' },
+                    { id: 'appliedDrives', label: 'Applications' },
+                  ].map((col) => (
+                    <TableCell key={col.id} sortDirection={sortBy === col.id ? sortDir : false}>
+                      <TableSortLabel
+                        active={sortBy === col.id}
+                        direction={sortBy === col.id ? sortDir : 'asc'}
+                        onClick={() => handleSort(col.id)}
+                      >
+                        {col.label}
+                      </TableSortLabel>
+                    </TableCell>
+                  ))}
+                  <TableCell align="right">Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {filteredStudents.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7}>
+                      <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                        No students match the current filters.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredStudents.map((student) => (
+                    <TableRow key={student.id || student.rollNumber} hover>
+                      <TableCell sx={{ fontWeight: 700 }}>{student.rollNumber || '—'}</TableCell>
+                      <TableCell>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                          {studentName(student)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {student.email || ''}
+                        </Typography>
+                      </TableCell>
+                      <TableCell>{branchLabel(student)}</TableCell>
+                      <TableCell>
+                        {student.year || (student.yearNumber ? `Year ${student.yearNumber}` : '—')}
+                      </TableCell>
+                      <TableCell>{student.section || '—'}</TableCell>
+                      <TableCell>{student.appliedDrives ?? 0}</TableCell>
+                      <TableCell align="right">
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<VisibilityIcon />}
+                          onClick={() => navigate(detailPathFor(student))}
+                          disabled={!student.rollNumber && !student.id}
+                        >
+                          View
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
     </Box>
   );
 }

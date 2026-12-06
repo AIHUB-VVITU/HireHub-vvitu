@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Container, Typography, Box, Chip, useTheme } from '@mui/material';
+import { Typography, Box, Chip, useTheme } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { BusinessCenter as BusinessCenterIcon } from '@mui/icons-material';
@@ -12,6 +12,7 @@ import DriveFilters from '../../../components/drives/DriveFilters';
 import {
   pageBackgroundStyle,
   heroSectionStyle,
+  pageShellSx,
 } from '../../../theme/designSystem';
 
 const ActiveDrives = () => {
@@ -82,13 +83,22 @@ const ActiveDrives = () => {
 
   const appliedDriveIds = applications.map(app => app.driveId);
 
-  // Student info for eligibility (source of truth: profile data)
-  const student = {
-    branch: profile?.branch,
-    cgpa: profile?.cgpa,
-    backlogs: profile?.backlogs,
-    year: profile?.year
-  };
+  // Student info for eligibility (S2: pass full profile incl. gender/years/backlogs)
+  const student = useMemo(() => {
+    const p = profile || {};
+    return {
+      branch: p.branch,
+      cgpa: p.cgpa,
+      backlogs: p.backlogs ?? p.totalBacklogs ?? 0,
+      activeBacklogs: p.activeBacklogs ?? 0,
+      year: p.currentYear || p.year,
+      currentYear: p.currentYear || p.year,
+      gender: p.gender || p.sex,
+      sex: p.sex || p.gender,
+      rollNumber: p.rollNo || p.rollNumber || p.rollno,
+      rollNo: p.rollNo || p.rollNumber || p.rollno,
+    };
+  }, [profile]);
 
   // Filter and categorize drives
   const filteredDrives = useMemo(() => {
@@ -233,7 +243,9 @@ const ActiveDrives = () => {
       showExpired: false,
       applicationStatus: 'all',
       sortBy: 'deadline',
-      datePosted: 'all'
+      datePosted: 'all',
+      dateFrom: null,
+      dateTo: null,
     });
   };
 
@@ -257,10 +269,10 @@ const ActiveDrives = () => {
   }, [allDrives, filters.showExpired]);
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
+    <Box sx={{ ...pageBackgroundStyle(theme), ...pageShellSx }}>
       {/* Gradient Hero Section */}
       <Box sx={heroSectionStyle(theme)}>
-        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3 }}>
+        <Box sx={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
           <Box
             sx={{
               width: 80,
@@ -281,7 +293,7 @@ const ActiveDrives = () => {
           >
             <BusinessCenterIcon sx={{ fontSize: 40, color: '#fff' }} />
           </Box>
-          <Box sx={{ flex: 1 }}>
+          <Box sx={{ flex: 1, minWidth: 200 }}>
             <Typography variant="h4" sx={{ fontWeight: 700, color: '#fff', mb: 1 }}>
               Placement Drives
             </Typography>
@@ -298,28 +310,30 @@ const ActiveDrives = () => {
         </Box>
       </Box>
 
-      {/* Filters */}
-      <DriveFilters 
-        filters={filters} 
-        onFilterChange={setFilters}
-        onClearFilters={handleClearFilters}
-        locations={locationsFromDrives}
-        showFilters={showFilters}
-      />
+      <Box sx={{ width: '100%' }}>
+        {/* Filters */}
+        <DriveFilters 
+          filters={filters} 
+          onFilterChange={setFilters}
+          onClearFilters={handleClearFilters}
+          locations={locationsFromDrives}
+          showFilters={showFilters}
+        />
 
-      {/* Drive List - Show all filtered drives */}
-      <DriveList 
-        drives={filteredDrives} 
-        appliedDrives={appliedDriveIds}
-        applications={applications}
-        isLoading={drivesLoading}
-        filters={filters}
-        onFilterChange={setFilters}
-        searchTerm={filters.search}
-        initialExpandedDriveId={initialExpandedDrive}
-        showFilters={showFilters}
-        onToggleFilters={() => setShowFilters((prev) => !prev)}
-      />
+        {/* Drive List - Show all filtered drives */}
+        <DriveList 
+          drives={filteredDrives} 
+          appliedDrives={appliedDriveIds}
+          applications={applications}
+          isLoading={drivesLoading}
+          filters={filters}
+          onFilterChange={setFilters}
+          searchTerm={filters.search}
+          initialExpandedDriveId={initialExpandedDrive}
+          showFilters={showFilters}
+          onToggleFilters={() => setShowFilters((prev) => !prev)}
+        />
+      </Box>
     </Box>
   );
 };

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, Typography, Chip, Button, Box, Stack, Divider, Grid, Paper, FormControl, Select, MenuItem, TextField, InputAdornment, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, RadioGroup, FormControlLabel, Radio, Badge, Link } from '@mui/material';
-import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, FilterList, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
+import { Business, LocationOn, CalendarToday, CheckCircle, Cancel, People, Visibility, Send, School, ExpandMore, ExpandLess, Sort, Search, Download, Description, QuestionAnswer as QuestionAnswerIcon, NotificationsActive as UnreadIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { formatDate, formatDateShort } from '../../utils/dateFormatter';
@@ -11,8 +11,10 @@ import { driveService } from '../../services/driveService';
 import { documentService } from '../../services/documentService';
 import queryService from '../../services/queryService';
 import ApplyModal from './ApplyModal';
+import ExternalConfirmModal from './ExternalConfirmModal';
 import QueryChatDialog from './QueryChatDialog';
 import toast from 'react-hot-toast';
+import { useAuth } from '../../context/AuthContext';
 import { elevatedSurfaceStyle, interactiveLiftStyle } from '../../theme/designSystem';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -21,9 +23,35 @@ import ExcelJS from 'exceljs';
 const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'grid', isExpanded = false, onToggle }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [externalConfirmOpen, setExternalConfirmOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [liveViewedCount, setLiveViewedCount] = useState(null);
+  const isExternalDrive = String(drive?.applyType || '').toUpperCase() === 'EXTERNAL';
+  const displayCompanyName = String(drive?.company || '')
+    .replace(/\s*\(External\)\s*$/i, '')
+    .trim();
+  const externalChipSx = {
+    height: 20,
+    bgcolor: '#F5C542',
+    color: '#111111',
+    fontWeight: 700,
+    border: 'none',
+    '& .MuiChip-label': { px: 0.85, color: '#111111', fontWeight: 700 },
+  };
+  const isDeadlinePassed = (() => {
+    if (drive?.isExpired) return true;
+    const raw = drive?.deadline || drive?.applicationDeadline || drive?.driveDate;
+    if (!raw) return false;
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime())) return false;
+    const end = new Date(dt);
+    end.setHours(23, 59, 59, 999);
+    return Date.now() > end.getTime();
+  })();
+  const deadlineDisableReason = 'Application deadline has passed. You can no longer apply to this drive.';
+
 
   const formatGenderEligibility = (genderEligibility) => {
     if (Array.isArray(genderEligibility)) {
@@ -125,12 +153,18 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
   const isApplied = appliedDrives?.some(id => id === drive.id);
 
-  // Check eligibility
+  // Check eligibility with full profile fields (gender/years/backlogs)
   const student = {
     branch: profile?.branch,
     cgpa: profile?.cgpa,
-    backlogs: profile?.backlogs,
-    year: profile?.year
+    backlogs: profile?.backlogs ?? profile?.totalBacklogs ?? 0,
+    activeBacklogs: profile?.activeBacklogs ?? 0,
+    year: profile?.currentYear || profile?.year,
+    currentYear: profile?.currentYear || profile?.year,
+    gender: profile?.gender || profile?.sex,
+    sex: profile?.sex || profile?.gender,
+    rollNumber: profile?.rollNo || profile?.rollNumber || profile?.rollno,
+    rollNo: profile?.rollNo || profile?.rollNumber || profile?.rollno,
   };
 
   const eligibility = checkEligibility(student, drive.eligibilityCriteria);
@@ -198,13 +232,20 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
   const criteriaBranches = useMemo(() => {
     const rawBranches = drive.eligibilityCriteria?.branches;
+    let list = [];
     if (Array.isArray(rawBranches)) {
-      return rawBranches.map((branch) => String(branch || '').trim()).filter(Boolean);
+      list = rawBranches.map((branch) => String(branch || '').trim()).filter(Boolean);
+    } else if (typeof rawBranches === 'string') {
+      list = rawBranches.split(',').map((branch) => branch.trim()).filter(Boolean);
     }
-    if (typeof rawBranches === 'string') {
-      return rawBranches.split(',').map((branch) => branch.trim()).filter(Boolean);
-    }
-    return [];
+    // Dedupe (e.g. CSM appearing twice after legacy AIML aliasing)
+    const seen = new Set();
+    return list.filter((branch) => {
+      const key = branch.toUpperCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }, [drive.eligibilityCriteria?.branches]);
 
   const criteriaBranchSet = useMemo(() => {
@@ -313,9 +354,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     px: 0.8,
     fontSize: 10,
     fontWeight: 700,
-    bgcolor: 'rgba(25, 118, 210, 0.12)',
+    bgcolor: '#e8f1fb',
     color: 'primary.dark',
-    borderColor: 'divider'
+    borderColor: 'divider',
+    position: 'sticky',
+    top: 0,
+    zIndex: 2,
   };
 
   const normalizedUpdates = useMemo(() => {
@@ -518,13 +562,73 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
     }
   });
 
+  const externalRedirectMutation = useMutation({
+    mutationFn: (driveId) => driveService.logExternalRedirect(driveId),
+    onError: (error) => {
+      toast.error(error.message || 'Failed to log company-site redirect');
+    },
+  });
+
+  const externalConfirmMutation = useMutation({
+    mutationFn: ({ driveId, ...payload }) => driveService.confirmExternalApplication(driveId, payload),
+    onSuccess: async (data) => {
+      setExternalConfirmOpen(false);
+      const status = data?.data?.currentStatus || '';
+      if (status === 'DISMISSED') {
+        toast.success('Marked as not applying');
+      } else if (status === 'LINK_CLICKED_PENDING') {
+        toast('Come back and confirm after you finish on the company site');
+      } else {
+        toast.success('External application confirmed in HireHub');
+      }
+      await Promise.all([
+        queryClient.refetchQueries({ queryKey: ['myApplications'] }),
+        queryClient.refetchQueries({ queryKey: ['applicationStats'] }),
+        queryClient.refetchQueries({ queryKey: ['drives'] }),
+      ]);
+      if (status === 'SELF_REPORTED_APPLIED' || status === 'PROOF_SUBMITTED' || status === 'COMPANY_CONFIRMED') {
+        navigate(`/student/applications?openDrive=${drive.id}`, { replace: true });
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to save confirmation');
+    },
+  });
+
   const handleApply = () => {
     setApplyModalOpen(true);
+  };
+
+  const handleExternalApply = async () => {
+    const url = (drive.externalApplyUrl || '').trim();
+    if (!url) {
+      toast.error('Company application URL is missing for this drive');
+      return;
+    }
+    let openUrl = url;
+    try {
+      const res = await externalRedirectMutation.mutateAsync(drive.id);
+      openUrl =
+        res?.data?.trackedExternalUrl ||
+        res?.data?.externalApplyUrl ||
+        url;
+    } catch {
+      // still open the link so student can apply; track may fail offline
+    }
+    window.open(openUrl, '_blank', 'noopener,noreferrer');
+    setExternalConfirmOpen(true);
   };
 
   const handleConfirmApply = (applicationData) => {
     applyMutation.mutate(applicationData);
   };
+
+  const externalTrackStatus = (() => {
+    const app = applications?.find((a) => a.driveId === drive.id);
+    return app?.externalTrackStatus || null;
+  })();
+
+  const rollHint = user?.rollNo || user?.rollNumber || '';
 
   const handleToggleExpansion = () => {
     if (onToggle) {
@@ -923,7 +1027,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           borderBottom: expanded ? 0 : 1,
           borderColor: 'divider',
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '1.05fr 1.35fr 2.15fr auto' },
+          gridTemplateColumns: { xs: '1fr', lg: '1fr 1.1fr 1.35fr auto' },
           minHeight: { xs: 'auto', lg: 92 }
         })}
       >
@@ -1013,7 +1117,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             gap: 0.55
           })}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
             <Typography
               variant="caption"
               sx={{
@@ -1028,8 +1132,11 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
               Job Provider:
             </Typography>
             <Typography variant="body2" sx={{ fontWeight: 700, fontSize: '0.9rem', color: 'primary.main' }}>
-              {drive.company}
+              {displayCompanyName || drive.company}
             </Typography>
+            {isExternalDrive && (
+              <Chip size="small" label="External" sx={externalChipSx} />
+            )}
           </Box>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, mt: 0.6 }}>
@@ -1087,23 +1194,43 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
             overflow: 'auto'
           })}
         >
-          <TableContainer sx={{ maxHeight: 'none', overflowX: 'auto', border: '1px solid rgba(100, 116, 139, 0.35)', borderRadius: 1 }}>
-            <Table size="small" sx={{ minWidth: 310, width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
+          <TableContainer sx={{ maxHeight: 104, overflowX: 'auto', overflowY: 'auto', border: '1px solid rgba(100, 116, 139, 0.35)', borderRadius: 1 }}>
+            <Table size="small" sx={{ minWidth: 310, width: '100%', tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ ...cdcTableHeaderCellSx, width: 66, textTransform: 'uppercase' }}>
+                  <TableCell
+                    sx={(theme) => ({
+                      ...cdcTableHeaderCellSx,
+                      width: 66,
+                      textTransform: 'uppercase',
+                      bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                    })}
+                  >
                     Metrics
                   </TableCell>
                   {allDepartments.map((dept) => (
                     <TableCell
                       key={dept}
                       align="center"
-                      sx={{ ...cdcTableHeaderCellSx, minWidth: 34, whiteSpace: 'nowrap' }}
+                      sx={(theme) => ({
+                        ...cdcTableHeaderCellSx,
+                        minWidth: 34,
+                        whiteSpace: 'nowrap',
+                        bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                      })}
                     >
                       {dept}
                     </TableCell>
                   ))}
-                  <TableCell sx={{ ...cdcTableHeaderCellSx, width: 44, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                  <TableCell
+                    sx={(theme) => ({
+                      ...cdcTableHeaderCellSx,
+                      width: 44,
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      bgcolor: theme.palette.mode === 'dark' ? '#1e293b' : '#e8f1fb',
+                    })}
+                  >
                     Total
                   </TableCell>
                 </TableRow>
@@ -1241,34 +1368,49 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
 
             <Box
               sx={{
-                px: 1,
-                pb: 1,
+                px: 1.5,
+                pb: 1.5,
+                pt: 1.2,
                 borderTop: 1,
                 borderColor: 'divider',
                 bgcolor: 'background.default',
-                height: { xs: 'auto', lg: 530 },
-                maxHeight: { xs: 'none', lg: 530 },
+                // Match CDC/director expanded drive panel sizing at app zoom
+                maxHeight: { xs: 'none', lg: 560 },
                 overflow: 'hidden'
               }}
             >
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 0.8fr 1.2fr' }, gap: 1, height: { xs: 'auto', lg: '100%' }, pt: 1 }}>
-                <Paper variant="outlined" sx={(theme) => ({
-                  display: 'flex',
-                  flexDirection: 'column',
-                  minHeight: 0,
-                  height: { xs: 380, lg: '100%' },
-                  bgcolor: theme.palette.mode === 'dark' ? 'rgba(19,27,38,0.72)' : 'rgba(247,251,255,0.9)',
-                  borderRadius: 1.5
-                })}>
-                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider' }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', lg: '1.46fr 0.72fr 0.82fr' },
+                  gap: 1.2,
+                  alignItems: 'stretch',
+                  height: { xs: 'auto', lg: 540 },
+                  minHeight: { xs: 'auto', lg: 540 }
+                }}
+              >
+                <Paper
+                  variant="outlined"
+                  sx={(theme) => ({
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minHeight: 0,
+                    minWidth: 0,
+                    height: { xs: 400, lg: '100%' },
+                    bgcolor: theme.palette.mode === 'dark' ? 'rgba(19,27,38,0.72)' : 'rgba(247,251,255,0.9)',
+                    borderRadius: 1.5,
+                    overflow: 'hidden'
+                  })}
+                >
+                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Eligible Students</Typography>
                   </Box>
 
-                  <Box sx={{ px: 1, py: 0.8, borderBottom: 1, borderColor: 'divider', display: 'flex', gap: 0.8, alignItems: 'center', flexWrap: 'nowrap', overflowX: 'auto' }}>
+                  <Box sx={{ px: 1, py: 0.8, borderBottom: 1, borderColor: 'divider', display: 'flex', gap: 0.8, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
                     <TextField
                       size="small"
                       placeholder="Search name or roll number"
-                      sx={{ minWidth: 220, flex: 1 }}
+                      sx={{ minWidth: 160, flex: '1 1 160px' }}
                       value={studentSearch}
                       onChange={(event) => {
                         setStudentSearch(event.target.value);
@@ -1282,37 +1424,6 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         )
                       }}
                     />
-
-                    <FormControl size="small" sx={{ minWidth: 124, flexShrink: 0 }}>
-                      <Select
-                        value={studentFilter}
-                        onChange={(event) => {
-                          setStudentFilter(event.target.value);
-                          setStudentPage(1);
-                        }}
-                        startAdornment={<FilterList sx={{ fontSize: 16, mr: 0.5, color: 'text.secondary' }} />}
-                      >
-                        <MenuItem value="all">All</MenuItem>
-                        <MenuItem value="applied">Applied</MenuItem>
-                        <MenuItem value="not-applied">Not Applied</MenuItem>
-                      </Select>
-                    </FormControl>
-
-                    <FormControl size="small" sx={{ minWidth: 124, flexShrink: 0 }}>
-                      <Select
-                        value={studentSort}
-                        onChange={(event) => {
-                          setStudentSort(event.target.value);
-                          setStudentPage(1);
-                        }}
-                        startAdornment={<Sort sx={{ fontSize: 16, mr: 0.5, color: 'text.secondary' }} />}
-                      >
-                        <MenuItem value="name">Name</MenuItem>
-                        <MenuItem value="rollno">Roll No</MenuItem>
-                        <MenuItem value="branch">Branch</MenuItem>
-                        <MenuItem value="status">Status</MenuItem>
-                      </Select>
-                    </FormControl>
                   </Box>
 
                   <TableContainer
@@ -1422,15 +1533,17 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   display: 'flex',
                   flexDirection: 'column',
                   minHeight: 0,
-                  height: { xs: 300, lg: '100%' },
+                  minWidth: 0,
+                  height: { xs: 360, lg: 420 },
                   bgcolor: theme.palette.mode === 'dark' ? 'rgba(22,31,44,0.72)' : 'rgba(250,252,255,0.95)',
-                  borderRadius: 1.5
+                  borderRadius: 1.5,
+                  overflow: 'hidden'
                 })}>
-                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider' }}>
+                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Date Selection</Typography>
                   </Box>
 
-                  <Box sx={{ p: 1, borderBottom: 1, borderColor: 'divider', display: 'grid', gap: 0.8 }}>
+                  <Box sx={{ p: 1, borderBottom: 1, borderColor: 'divider', display: 'grid', gap: 0.8, flexShrink: 0 }}>
                     <TextField
                       size="small"
                       placeholder="Search updates"
@@ -1457,7 +1570,7 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                     </FormControl>
                   </Box>
 
-                  <Box sx={{ p: 1, overflowY: 'auto', flex: 1 }}>
+                  <Box sx={{ p: 1, overflowY: 'auto', height: 260, flexShrink: 0 }}>
                     {isDriveUpdatesLoading ? (
                       <Typography variant="caption" color="text.secondary">Loading update dates...</Typography>
                     ) : (
@@ -1507,15 +1620,17 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                   display: 'flex',
                   flexDirection: 'column',
                   minHeight: 0,
-                  height: { xs: 360, lg: '100%' },
+                  minWidth: 0,
+                  height: { xs: 400, lg: '100%' },
                   bgcolor: theme.palette.mode === 'dark' ? 'rgba(21,29,41,0.82)' : 'rgba(255,255,255,0.98)',
-                  borderRadius: 1.5
+                  borderRadius: 1.5,
+                  overflow: 'hidden'
                 })}>
-                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider' }}>
+                  <Box sx={{ px: 1.25, py: 0.85, borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}>
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Drive Details / Updates</Typography>
                   </Box>
 
-                  <Box sx={{ p: 1.25, overflowY: 'auto', flex: 1, borderBottom: 1, borderColor: 'divider' }}>
+                  <Box sx={{ p: 1.25, overflowY: 'auto', flex: 1, minHeight: 0 }}>
                     <Box
                       key={selectedTimelineItem?.id || 'default-details'}
                       sx={{
@@ -1527,46 +1642,114 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                         animation: 'detailsMorphIn 280ms cubic-bezier(0.22, 1, 0.36, 1)'
                       }}
                     >
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          whiteSpace: 'pre-wrap',
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word',
+                          lineHeight: 1.55
+                        }}
+                      >
                         {renderDetailsWithLinks(detailsContent)}
                       </Typography>
                     </Box>
                   </Box>
 
-                  <Box sx={{ p: 1.25 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.9 }}>
-                      <Box>
-                        <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.4 }}>
-                          Eligibility Status
+                  <Box
+                    sx={{
+                      p: 1.25,
+                      borderTop: 1,
+                      borderColor: 'divider',
+                      flexShrink: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 1.25
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.4 }}>
+                        Eligibility Status
+                      </Typography>
+                      <Chip
+                        size="small"
+                        label={eligibility.isEligible ? 'Eligible' : 'Not Eligible'}
+                        color={eligibility.isEligible ? 'success' : 'error'}
+                      />
+                      {!eligibility.isEligible && eligibility.reasons?.length > 0 && (
+                        <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.5 }}>
+                          {eligibility.reasons[0]}
                         </Typography>
+                      )}
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.9 }}>
                         <Chip
+                          label={`Drive Type: ${driveTypeLabel}`}
                           size="small"
-                          label={eligibility.isEligible ? 'Eligible' : 'Not Eligible'}
-                          color={eligibility.isEligible ? 'success' : 'error'}
+                          variant="outlined"
+                          sx={{ fontWeight: 700, fontSize: '0.72rem' }}
                         />
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 0.9 }}>
-                          <Chip
-                            label={`Drive Type: ${driveTypeLabel}`}
-                            size="small"
-                            variant="outlined"
-                            sx={{ fontWeight: 700, fontSize: '0.72rem' }}
-                          />
-                          <Chip
-                            label={`Gender: ${genderLabel}`}
-                            size="small"
-                            variant="outlined"
-                            sx={{ fontWeight: 700, fontSize: '0.72rem' }}
-                          />
-                        </Box>
+                        <Chip
+                          label={`Gender: ${genderLabel}`}
+                          size="small"
+                          variant="outlined"
+                          sx={{ fontWeight: 700, fontSize: '0.72rem' }}
+                        />
                       </Box>
+                    </Box>
 
-                      {!drive.isExpired && eligibility.isEligible && !isApplied && (
-                        <Button variant="contained" size="small" onClick={handleApply} endIcon={<Send />}>
-                          Apply Now
+                    <Box>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
+                        Contact Information
+                      </Typography>
+                      <Stack spacing={0.35} sx={{ minWidth: 0 }}>
+                        {contactRole ? (
+                          <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                            Role: {contactRole}
+                          </Typography>
+                        ) : null}
+                        <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          HR: {contactName}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          Email: {contactEmail}
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontSize: '0.8rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                          Phone: {contactPhone}
+                        </Typography>
+                      </Stack>
+                    </Box>
+
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1
+                      }}
+                    >
+                      {eligibility.isEligible && !isApplied && (
+                        <Tooltip title={isDeadlinePassed ? deadlineDisableReason : ''} disableHoverListener={!isDeadlinePassed}>
+                          <span>
+                            <Button
+                              variant="contained"
+                              size="small"
+                              onClick={isExternalDrive ? handleExternalApply : handleApply}
+                              endIcon={<Send />}
+                              disabled={isDeadlinePassed || (isExternalDrive && externalRedirectMutation.isPending)}
+                            >
+                              Apply Now
+                            </Button>
+                          </span>
+                        </Tooltip>
+                      )}
+                      {isExternalDrive && externalTrackStatus === 'LINK_CLICKED_PENDING' && !isDeadlinePassed && (
+                        <Button size="small" variant="text" onClick={() => setExternalConfirmOpen(true)}>
+                          Confirm I applied
                         </Button>
                       )}
 
-                      {isApplied && !drive.isExpired && (
+                      {(isApplied || ['SELF_REPORTED_APPLIED', 'PROOF_SUBMITTED', 'COMPANY_CONFIRMED'].includes(externalTrackStatus)) && !drive.isExpired && (
                         <Button
                           variant="outlined"
                           size="small"
@@ -1580,22 +1763,35 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                           View Application
                         </Button>
                       )}
-                    </Box>
 
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 0.5 }}>
-                      Contact Information
-                    </Typography>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Typography variant="body2" sx={{ fontSize: '0.8rem', lineHeight: 1.5, flex: 1 }} noWrap>
-                        {contactRole ? `Role: ${contactRole} | ` : ''}HR: {contactName} | Email: {contactEmail} | Phone: {contactPhone}
-                      </Typography>
+                      {isExternalDrive && externalTrackStatus && (
+                        <Chip
+                          size="small"
+                          label={
+                            externalTrackStatus === 'LINK_CLICKED_PENDING'
+                              ? 'Clicked — confirm apply'
+                              : externalTrackStatus === 'SELF_REPORTED_APPLIED'
+                                ? 'Self-reported applied'
+                                : externalTrackStatus === 'PROOF_SUBMITTED'
+                                  ? 'Proof submitted'
+                                  : externalTrackStatus === 'COMPANY_CONFIRMED'
+                                    ? 'Company confirmed'
+                                    : externalTrackStatus === 'DISMISSED'
+                                      ? 'Will not apply'
+                                      : 'External'
+                          }
+                          color={externalTrackStatus === 'COMPANY_CONFIRMED' ? 'success' : 'warning'}
+                          variant="outlined"
+                        />
+                      )}
+
                       <Tooltip title={hasNewReply ? "Coordinator has replied!" : ""}>
                         <Badge
                           color="error"
                           variant="dot"
                           invisible={!hasNewReply}
-                          sx={{ 
-                            ml: 2,
+                          sx={{
+                            ml: 'auto',
                             '& .MuiBadge-badge': {
                               top: 2,
                               right: 2,
@@ -1614,9 +1810,9 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
                               e.stopPropagation();
                               setChatOpen(true);
                             }}
-                            sx={{ 
-                              borderRadius: '12px', 
-                              textTransform: 'none', 
+                            sx={{
+                              borderRadius: '12px',
+                              textTransform: 'none',
                               fontSize: '0.75rem',
                               height: '28px'
                             }}
@@ -1640,6 +1836,16 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
           drive={drive}
           onApply={handleConfirmApply}
           isLoading={applyMutation.isPending}
+        />
+        <ExternalConfirmModal
+          open={externalConfirmOpen}
+          onClose={() => setExternalConfirmOpen(false)}
+          drive={drive}
+          requiresProof={Boolean(drive.requiresProof)}
+          isSubmitting={externalConfirmMutation.isPending}
+          onConfirm={(payload) =>
+            externalConfirmMutation.mutate({ driveId: drive.id, ...payload })
+          }
         />
 
         {/* Query Chat Dialog */}
@@ -1778,19 +1984,24 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
         {/* Action Buttons - Compact Layout */}
         <Stack direction="row" spacing={1} sx={{ mt: 'auto', pt: 1 }}>
           {/* Apply Button - Not Applied & Eligible */}
-          {!drive.isExpired && eligibility.isEligible && !isApplied && (
-            <Button
-              variant="contained"
-              onClick={handleApply}
-              endIcon={<Send />}
-              sx={{ flex: 1 }}
-            >
-              Apply
-            </Button>
+          {eligibility.isEligible && !isApplied && (
+            <Tooltip title={isDeadlinePassed ? deadlineDisableReason : ''} disableHoverListener={!isDeadlinePassed}>
+              <span style={{ flex: 1, display: 'flex' }}>
+                <Button
+                  variant="contained"
+                  onClick={isExternalDrive ? handleExternalApply : handleApply}
+                  endIcon={<Send />}
+                  sx={{ flex: 1 }}
+                  disabled={isDeadlinePassed || (isExternalDrive && externalRedirectMutation.isPending)}
+                >
+                  Apply
+                </Button>
+              </span>
+            </Tooltip>
           )}
 
           {/* View Application - Already Applied */}
-          {isApplied && !drive.isExpired && (
+          {(isApplied || ['SELF_REPORTED_APPLIED', 'PROOF_SUBMITTED', 'COMPANY_CONFIRMED'].includes(externalTrackStatus)) && !drive.isExpired && (
             <Button
               variant="outlined"
               onClick={() => {
@@ -1802,6 +2013,12 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
               sx={{ flex: 1 }}
             >
               View Application
+            </Button>
+          )}
+
+          {isExternalDrive && externalTrackStatus === 'LINK_CLICKED_PENDING' && (
+            <Button variant="outlined" onClick={() => setExternalConfirmOpen(true)} sx={{ flex: 1 }}>
+              Confirm I applied
             </Button>
           )}
 
@@ -1950,6 +2167,16 @@ const DriveCard = ({ drive, appliedDrives = [], applications = [], viewMode = 'g
         drive={drive}
         onApply={handleConfirmApply}
         isLoading={applyMutation.isPending}
+      />
+      <ExternalConfirmModal
+        open={externalConfirmOpen}
+        onClose={() => setExternalConfirmOpen(false)}
+        drive={drive}
+        requiresProof={Boolean(drive.requiresProof)}
+        isSubmitting={externalConfirmMutation.isPending}
+        onConfirm={(payload) =>
+          externalConfirmMutation.mutate({ driveId: drive.id, ...payload })
+        }
       />
     </Card>
   );

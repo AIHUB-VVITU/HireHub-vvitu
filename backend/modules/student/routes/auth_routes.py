@@ -7,7 +7,7 @@ from slowapi.util import get_remote_address
 
 from modules.student.schemas.auth_schema import SignupSchema, LoginSchema, TokenSchema
 from shared.middleware.auth import get_current_user
-from shared.core.onboarding_contract import STUDENT_ONBOARDING_STATUS
+from shared.core.onboarding_contract import STUDENT_ONBOARDING_STATUS, ONBOARDING_AUTH_POLICY
 from shared.core.database import users, profiles
 from shared.core.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 
@@ -49,6 +49,11 @@ def create_access_token(data: dict):
 @router.post("/signup")
 @limiter.limit("5/hour")
 def signup(request: Request, data: SignupSchema):
+    if ONBOARDING_AUTH_POLICY.get("studentRequireOAuthOnly"):
+        raise HTTPException(
+            status_code=403,
+            detail="Student onboarding must use Microsoft OAuth. Manual signup is disabled.",
+        )
 
     # ✅ CHECK EMAIL DUPLICATE
     if users.find_one({"email": data.email}):
@@ -121,6 +126,12 @@ def signup(request: Request, data: SignupSchema):
 @router.post("/login", response_model=TokenSchema)
 @limiter.limit("10/minute")
 def login(request: Request, data: LoginSchema):
+    if ONBOARDING_AUTH_POLICY.get("studentRequireOAuthOnly"):
+        raise HTTPException(
+            status_code=403,
+            detail="Student login must use Microsoft OAuth. Password login is disabled.",
+        )
+
     user = users.find_one({"email": data.email})
 
     if not user:
@@ -166,6 +177,9 @@ def onboarding_status(current=Depends(get_current_user)):
     return {
         "onboardingStatus": user_doc.get("onboardingStatus"),
         "isOnboardingComplete": user_doc.get("isOnboardingComplete", False),
+        "isActive": user_doc.get("isActive", False),
+        "counselorId": user_doc.get("counselorId"),
+        "counselorEmail": user_doc.get("counselorEmail"),
         "lastLoginRejection": user_doc.get("lastLoginRejection"),
         "lastPersonalDataRejection": user_doc.get("lastPersonalDataRejection"),
     }

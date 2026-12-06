@@ -5,9 +5,6 @@ import {
   Avatar,
   Box,
   Button,
-  Card,
-  CardContent,
-  Container,
   Divider,
   FormControl,
   InputLabel,
@@ -16,16 +13,14 @@ import {
   Stack,
   TextField,
   Typography,
-  useTheme,
 } from '@mui/material';
 import { Psychology as PsychologyIcon, VerifiedUser as VerifiedUserIcon } from '@mui/icons-material';
 import { authService } from '../../services/authService';
 import { useAuth } from '../../context/AuthContext';
-import { pageBackgroundStyle, heroSectionStyle, elevatedSurfaceStyle } from '../../theme/designSystem';
+import RoleAuthShell from '../../components/auth/RoleAuthShell';
 import toast from 'react-hot-toast';
 
 export const CounselorOnboarding = () => {
-  const theme = useTheme();
   const navigate = useNavigate();
   const { user, updateUser } = useAuth();
 
@@ -36,14 +31,14 @@ export const CounselorOnboarding = () => {
   const [status, setStatus] = useState(null);
   const [branchLocked, setBranchLocked] = useState(false);
   const [form, setForm] = useState({
-    name: user?.name || '',
+    name: user?.name || `${user?.firstName || ''} ${user?.lastName || ''}`.trim(),
     title: 'Mr.',
     branch: '',
     designation: '',
-    collegeEmail: user?.email || '',
-    phone: '',
+    collegeEmail: user?.email || user?.collegeEmail || '',
+    phone: user?.phone || '',
     passkey: '',
-    profilePicture: '',
+    profilePicture: user?.profilePicture || user?.profilePhoto || '',
   });
 
   useEffect(() => {
@@ -61,13 +56,13 @@ export const CounselorOnboarding = () => {
 
         setForm((prev) => ({
           ...prev,
-          name: res?.name || prev.name,
-          profilePicture: res?.profilePicture || prev.profilePicture,
+          name: res?.name || user?.name || prev.name,
+          profilePicture: res?.profilePicture || user?.profilePicture || prev.profilePicture,
           title: res?.title || prev.title,
           branch: res?.branch || prev.branch,
           designation: res?.designation || prev.designation,
-          collegeEmail: res?.collegeEmail || prev.collegeEmail,
-          phone: res?.phone || prev.phone,
+          collegeEmail: res?.collegeEmail || user?.email || prev.collegeEmail,
+          phone: res?.phone || user?.phone || prev.phone,
         }));
       })
       .catch((err) => {
@@ -153,106 +148,102 @@ export const CounselorOnboarding = () => {
 
   if (loading) {
     return (
-      <Box sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-        <Typography>Loading onboarding form...</Typography>
-      </Box>
+      <RoleAuthShell
+        accent="#5b7a94"
+        badge="Counselor"
+        BadgeIcon={VerifiedUserIcon}
+        title="Counselor Onboarding"
+        subtitle="Loading your onboarding form…"
+        showBack={false}
+        wide
+      >
+        <Typography align="center" color="text.secondary">Loading onboarding form...</Typography>
+      </RoleAuthShell>
     );
   }
 
   return (
-    <Box sx={pageBackgroundStyle(theme)}>
-      <Container maxWidth="md" sx={{ py: { xs: 2, md: 4 } }}>
-        <Box sx={{ ...heroSectionStyle(theme), mb: 3 }}>
-          <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
-            <Box sx={{ width: 72, height: 72, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(255,255,255,0.16)' }}>
-              <VerifiedUserIcon sx={{ fontSize: 38, color: '#fff' }} />
-            </Box>
-            <Box sx={{ flex: 1 }}>
-              <Typography variant="h4" sx={{ color: '#fff', fontWeight: 800 }}>Counselor Onboarding</Typography>
-              <Typography variant="body1" sx={{ color: 'rgba(255,255,255,0.9)' }}>
-                Google OAuth prefilled your identity. Enter the department passkey and the branch will resolve automatically.
-              </Typography>
-            </Box>
-          </Stack>
-        </Box>
+    <RoleAuthShell
+      accent="#5b7a94"
+      badge="Counselor"
+      BadgeIcon={VerifiedUserIcon}
+      title="Counselor Onboarding"
+      subtitle="Google OAuth prefilled your identity. Enter the department passkey and the branch will resolve automatically."
+      showBack={false}
+      wide
+    >
+      <Stack spacing={2.5} component="form" onSubmit={handleSubmit}>
+        {error && <Alert severity="error">{error}</Alert>}
 
-        <Card elevation={0} sx={{ ...elevatedSurfaceStyle(theme) }}>
-          <CardContent>
-            <Stack spacing={2.5} component="form" onSubmit={handleSubmit}>
-              {error && <Alert severity="error">{error}</Alert>}
+        {status?.onboardingStatus && (
+          <Alert severity="info">
+            Current onboarding status: {String(status.onboardingStatus)}
+          </Alert>
+        )}
 
-              {status?.onboardingStatus && (
-                <Alert severity="info">
-                  Current onboarding status: {String(status.onboardingStatus)}
-                </Alert>
-              )}
+        <Stack direction="row" spacing={2} alignItems="center">
+          <Avatar src={form.profilePicture} sx={{ width: 64, height: 64 }}>
+            {form.name?.[0] || 'C'}
+          </Avatar>
+          <Box sx={{ flex: 1 }}>
+            <Typography variant="subtitle2" color="text.secondary">
+              Pre-filled from Google OAuth
+            </Typography>
+            <Typography variant="body2">
+              Name can be refined before activation. The other Google fields are locked.
+            </Typography>
+          </Box>
+        </Stack>
 
-              <Stack direction="row" spacing={2} alignItems="center">
-                <Avatar src={form.profilePicture} sx={{ width: 64, height: 64 }}>
-                  {form.name?.[0] || 'C'}
-                </Avatar>
-                <Box sx={{ flex: 1 }}>
-                  <Typography variant="subtitle2" color="text.secondary">
-                    Pre-filled from Google OAuth
-                  </Typography>
-                  <Typography variant="body2">
-                    Name can be refined before activation. The other Google fields are locked.
-                  </Typography>
-                </Box>
-              </Stack>
+        <TextField label="Full Name" value={form.name} onChange={handleChange('name')} fullWidth required />
+        <TextField label="College Email" type="email" value={form.collegeEmail} fullWidth required InputProps={{ readOnly: true }} helperText="Fetched from Google OAuth" />
+        <TextField label="Profile Picture URL" value={form.profilePicture} fullWidth InputProps={{ readOnly: true }} helperText="Fetched from Google OAuth" />
+        <FormControl fullWidth required>
+          <InputLabel id="counselor-title-label">Title</InputLabel>
+          <Select
+            labelId="counselor-title-label"
+            label="Title"
+            value={form.title}
+            onChange={handleChange('title')}
+          >
+            <MenuItem value="Mr.">Mr.</MenuItem>
+            <MenuItem value="Mrs.">Mrs.</MenuItem>
+            <MenuItem value="Ms.">Ms.</MenuItem>
+            <MenuItem value="Dr.">Dr.</MenuItem>
+            <MenuItem value="Prof.">Prof.</MenuItem>
+            <MenuItem value="Other">Other</MenuItem>
+          </Select>
+        </FormControl>
+        <TextField label="Designation" value={form.designation} onChange={handleChange('designation')} fullWidth required placeholder="Assistant Professor / Counselor" />
+        <TextField
+          label="Branch / Department"
+          value={form.branch}
+          onChange={handleChange('branch')}
+          fullWidth
+          required
+          placeholder="Resolved from passkey"
+          InputProps={{ readOnly: true }}
+          helperText={branchLocked ? 'Branch resolved from department passkey.' : 'Enter the department passkey to resolve branch automatically.'}
+        />
+        <TextField label="Phone" value={form.phone} onChange={handleChange('phone')} fullWidth required />
+        <TextField
+          label="Department Passkey"
+          value={form.passkey}
+          onChange={handleChange('passkey')}
+          fullWidth
+          required
+          helperText={resolvingPasskey ? 'Validating passkey...' : 'Passkey validation unlocks branch mapping.'}
+        />
 
-              <TextField label="Full Name" value={form.name} onChange={handleChange('name')} fullWidth required />
-              <TextField label="College Email" type="email" value={form.collegeEmail} fullWidth required InputProps={{ readOnly: true }} helperText="Fetched from Google OAuth" />
-              <TextField label="Profile Picture URL" value={form.profilePicture} fullWidth InputProps={{ readOnly: true }} helperText="Fetched from Google OAuth" />
-              <FormControl fullWidth required>
-                <InputLabel id="counselor-title-label">Title</InputLabel>
-                <Select
-                  labelId="counselor-title-label"
-                  label="Title"
-                  value={form.title}
-                  onChange={handleChange('title')}
-                >
-                  <MenuItem value="Mr.">Mr.</MenuItem>
-                    <MenuItem value="Mrs.">Mrs.</MenuItem>
-                    <MenuItem value="Ms.">Ms.</MenuItem>
-                    <MenuItem value="Dr.">Dr.</MenuItem>
-                    <MenuItem value="Prof.">Prof.</MenuItem>
-                    <MenuItem value="Other">Other</MenuItem>
-                </Select>
-              </FormControl>
-              <TextField label="Designation" value={form.designation} onChange={handleChange('designation')} fullWidth required placeholder="Assistant Professor / Counselor" />
-              <TextField
-                label="Branch / Department"
-                value={form.branch}
-                onChange={handleChange('branch')}
-                fullWidth
-                required
-                placeholder="Resolved from passkey"
-                InputProps={{ readOnly: true }}
-                helperText={branchLocked ? 'Branch resolved from department passkey.' : 'Enter the department passkey to resolve branch automatically.'}
-              />
-              <TextField label="Phone" value={form.phone} onChange={handleChange('phone')} fullWidth required />
-              <TextField
-                label="Department Passkey"
-                value={form.passkey}
-                onChange={handleChange('passkey')}
-                fullWidth
-                required
-                helperText={resolvingPasskey ? 'Validating passkey...' : 'Passkey validation unlocks branch mapping.'}
-              />
+        <Divider />
 
-              <Divider />
-
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <Button type="submit" variant="contained" size="large" disabled={submitting || !form.branch} startIcon={<PsychologyIcon />}>
-                  {submitting ? 'Completing...' : 'Complete Onboarding'}
-                </Button>
-              </Stack>
-            </Stack>
-          </CardContent>
-        </Card>
-      </Container>
-    </Box>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+          <Button type="submit" variant="contained" size="large" disabled={submitting || !form.branch} startIcon={<PsychologyIcon />}>
+            {submitting ? 'Completing...' : 'Complete Onboarding'}
+          </Button>
+        </Stack>
+      </Stack>
+    </RoleAuthShell>
   );
 };
 

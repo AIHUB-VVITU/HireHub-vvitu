@@ -40,8 +40,12 @@ def create_indexes():
             # Status-based filtering (Active/Closed drives)
             IndexModel([("status", ASCENDING)], name="idx_drive_status"),
             
-            # Deadline sorting and filtering
-            IndexModel([("applicationDeadline", DESCENDING)], name="idx_drive_deadline"),
+            # Deadline sorting and filtering (canonical field is `deadline`)
+            IndexModel([("deadline", DESCENDING)], name="idx_drive_deadline"),
+            IndexModel([("applicationDeadline", DESCENDING)], name="idx_drive_application_deadline_legacy"),
+            
+            # Role search (canonical `role`)
+            IndexModel([("role", ASCENDING)], name="idx_drive_role"),
             
             # Company name search
             IndexModel([("company", ASCENDING)], name="idx_drive_company"),
@@ -49,7 +53,7 @@ def create_indexes():
             # Compound index for common filter combination (status + deadline)
             IndexModel([
                 ("status", ASCENDING),
-                ("applicationDeadline", DESCENDING)
+                ("deadline", DESCENDING)
             ], name="idx_drive_status_deadline"),
             
             # Eligibility filtering by CTC range
@@ -69,10 +73,18 @@ def create_indexes():
         
         applications_indexes = [
             # Student's applications lookup (most common)
+            IndexModel([("email", ASCENDING)], name="idx_app_email"),
             IndexModel([("studentId", ASCENDING)], name="idx_app_student"),
             
             # Drive's applications lookup
             IndexModel([("driveId", ASCENDING)], name="idx_app_drive"),
+            
+            # Prevent double-apply at DB layer
+            IndexModel(
+                [("email", ASCENDING), ("driveId", ASCENDING)],
+                name="idx_app_email_drive_unique",
+                unique=True,
+            ),
             
             # Status filtering
             IndexModel([("status", ASCENDING)], name="idx_app_status"),

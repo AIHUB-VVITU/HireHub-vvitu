@@ -3,7 +3,9 @@
  * Handles API requests with automatic token injection
  */
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+import { getApiBaseUrl } from '../config/apiBase';
+
+const BASE_URL = getApiBaseUrl();
 
 const api = {
   async get(endpoint, options = {}) {

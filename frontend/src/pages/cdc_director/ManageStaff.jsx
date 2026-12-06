@@ -135,16 +135,7 @@ const ManageStaff = () => {
   };
 
   const handleOpenAddDialog = () => {
-    setFormData({
-      name: '',
-      email: '',
-      phone: '',
-      role: 'cdc_member',
-      designation: '',
-      department: '',
-      status: 'active'
-    });
-    setOpenAddDialog(true);
+    // Mutations disabled until staff management API is wired
   };
 
   const handleCloseAddDialog = () => {
@@ -156,35 +147,17 @@ const ManageStaff = () => {
   };
 
   const handleAddStaff = () => {
-    // Validate form
-    if (!formData.name || !formData.email || !formData.phone || !formData.designation || !formData.department) {
-      toast.error('Please fill all required fields');
-      return;
-    }
-
-    // Add staff (mock implementation)
-    toast.success('Staff member added successfully');
-    handleCloseAddDialog();
-    fetchStaff();
+    toast.error('Staff management is not available yet. Contact admin.');
   };
 
   // eslint-disable-next-line no-unused-vars
   const handleEditStaff = (staffMember) => {
-    toast.info('Edit functionality coming soon');
+    toast.error('Staff management is not available yet. Contact admin.');
   };
 
   // eslint-disable-next-line no-unused-vars
   const handleDeleteStaff = (staffId) => {
-    if (window.confirm('Are you sure you want to remove this staff member?')) {
-      toast.success('Staff member removed successfully');
-      fetchStaff();
-    }
-  };
-
-  const handleToggleStatus = (staffId, currentStatus) => {
-    const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
-    toast.success(`Staff member ${newStatus === 'active' ? 'activated' : 'deactivated'} successfully`);
-    fetchStaff();
+    toast.error('Staff management is not available yet. Contact admin.');
   };
 
   // Filter staff based on search and status
@@ -294,12 +267,18 @@ const ManageStaff = () => {
             startIcon={<AddIcon />}
             onClick={handleOpenAddDialog}
             size="large"
+            disabled
             sx={{
               bgcolor: 'rgba(255, 255, 255, 0.2)',
               backdropFilter: 'blur(10px)',
               color: '#fff',
               border: '2px solid rgba(255, 255, 255, 0.3)',
               fontWeight: 600,
+              '&.Mui-disabled': {
+                bgcolor: 'rgba(255, 255, 255, 0.12)',
+                color: 'rgba(255, 255, 255, 0.5)',
+                border: '2px solid rgba(255, 255, 255, 0.2)',
+              },
               '&:hover': {
                 bgcolor: 'rgba(255, 255, 255, 0.3)',
                 border: '2px solid rgba(255, 255, 255, 0.5)',
@@ -311,6 +290,9 @@ const ManageStaff = () => {
         </Box>
       </Box>
 
+      <Alert severity="info" sx={{ mb: 3 }}>
+        Staff management API is not wired — changes are disabled.
+      </Alert>
 
       {/* Filters and Search */}
       <Paper sx={{ ...elevatedSurfaceStyle(theme), p: 3, mb: 3 }}>
@@ -424,8 +406,6 @@ const ManageStaff = () => {
                       label={member.status === 'active' ? 'Active' : 'Inactive'}
                       color={member.status === 'active' ? 'success' : 'default'}
                       size="small"
-                      onClick={() => handleToggleStatus(member.id, member.status)}
-                      sx={{ cursor: 'pointer' }}
                     />
                   </TableCell>
                   <TableCell>
@@ -447,15 +427,17 @@ const ManageStaff = () => {
                           <VisibilityIcon />
                         </IconButton>
                       </Tooltip>
-                      {/* Edit button hidden - coming soon */}
-                      <Tooltip title="Remove">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() => handleDeleteStaff(member.id)}
-                        >
-                          <DeleteIcon />
-                        </IconButton>
+                      <Tooltip title="Remove (unavailable)">
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            disabled
+                            onClick={() => handleDeleteStaff(member.id)}
+                          >
+                            <DeleteIcon />
+                          </IconButton>
+                        </span>
                       </Tooltip>
                     </Stack>
                   </TableCell>
@@ -558,7 +540,7 @@ const ManageStaff = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={handleCloseDialog}>Close</Button>
-          <Button variant="contained" onClick={() => handleEditStaff(selectedStaff)}>
+          <Button variant="contained" disabled onClick={() => handleEditStaff(selectedStaff)}>
             Edit
           </Button>
         </DialogActions>
@@ -568,6 +550,9 @@ const ManageStaff = () => {
       <Dialog open={openAddDialog} onClose={handleCloseAddDialog} maxWidth="md" fullWidth>
         <DialogTitle>Add New Staff Member</DialogTitle>
         <DialogContent dividers>
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Staff management API is not wired — changes are disabled.
+          </Alert>
           <Grid container spacing={3} sx={{ mt: 0.5 }}>
             <Grid item xs={12} md={6}>
               <TextField
@@ -575,6 +560,7 @@ const ManageStaff = () => {
                 label="Full Name *"
                 value={formData.name}
                 onChange={(e) => handleFormChange('name', e.target.value)}
+                disabled
               />
             </Grid>
             <Grid item xs={12} md={6}>
@@ -584,6 +570,7 @@ const ManageStaff = () => {
                 type="email"
                 value={formData.email}
                 onChange={(e) => handleFormChange('email', e.target.value)}
+                disabled
               />
             </Grid>
             <Grid item xs={12} md={6}>
@@ -592,6 +579,7 @@ const ManageStaff = () => {
                 label="Phone *"
                 value={formData.phone}
                 onChange={(e) => handleFormChange('phone', e.target.value)}
+                disabled
               />
             </Grid>
             <Grid item xs={12} md={6}>
@@ -600,6 +588,7 @@ const ManageStaff = () => {
                 label="Designation *"
                 value={formData.designation}
                 onChange={(e) => handleFormChange('designation', e.target.value)}
+                disabled
               />
             </Grid>
             <Grid item xs={12} md={6}>
@@ -608,10 +597,11 @@ const ManageStaff = () => {
                 label="Department *"
                 value={formData.department}
                 onChange={(e) => handleFormChange('department', e.target.value)}
+                disabled
               />
             </Grid>
             <Grid item xs={12} md={6}>
-              <FormControl fullWidth>
+              <FormControl fullWidth disabled>
                 <InputLabel>Status</InputLabel>
                 <Select
                   value={formData.status}
@@ -627,7 +617,7 @@ const ManageStaff = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={handleCloseAddDialog}>Cancel</Button>
-          <Button variant="contained" onClick={handleAddStaff}>
+          <Button variant="contained" disabled onClick={handleAddStaff}>
             Add Staff Member
           </Button>
         </DialogActions>
